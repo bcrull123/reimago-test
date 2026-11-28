@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Round 16b e2e (mock AI): Your Site, Improved first; Dark Premium middle;
+ * Round 16c e2e (mock AI): Your Site, Improved first; Dark Premium middle;
  * Sunlit Cut (bleed hero, not bland Editorial) last. Cafe 501 keeps its black
  * brand, food up front, a clear menu CTA. Swatches match the look. Blurbs
- * start capitalized and aren't cut mid-sentence. No typography-graphic heroes. Black brand is not horror; Applied lines are clean; no junk country-list copy.
+ * start capitalized and aren't cut mid-sentence. No typography-graphic heroes. Black brand is not horror; Applied lines are clean; no junk country-list copy. Look 1 must not show a Section-library / 'AI is not configured' banner.
  *
  *   APP_URL=http://localhost:8090 CHROME_PATH=/usr/bin/google-chrome \
- *     node scripts/round16-e2e.mjs /workspace/live-preview-shots/round16b
+ *     node scripts/round16-e2e.mjs /workspace/live-preview-shots/round16c
  */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const base = process.env.APP_URL || "http://localhost:8090";
-const outDir = process.argv[2] || "/workspace/live-preview-shots/round16b";
+const outDir = process.argv[2] || "/workspace/live-preview-shots/round16c";
 mkdirSync(outDir, { recursive: true });
 const checks = [];
 const check = (name, pass, detail = "") => {
@@ -103,6 +103,7 @@ function assertOrder(cards, label) {
   check(`${label}: middle look is Dark Premium`, /dark premium/i.test(names[1] || ""), names[1]);
   check(`${label}: third look is Sunlit Cut (not bland Editorial)`, /sunlit cut/i.test(names[2] || "") && !/^editorial$/i.test(names[2] || ""), names[2]);
   check(`${label}: no Custom Design card`, !cards.some((c) => /custom design/i.test(c.name)), JSON.stringify(names));
+  check(`${label}: Improved has no Section-library / AI-not-configured banner`, !/Section-library|AI is not configured|AI homepage failed/i.test(cards[0]?.text || ""), (cards[0]?.text || "").slice(0, 240));
   check(`${label}: blurbs start with a capital and are not cut mid-sentence`, cards.every((c) => !c.mood || (/^[A-Z“"']/.test(c.mood.trim()) && !/\b(the|a|and|of|to|for|with)$/.test(c.mood.trim()))), JSON.stringify(cards.map((c) => c.mood.slice(0, 80))));
   check(`${label}: no lowercase-starting or cream-letterhead blurbs`, !cards.some((c) => /^[a-z]/.test(c.mood.trim()) || /cream letterhead/i.test(c.mood)), JSON.stringify(cards.map((c) => c.mood.slice(0, 80))));
 }
@@ -126,8 +127,10 @@ async function screenshotLooks(page, ids, prefix) {
   try {
     await waitLooks(page, 180_000);
     const stamp = (await page.locator("[data-build-stamp]").first().textContent().catch(() => "")) || "";
-    check("Footer shows Build r16b", /Build r16b\b/i.test(stamp), stamp.trim());
+    check("Footer shows Build r16c", /Build r16c\b/i.test(stamp), stamp.trim());
     const cards = await cardCopy(page);
+    check("Cafe 501 Improved has no Section-library / unconfigured-AI banner", !/Section-library|AI is not configured|AI homepage failed/i.test(cards[0]?.text || ""), (cards[0]?.text || "").slice(0, 240));
+    check("No look card leaks an internal AI-config error", cards.every((c) => !/AI is not configured on this server|XAI_API_KEY|REIMAGO_GROK_API_KEY/i.test(c.text || "")), cards.map((c) => c.name).join(", "));
     await page.screenshot({ path: join(outDir, "01-cafe501-cards.png"), fullPage: true });
     assertOrder(cards, "Cafe 501");
     check("Cafe 501 Improved blurb keeps the black brand, food, and a menu CTA", /black brand/i.test(cards[0]?.mood || "") && /food/i.test(cards[0]?.mood || "") && /view menu|menu/i.test(cards[0]?.mood || ""), cards[0]?.mood.slice(0, 180) || "");

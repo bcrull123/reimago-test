@@ -401,10 +401,8 @@ export function LooksPicker({
                   </details>
                 ) : null}
                 {look.aiError ? (
-                  <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">
-                    <p>
-                      <strong>Section-library version.</strong> The AI homepage failed: {look.aiError}
-                    </p>
+                  <div data-ai-fallback className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">
+                    <p>{look.aiError}</p>
                     {onRetry ? (
                       <button
                         type="button"

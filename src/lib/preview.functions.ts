@@ -3,6 +3,7 @@ import { clampFacts, clampPlanInput } from "@/lib/preview/clamp";
 import type { ReimagineOk } from "@/lib/reimagine-types";
 import type { DesignDirection, LookInfo, PreviewStepResult, SiteFacts, SitePlan } from "@/lib/preview/types";
 import { thumbFallbackNames } from "@/lib/preview-display-url";
+import { visitorAiError, visitorRetryError, visitorRetryNote } from "@/lib/preview/ai-status";
 
 /*
  * The live preview runs as short browser-orchestrated steps instead of one long
@@ -176,7 +177,7 @@ export const previewLook = createServerFn({ method: "POST" })
       const siblings = (data.siblings ?? []).map((raw, i) => normalizeDirection(raw, i === data.index ? (data.index + 1) % 3 : i, data.facts));
       const id = newPageId();
       const tLook = Date.now();
-      const { site, ai, aiError, aiWarning, generated, photos } = await buildLook(id, data.facts, plan, direction, data.index, { siblings });
+      const { site, aiError, aiWarning, generated, photos } = await buildLook(id, data.facts, plan, direction, data.index, { siblings });
       console.info(`[timing] look ${data.index + 1} "${direction.name}": built in ${Date.now() - tLook}ms`);
       await saveSite(site);
       const look: LookInfo = {
@@ -191,7 +192,9 @@ export const previewLook = createServerFn({ method: "POST" })
         images: { generated, photos },
         mock: site.mock,
         thumbs: thumbsOf(site),
-        aiError: ai || site.mock ? undefined : aiError ?? "AI is not configured on this server",
+        // Improved uses a library homepage by design (ai may be false with no
+        // error). Only a real AI failure becomes a card note, and it is friendly.
+        aiError: visitorAiError({ mock: site.mock, error: aiError }),
         aiWarning,
       };
       const { latestRequest, requestHints } = await import("./preview/owner-request");
@@ -452,7 +455,7 @@ export const previewRefine = createServerFn({ method: "POST" })
   });
 
 function aiFallbackNote(reason: string): string {
-  return `The AI homepage could not be used (${reason}), so this look was assembled from the section library. Use "Retry with AI" to run the AI again.`;
+  return visitorAiError({ error: reason }) ?? reason;
 }
 
 /** "Retry with AI" — re-run the AI for a look's homepage (and any fallback pages of a finished site). */
@@ -474,12 +477,12 @@ export const previewRetryAi = createServerFn({ method: "POST" })
       const { site, fixed, errors } = await retryAiPages(stored);
       await saveSite(site);
       const first = Object.entries(errors)[0];
-      const note = first ? `The AI still failed for ${first[0] === "home" ? "the homepage" : `the "${first[0]}" page`}: ${first[1]}` : undefined;
+      const note = first ? visitorRetryNote(first[0] === "home" ? "the homepage" : first[0], first[1]) : undefined;
       const { resultFor } = await import("./preview/result");
       return { ok: true, fixed, errors, note, result: site.finished ? resultFor(site, publicLookUrl(site.id), note) : undefined };
     } catch (error) {
       console.error("[preview] retry failed", error instanceof Error ? error.message : error);
-      return { ok: false, error: error instanceof Error ? error.message : "The AI retry failed." };
+      return { ok: false, error: visitorRetryError(error instanceof Error ? error.message : undefined) };
     }
   });
 

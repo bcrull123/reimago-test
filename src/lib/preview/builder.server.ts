@@ -566,7 +566,13 @@ export async function sectionsFor(
   const names = list.map((i) => i.name);
   const ctx = normalizeContext(facts, plan, page.slug, names);
   const fallback = () => composeMockPage(page, facts, plan, design, composeImages(names));
-  if (!useAi || isImprovedLook(design)) {
+  // Improved is a faithful refresh composed from the library on purpose, even
+  // when AI is configured. That is not "AI unconfigured" and must not set error.
+  if (isImprovedLook(design)) {
+    console.info(`[stage] layout ${page.slug} “${design.name}” 0ms ai=library (faithful refresh)`);
+    return { sections: fallback(), ai: false };
+  }
+  if (!useAi) {
     console.info(`[stage] layout ${page.slug} “${design.name}” 0ms ai=no (mock or unconfigured)`);
     return { sections: fallback(), ai: false };
   }
@@ -1388,7 +1394,11 @@ export function skippedNote(debug: AiDebug): string {
  */
 export async function retryAiPages(site: StoredSite): Promise<{ site: StoredSite; fixed: string[]; errors: Record<string, string> }> {
   if (!site.facts || !site.plan || !site.design) throw new Error("This preview was made by an older version. Run the site again.");
-  if (isMockMode() || !aiAvailable()) throw new Error(isMockMode() ? "AI is off (PREVIEW_MOCK=1)." : "AI is not configured on this server (XAI_API_KEY or REIMAGO_GROK_API_KEY is missing).");
+  if (isMockMode() || !aiAvailable()) {
+    console.info(`[preview] retry skipped: ${isMockMode() ? "mock mode" : "AI unavailable"}`);
+    const { FRIENDLY_AI_RETRY } = await import("@/lib/preview/ai-status");
+    throw new Error(FRIENDLY_AI_RETRY);
+  }
   const facts = site.facts;
   const plan = site.plan;
   const design = site.design;
