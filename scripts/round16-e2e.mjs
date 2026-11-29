@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Round 16c e2e (mock AI): Your Site, Improved first; Dark Premium middle;
+ * Round 16d e2e (mock AI): Your Site, Improved first; Dark Premium middle;
  * Sunlit Cut (bleed hero, not bland Editorial) last. Cafe 501 keeps its black
  * brand, food up front, a clear menu CTA. Swatches match the look. Blurbs
- * start capitalized and aren't cut mid-sentence. No typography-graphic heroes. Black brand is not horror; Applied lines are clean; no junk country-list copy. Look 1 must not show a Section-library / 'AI is not configured' banner.
+ * start capitalized and aren't cut mid-sentence. No typography-graphic heroes. Black brand is not horror; Applied lines are clean; no junk country-list copy. Look 1 must not show a Section-library / 'AI is not configured' banner. No whiskey/bourbon/spirits bottle layered on a hero; accents are the site's own photos.
  *
  *   APP_URL=http://localhost:8090 CHROME_PATH=/usr/bin/google-chrome \
- *     node scripts/round16-e2e.mjs /workspace/live-preview-shots/round16c
+ *     node scripts/round16-e2e.mjs /workspace/live-preview-shots/round16d
  */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const base = process.env.APP_URL || "http://localhost:8090";
-const outDir = process.argv[2] || "/workspace/live-preview-shots/round16c";
+const outDir = process.argv[2] || "/workspace/live-preview-shots/round16d";
 mkdirSync(outDir, { recursive: true });
 const checks = [];
 const check = (name, pass, detail = "") => {
@@ -127,7 +127,7 @@ async function screenshotLooks(page, ids, prefix) {
   try {
     await waitLooks(page, 180_000);
     const stamp = (await page.locator("[data-build-stamp]").first().textContent().catch(() => "")) || "";
-    check("Footer shows Build r16c", /Build r16c\b/i.test(stamp), stamp.trim());
+    check("Footer shows Build r16d", /Build r16d\b/i.test(stamp), stamp.trim());
     const cards = await cardCopy(page);
     check("Cafe 501 Improved has no Section-library / unconfigured-AI banner", !/Section-library|AI is not configured|AI homepage failed/i.test(cards[0]?.text || ""), (cards[0]?.text || "").slice(0, 240));
     check("No look card leaks an internal AI-config error", cards.every((c) => !/AI is not configured on this server|XAI_API_KEY|REIMAGO_GROK_API_KEY/i.test(c.text || "")), cards.map((c) => c.name).join(", "));
@@ -152,6 +152,25 @@ async function screenshotLooks(page, ids, prefix) {
     check("Cafe 501: no garbled ‘Couldn't find a black brand, show the food’ note", !/Couldn't find a black brand/i.test(cafeText) && !/no web or AI black brand/i.test(cafeText), cards.map((c) => c.photos).join(" | "));
     check("Cafe 501: no junk country-list or form-validation copy in heroes or cards", !/British Indian Ocean Territory|United States Minor Outlying Islands|A valid selection must be made|Email addresses should follow|Missing a required question|user@domain\.com/i.test(cafeText), "");
     check("Cafe 501 Improved swatches are not Squarespace tooltip red or neon yellow", !cards[0]?.swatches.some((c) => /#f0523d|#ffff00|#00b2ff|#ff0000|#00ff00/i.test(c)), JSON.stringify(cards[0]?.swatches));
+    const heroAlts = htmls.map((h) => [...h.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]).join(" ")).join("\n");
+    const tileHtml = htmls[2] || "";
+    const tiles = [...tileHtml.matchAll(/class="media tile"[\s\S]*?<img\b[^>]*>/gi)].map((m) => m[0]);
+    const sunlitImgs = [...tileHtml.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]).join(" ");
+    check("Cafe 501 looks have no whiskey/bourbon/spirits bottle in hero art", !/whiskey|whisky|bourbon|liquor|spirits? bottle/i.test(htmls.join("\n") + "\n" + heroAlts + "\n" + (cards.map((c) => c.text).join(" "))), sunlitImgs.slice(0, 240));
+    if (tiles.length) {
+      check("Cafe 501 Sunlit Cut layered tile is not a generated feature/stock bottle", tiles.every((tag) => !/feature|whiskey|whisky|bourbon|liquor/i.test(tag)), tiles.join(" | ").slice(0, 240));
+    } else {
+      check("Cafe 501 Sunlit Cut has no invented bottle cutout on the salmon (tile is a site photo or omitted)", true, "no media tile");
+    }
+    const heroPhotoSrc = (h) => {
+      const section = (h.match(/<section[^>]*s-hero[\s\S]*?<\/section>/i) || [,h])[0];
+      const bleed = section.match(/bleed-photo[\s\S]*?<img[^>]*src="([^"]+)"/i);
+      if (bleed) return bleed[1];
+      const imgs = [...section.matchAll(/<img[^>]*src="([^"]+)"/gi)].map((m) => m[1]).filter((s) => !/\/img\/logo/.test(s));
+      return imgs[0] || "";
+    };
+    const heroImgs = htmls.map((h, i) => `${i}:${heroPhotoSrc(h)}`);
+    check("Cafe 501 looks use distinct hero photographs when several site photos exist", new Set(heroImgs.map((s) => s.slice(2))).size >= 2, heroImgs.join(" | "));
     await screenshotLooks(page, ids, "02-cafe501");
   } catch (error) {
     check("Cafe 501 reimagine completed", false, error instanceof Error ? error.message : String(error));

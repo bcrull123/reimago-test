@@ -65,7 +65,7 @@ const BRIEFS: { category: HeroCategory; match: RegExp; good: string; avoid: stri
     category: "restaurant",
     match: /restaurant|bistro|kitchen|grill|pizza|taco|sushi|diner|eatery|bbq|barbecue|steak|cafe|caf[eé]|coffee|bakery|brew|winery|bar\b|pub\b|food/i,
     good: "a warm, inviting dining room or patio, beautifully plated signature dishes, drinks, or the bustle of the open kitchen, in appetizing light",
-    avoid: "empty parking lots, building exteriors with signage only, menus or text, dim or greasy-looking food, stock-looking generic food, back-of-house storage",
+    avoid: "empty parking lots, building exteriors with signage only, menus or text, dim or greasy-looking food, stock-looking generic food, back-of-house storage, stock or invented liquor and spirits bottles (whiskey, bourbon, vodka) that are not this restaurant's own drinks",
     offTopic: /\b(?:menu|parking|exterior\s+sign|storefront\s+sign|kitchen\s+equipment|freezer|storage)\b/i,
     scenes: ["{service} plated dish", "restaurant dining room {city}", "{city} {state} restaurant patio"],
   },

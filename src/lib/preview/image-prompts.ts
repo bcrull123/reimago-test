@@ -11,6 +11,7 @@ import { creditLine, placeOf } from "./web-photo.ts";
 import type { DesignDirection, PreviewTrace, SiteFacts } from "./types.ts";
 import { isFilenameLike } from "./site-photos.ts";
 import { cleanCaption } from "./text-case.ts";
+import { ownerAskedForSpirits, withoutInventedSpirits } from "./site-images.ts";
 
 const TRADES: [RegExp, string][] = [
   [/plumb|drain|sewer|water heater/i, "plumbing company"],
@@ -112,7 +113,8 @@ export function imagePrompt(slot: "hero" | "feature" | "service", facts: SiteFac
     body = `Photograph illustrating "${subject}" for a ${kind}. Clear single subject, editorial product-style composition.`;
   }
   // The place goes in after the name is removed: a town's own site has the place in its name.
-  return withoutName(`${body}${owner} ${style}`, facts).replace("@@WHERE@@", slot === "hero" && asked ? where(asked, facts) : "");
+  const prompt = withoutName(`${body}${owner} ${style}`, facts).replace("@@WHERE@@", slot === "hero" && asked ? where(asked, facts) : "");
+  return withoutInventedSpirits(prompt, ownerAskedForSpirits(wishes || asked || ""));
 }
 
 /** "the rocket" -> "rocket", "our old trucks" -> "old trucks". */

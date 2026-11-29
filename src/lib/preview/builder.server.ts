@@ -14,6 +14,7 @@ import { aiAvailable, aiFallbackModel, aiModel, chatJson, isMockMode } from "@/l
 import { briefFromDirection } from "@/lib/preview/stage-brief";
 import { enforceDiversity } from "@/lib/preview/look-diversity";
 import { arrangeLooks, improvedSiteCta, isImprovedLook } from "@/lib/preview/site-improved";
+import { applySiteAccent, isEventPromoArt, isLikelyHeadshot, isSpiritsImagery, isStockOrVendorPhoto, ownerAskedForSpirits, photoFilenameWords, withoutInventedSpirits } from "@/lib/preview/site-images";
 import { finalizeBlurb } from "@/lib/preview/blurb";
 import { isFoodSite } from "@/lib/preview/copy-guard";
 import { isTextGraphicLabel } from "@/lib/preview/site-brand";
@@ -26,7 +27,7 @@ import { briefQueries, heroBrief } from "@/lib/preview/hero-brief";
 import { PRESETS, archetypesFor, mockDirections, normalizeDirection, HEADING_FONTS as DISPLAY_FONTS, BODY_FONTS as TEXT_FONTS } from "@/lib/preview/design";
 import { SECTION_GUIDE, checkSections, composeImages, composeMockPage, corpusFor, type NormalizeContext } from "@/lib/preview/sections";
 import { redact } from "@/lib/ai-json";
-import { cleanSubject, hasOwnerRequest, plannedFromOwner, ownerRequestRule, ownerRequests, requestedPhoto, requestedScene, wantsBackground, wantsNewPhotos } from "@/lib/preview/owner-request";
+import { cleanSubject, hasOwnerRequest, plannedFromOwner, ownerRequestRule, ownerRequests, requestedPhoto, requestedScene, wantsBackground, wantsNewPhotos, imageWishes } from "@/lib/preview/owner-request";
 import { heroSuitability, matchScraped, placeOf, webQueries, type PhotoCredit } from "@/lib/preview/web-photo";
 import { findGooglePhotos, photoSearchEnabled } from "@/lib/preview/google-photo.server";
 import { cleanImageQueries, defaultImageQueries } from "@/lib/preview/photo-queries";
@@ -697,7 +698,8 @@ export function stepBudgetMs(): number {
 }
 
 /** Round 9: how many of the site's own photos each look stores (photo-1..n) for its hero and sections. */
-const OWN_MAX = 8;
+/** Round 16d: keep enough of the scrape (Cafe 501 has ~15) so each look and its accent can be distinct. */
+const OWN_MAX = 16;
 
 /** Homepage-only site for one direction. Images and homepage copy are produced in parallel. */
 /** Legacy index; Custom Design is no longer a look (r16). Kept for a couple of photo-share filters. */
@@ -757,16 +759,28 @@ export async function buildLook(
       let score = heroSuitability(photo.url, label, civic);
       if (graphic || isTextGraphicLabel(label) || isTextGraphicLabel(photo.url)) score = -20;
       const fromMenu = /\/menu\b|\bmenu\b/i.test(sp.page);
-      // A restaurant photo with no "food" in the filename (Cafe 501's salad is "background fx")
-      // still counts when it is a real photograph, not a logo or typographic banner.
-      const photographic = !graphic && ((sp.stats?.unique ?? 99) >= 12);
-      const food = foodSite && !graphic && (FOOD_PHOTO.test(label) || fromMenu || photographic);
-      const place = foodSite && PLACE_PHOTO.test(label);
-      if (food) score += 8;
+      const words = `${label} ${label.replace(/[+_\-]+/g, " ")}`;
+      const fileWords = photoFilenameWords(photo.url);
+      const promo = isEventPromoArt({ text: words, url: photo.url });
+      const stock = isStockOrVendorPhoto(words) || isStockOrVendorPhoto(fileWords) || isSpiritsImagery(words) || promo;
+      const headshot = isLikelyHeadshot({ text: words, width: photo.width, height: photo.height });
+      // Food in the FILENAME (Pan_Seared_Salmon), not an event title like "Wine Dinner" on a vendor bottle shot.
+      // Unlabeled site photos ("background fx") can still count when they are real photographs.
+      const photographic = !graphic && !stock && !headshot && ((sp.stats?.unique ?? 99) >= 12);
+      const foodLabeled = FOOD_PHOTO.test(fileWords) || (fromMenu && photographic);
+      const food = foodSite && !graphic && !stock && !headshot && (foodLabeled || photographic);
+      const place = foodSite && PLACE_PHOTO.test(words) && !stock;
+      if (stock || isSpiritsImagery(words)) score = -20;
+      else if (headshot) score -= 8;
+      else if (foodLabeled) score += 12;
+      else if (food) score += 8;
       else if (place) score += 2;
+      // The restaurant's own Facebook/camera recap shots beat a wine-dinner bottle lineup with no food in the filename.
+      if (food && /_\d{10,}_[no](?:\b|\.|$)/i.test(photo.url)) score += 4;
       if (graphic) console.info(`[photo] rejected typographic / sign graphic as hero: “${(sp.label || photo.url).slice(0, 80)}”`);
-      else if (foodSite) console.info(`[photo] classified ${food ? "food" : place ? "place" : "other"} unique=${sp.stats?.unique ?? "n/a"} “${(sp.label || "no words").slice(0, 60)}”`);
-      return { photo, i, score, graphic, food, place };
+      else if (stock) console.info(`[photo] rejected stock/vendor/spirits photo as hero: “${(sp.label || photo.url).slice(0, 80)}”`);
+      else if (foodSite) console.info(`[photo] classified ${headshot ? "headshot" : foodLabeled ? "food" : food ? "food?" : place ? "place" : "other"} unique=${sp.stats?.unique ?? "n/a"} “${(sp.label || "no words").slice(0, 60)}”`);
+      return { photo, i, score, graphic: graphic || stock, food, place };
     })
     .filter((p) => !p.graphic && (p.score > -3 || (rated.get(p.photo.url)?.appeal ?? 0) >= 5));
   const foodFirst = foodSite && scored.some((p) => p.food);
@@ -778,7 +792,14 @@ export async function buildLook(
     if (!foodFirst && foodSite && Number(b.place) !== Number(a.place)) return Number(b.place) - Number(a.place);
     return verdict(b.photo.url) - verdict(a.photo.url) || b.score - a.score || a.i - b.i;
   });
-  const photos = scored.slice(0, OWN_MAX).map((p) => p.photo);
+  const seenFile = new Set<string>();
+  const unique = scored.filter((p) => {
+    const key = photoFilenameWords(p.photo.url).toLowerCase().replace(/\s+/g, " ").trim() || p.photo.url;
+    if (seenFile.has(key)) return false;
+    seenFile.add(key);
+    return true;
+  });
+  const photos = unique.slice(0, OWN_MAX).map((p) => p.photo);
   const images: Record<string, StoredImage> = await storePhotos(id, photos, facts);
   console.info(`[timing] look ${index + 1} "${design.name}": site photos + vision gate ${tPhotos - stepStart}ms, ${photos.length} site photos stored by ${Date.now() - stepStart}ms`);
   // Suitable hero photos are photo-1..n (sorted above); each look leads with a different one when there are several.
@@ -857,7 +878,7 @@ export async function buildLook(
   const kind = facts.industry || "the business";
   const wantImage = (name: string, slot: ImageTrace["slot"], aspect: "16:9" | "4:3", describe: string, before?: () => Promise<boolean>, preset?: ImageTrace, aiFallback = true, lastResort?: () => Promise<boolean>) => {
     const shown = sceneFor(slot, imgFacts, design) || (slot === "hero" ? kind : `${kind} at work`);
-    const prompt = imagePrompt(slot, imgFacts, design);
+    const prompt = withoutInventedSpirits(imagePrompt(slot, imgFacts, design), ownerAskedForSpirits(imageWishes(imgFacts)));
     const entry: ImageTrace = preset ?? { name, slot, scene: shown, prompt, status: "not generated (mock mode / images off)" };
     if (!preset) trace.images.push(entry);
     if (!imagesEnabled() && !before) return;
@@ -915,7 +936,7 @@ export async function buildLook(
     // title or file name) -> a free-license web photo of it near the business -> an AI photo of it. Never just
     // the biggest scraped photo.
     const place = placeOf(facts);
-    const entry: ImageTrace = { name: "hero", slot: "hero", scene, prompt: imagePrompt("hero", imgFacts, design), status: "not generated (mock mode / images off)" };
+    const entry: ImageTrace = { name: "hero", slot: "hero", scene, prompt: withoutInventedSpirits(imagePrompt("hero", imgFacts, design), ownerAskedForSpirits(imageWishes(imgFacts))), status: "not generated (mock mode / images off)" };
     trace.images.push(entry);
     // Up to three real photos of the scene (the site's own match first, then web photos); each look takes a
     // different one. With fewer photos than looks, a later look gets an AI photo (when images are on) or
@@ -1179,7 +1200,11 @@ export async function buildLook(
       wantImage("hero", "hero", heroAspect, `generated hero photo: ${design.heroSubject || kind}`, imagineBeforeGoogle ? undefined : tryGoogle, undefined, true, imagineBeforeGoogle ? tryGoogle : undefined);
     }
   }
-  if ((photos.length < 2 || freshPhotos) && !imagineFirst) {
+  // Reimagine: do not invent a supporting "feature" photo when the site already has its own.
+  // A generated feature was ending up as Sunlit Cut's layered bleed tile (a whiskey bottle not on the site).
+  const ownStored = Object.keys(images).filter((n) => n.startsWith("photo-")).length;
+  const inventFeature = !imagineFirst && (facts.mode !== "reimagine" || (freshPhotos && ownStored < 2));
+  if (inventFeature) {
     wantImage("feature", "feature", "4:3", `generated photo: ${design.featureScene || `${kind} work in progress`}`);
   }
   let logoMeta: StoredSite["logoMeta"];
@@ -1206,6 +1231,9 @@ export async function buildLook(
   // Improved already has a composed page; do not reshuffle it into a template recipe.
   if (!isImprovedLook(design)) {
     sections.splice(0, sections.length, ...arrangeSections(sections, design, available, facts.services, Boolean(images.hero?.cutout && sections[0]?.image === "hero")));
+  }
+  if (sections[0] && !images[sections[0].image ?? ""]?.cutout) {
+    sections[0] = applySiteAccent(sections[0], images, facts);
   }
   // Round 9: a site photo under 1400px wide in the hero gets a treatment (tinted overlay / framed, not stretched).
   {
@@ -1309,7 +1337,7 @@ export async function finishSite(site: StoredSite): Promise<{ site: StoredSite; 
     facts.services.slice(0, 3).forEach((service, i) => {
       const name = `service-${i + 1}`;
       if (images[name]) return;
-      const prompt = imagePrompt("service", facts, design, service);
+      const prompt = withoutInventedSpirits(imagePrompt("service", facts, design, service), ownerAskedForSpirits(imageWishes(facts)));
       const entry: ImageTrace = { name, slot: "service", scene: service, prompt, status: "not generated (mock mode / images off)" };
       trace.images.push(entry);
       if (!imagesEnabled()) return;
@@ -1366,7 +1394,8 @@ export async function finishSite(site: StoredSite): Promise<{ site: StoredSite; 
       // (A subject to keep that wasn't found on the site leaves the hero as it was: no plain-background swap.)
       const heroScene = trace.request.intent === "keep" && !images.hero?.kept ? undefined : (trace.request.scene ?? trace.request.autoScene);
       if (home[0]?.type.startsWith("hero-")) home[0] = heroForRequest(home[0], facts, design, Boolean(images.hero), heroScene, wantsNewPhotos(facts));
-      const arranged = isImprovedLook(design) ? home : arrangeSections(home, design, available, facts.services, Boolean(images.hero?.cutout && home[0]?.image === "hero"));
+      const arranged0 = isImprovedLook(design) ? home : arrangeSections(home, design, available, facts.services, Boolean(images.hero?.cutout && home[0]?.image === "hero"));
+      const arranged = arranged0[0] && !images[arranged0[0].image ?? ""]?.cutout ? [applySiteAccent(arranged0[0], images, facts), ...arranged0.slice(1)] : arranged0;
       trace.layout = lookSignature(design, arranged, images.hero?.credit?.sourceUrl ?? arranged[0]?.image);
       return { ...page, sections: arranged, pending: false };
     }

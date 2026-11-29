@@ -135,7 +135,8 @@ export function arrangeSections(sections: Section[], design: DesignDirection, av
   if (!style || !recipe || !sections.length) return sections;
   const out = sections.map((s) => ({ ...s }));
   const first = out[0]!;
-  const photos = available.filter((n) => n.startsWith("photo-") || n === "feature");
+  // Accents are the site's own photos only — never a generated "feature" bottle/stock cutout (r16d).
+  const photos = available.filter((n) => n.startsWith("photo-"));
   if (first.type.startsWith("hero-")) {
     const image = first.image && available.includes(first.image) ? first.image : undefined;
     if (!image) {

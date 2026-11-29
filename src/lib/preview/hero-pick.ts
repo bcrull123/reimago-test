@@ -188,7 +188,7 @@ export function isTextGraphicArt(opts: {
 }
 
 export const FOOD_PHOTO =
-  /\b(food|dish|dishes|plate|plates|plated|meal|meals|entree|entr[eé]e|brunch|lunch|dinner|pasta|pizza|burger|steak|salad|dessert|bakery|bread|cake|pastry|coffee|cocktail|cuisine|appetizer|specials?|griddle|eggs?|toast|sandwich|soup|taco|noodles?|ramen|sushi|seafood|bbq|barbecue|wings|fries|pancake|waffle|donut|croissant)\b/i;
+  /\b(food|dish|dishes|plate|plates|plated|meal|meals|entree|entr[eé]e|brunch|lunch|dinner|pasta|pizza|burger|steak|salad|dessert|bakery|bread|cake|pastry|coffee|cocktail|cuisine|appetizer|specials?|griddle|eggs?|toast|sandwich|soup|taco|noodles?|ramen|sushi|seafood|salmon|shrimp|scallops?|fish|fillet|seared|avocado|bbq|barbecue|wings|fries|pancake|waffle|donut|croissant)\b/i;
 export const PLACE_PHOTO =
   /\b(interior|exterior|dining room|storefront|patio|kitchen|facade|façade|dining|tables? set|restaurant interior|room)\b/i;
 

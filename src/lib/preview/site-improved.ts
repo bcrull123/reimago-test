@@ -299,6 +299,7 @@ export function composeSunlitPage(page: PlanPage, facts: SiteFacts, plan: SitePl
   const menuPage = plan.pages.find((p) => p.slug === ctas.primary.page || /menu|service|product|what-we-do/.test(p.slug));
   const primary = { label: ctas.primary.label, page: menuPage?.slug ?? ctas.primary.page };
   const food = isFoodSite(facts as GuardFacts);
+  // Layered bleed tile: another of the site's own photos (never a generated feature/stock accent).
   const second = images.photos.find((p) => p && p !== (images.hero ?? images.photos[0]));
   const hero: Section = {
     type: "hero-split",
