@@ -43,7 +43,7 @@ await page.locator("#ns-name").fill(NAME);
 await page.locator("#ns-location").fill(process.env.AREA ?? "Austin, Texas");
 await page.locator("#ns-what").fill(WHAT);
 await page.locator("#ns-style").fill(process.env.STYLE ?? "warm, modern");
-await page.getByLabel("Get Domain, Email & Hosting").check();
+await page.getByLabel("Explore Domain, Hosting & Email").check();
 await page.locator("#ns-email").fill("e2e-test@example.com");
 await page.locator("[data-new-site-form] input[type=checkbox]").check();
 

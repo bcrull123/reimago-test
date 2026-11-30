@@ -35,7 +35,7 @@ async function fillNewSite(page, { name, city, what, style, email = "e2e-test@ex
   await page.locator("#ns-location").fill(city);
   await page.locator("#ns-what").fill(what);
   if (style) await page.locator("#ns-style").fill(style);
-  const get = page.getByText(/Get Domain, Email/i).first();
+  const get = page.getByText(/Explore Domain, Hosting/i).first();
   if (await get.count()) await get.click();
   const emailBox = page.locator("#ns-email, input[name='email'][type='email']").first();
   await emailBox.fill(email);

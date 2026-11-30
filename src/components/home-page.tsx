@@ -4,7 +4,7 @@ import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncre
 import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
-import { DomainToggle, ModeChoices, NewSiteForm, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
+import { DomainToggle, ModeChoices, NewSiteForm, REIMAGINE_DOMAIN_OPTIONS, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
 import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
 import { bareHost, briefForFacts, emptyNewSite, extraLeadFields, newSiteProblem, type NewSiteBrief } from "@/lib/new-site";
 import { checkSiteReachable, recordRenderTime, renderAverage } from "@/lib/preview.functions";
@@ -136,10 +136,11 @@ export function HomePage() {
   const [url, setUrl] = useState("");
   // Round 19: Reimagine My Site is the active tab on arrival (mockup); the visitor can still switch.
   const [intent, setIntent] = useState<ModeChoice | null>("reimagine");
-  // Round 19: "Get Domain, Email & Hosting" is pre-selected (mockup), on both tabs.
+  // Round 19a: each tab has its own default domain choice — Reimagine: "I have a domain" ("have"); Build a New Site:
+  // "Explore Domain, Hosting & Email" ("get"). Switching tabs resets to that tab's default.
   const [newSite, setNewSite] = useState<NewSiteBrief>(() => ({ ...emptyNewSite(), domain_choice: "get" }));
-  const [reDomain, setReDomain] = useState<DomainChoiceValue>("get");
-  const reDomainRef = useRef<DomainChoiceValue>("get");
+  const [reDomain, setReDomain] = useState<DomainChoiceValue>("have");
+  const reDomainRef = useRef<DomainChoiceValue>("have");
   const [newLogo, setNewLogo] = useState<File | null>(null);
   const [newLogoUrl, setNewLogoUrl] = useState("");
   const [logoSource, setLogoSource] = useState<LogoSource>("");
@@ -879,6 +880,11 @@ export function HomePage() {
                 <ModeChoices
                   value={intent}
                   onChange={(next) => {
+                    if (next !== intent) {
+                      reDomainRef.current = "have";
+                      setReDomain("have");
+                      setNewSite((prev) => ({ ...prev, domain_choice: "get", domain: "" }));
+                    }
                     setIntent(next);
                     setError("");
                   }}
@@ -975,6 +981,7 @@ export function HomePage() {
                           <legend className="sr-only">Your domain</legend>
                           <DomainToggle
                             name="re-domain-choice"
+                            options={REIMAGINE_DOMAIN_OPTIONS}
                             value={reDomain}
                             onChange={(next) => {
                               reDomainRef.current = next;
@@ -1139,7 +1146,7 @@ export function HomePage() {
                           onChangeRequest: facts ? goToRefine : undefined,
                           // The same per-look box as on the card, with the full-size rendering.
                           editBox:
-                            facts && !leadSent ? (
+                            facts ? (
                               <CardEditBox
                                 key={`preview-box-${focused.id}`}
                                 look={focused}

@@ -323,8 +323,10 @@ export function LooksPicker({
                     <span key={`${color}-${i}`} title={color} className="size-5 rounded-full border border-border" style={{ background: color }} />
                   ))}
                 </div>
-                {/* Right under the description and colors, so it is visible without scrolling (Bob, round 8b). */}
-                {onEditCard && !sent ? (
+                {/* Right under the description and colors, so it is visible without scrolling (Bob, round 8b).
+                    Round 19a: stays in EVERY card after a look is chosen too (Bob: the request belongs to its own look,
+                    not one shared box under all three). A change made after sending is saved with the next pick. */}
+                {onEditCard ? (
                   <CardEditBox look={look} disabled={refining || busy || roundsLeft <= 0} working={editingId === look.id} onSubmit={(text) => onEditCard(look, text)} />
                 ) : null}
                 <p className="text-xs text-muted">

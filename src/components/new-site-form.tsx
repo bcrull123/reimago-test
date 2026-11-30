@@ -83,7 +83,7 @@ export function NewSiteForm(props: {
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-fg">Your domain</legend>
-        <DomainToggle name="ns-domain-choice" value={brief.domain_choice === "have" ? "have" : "get"} onChange={(next) => setBrief(next === "have" ? { ...brief, domain_choice: "have" } : { ...brief, domain_choice: "get", domain: "" })} />
+        <DomainToggle name="ns-domain-choice" options={NEW_SITE_DOMAIN_OPTIONS} value={brief.domain_choice === "have" ? "have" : "get"} onChange={(next) => setBrief(next === "have" ? { ...brief, domain_choice: "have" } : { ...brief, domain_choice: "get", domain: "" })} />
         {brief.domain_choice === "have" ? (
           <input
             id="ns-domain"
@@ -398,15 +398,25 @@ export function ModeChoices({ value, onChange }: { value: ModeChoice | null; onC
 
 export type DomainChoiceValue = "have" | "get";
 
+export type DomainOption = { key: DomainChoiceValue; label: string };
+
+/** Round 19a — Reimagine My Site: they most likely own a domain, so "I have a domain" comes first (and is the default). */
+export const REIMAGINE_DOMAIN_OPTIONS: DomainOption[] = [
+  { key: "have", label: "I have a domain" },
+  { key: "get", label: "Get Domain, Email & Hosting" },
+];
+
+/** Round 19a — Build a New Site: "Explore Domain, Hosting & Email" first (and the default), then "I have a domain". */
+export const NEW_SITE_DOMAIN_OPTIONS: DomainOption[] = [
+  { key: "get", label: "Explore Domain, Hosting & Email" },
+  { key: "have", label: "I have a domain" },
+];
+
 /**
- * Round 19 — "Use existing domain" / "Get Domain, Email & Hosting": a radio pair styled as toggles. It is the same
- * choice the Build a New Site brief always recorded (`domain_choice` "have" | "get").
+ * Round 19 — the domain choice as a radio pair styled as toggles. The values are the same the Build a New Site brief
+ * always recorded (`domain_choice` "have" | "get"); only the labels and order depend on the tab (r19a).
  */
-export function DomainToggle({ name, value, onChange }: { name: string; value: DomainChoiceValue; onChange: (next: DomainChoiceValue) => void }) {
-  const options: { key: DomainChoiceValue; label: string }[] = [
-    { key: "have", label: "Use existing domain" },
-    { key: "get", label: "Get Domain, Email & Hosting" },
-  ];
+export function DomainToggle({ name, options, value, onChange }: { name: string; options: DomainOption[]; value: DomainChoiceValue; onChange: (next: DomainChoiceValue) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2" data-domain-toggle>
       {options.map((option) => {

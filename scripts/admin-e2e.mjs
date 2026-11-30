@@ -67,7 +67,7 @@ async function newSiteLead() {
   await p.locator("#ns-name").fill("Riverside Plumbing");
   await p.locator("#ns-location").fill("Tulsa, Oklahoma");
   await p.locator("#ns-what").fill("Family-run plumbing repairs, drain cleaning and water heaters for homeowners.");
-  await p.getByLabel("Get Domain, Email & Hosting").check();
+  await p.getByLabel("Explore Domain, Hosting & Email").check();
   await p.locator("#ns-email").fill("newsite-lead@example.com");
   await p.locator("[data-new-site-form] input[type=checkbox]").check();
   await p.locator("[data-build-new-site]").click();

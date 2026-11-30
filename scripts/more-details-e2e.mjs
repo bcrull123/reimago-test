@@ -58,7 +58,7 @@ await page.locator("#ns-name").fill(NAME);
 await page.locator("#ns-location").fill("Austin, Texas");
 await page.locator("#ns-what").fill(WHAT);
 await page.locator("#ns-style").fill("warm, modern");
-await page.getByLabel("Get Domain, Email & Hosting").check();
+await page.getByLabel("Explore Domain, Hosting & Email").check();
 
 await page.locator("[data-more-details-toggle]").click();
 await page.locator("[data-more-details-fields]").waitFor();

@@ -30,7 +30,7 @@ export function logoWord(brief: Pick<LogoBrief, "business_name" | "domain">): st
 /** What's missing before we can design a logo (empty = ready). */
 export function logoProblem(brief: Pick<LogoBrief, "business_name" | "domain">): string {
   if (logoWord(brief)) return "";
-  return "Enter your business name first (or your domain under “Use existing domain”), then I can design a logo.";
+  return "Enter your business name first (or your domain under “I have a domain”), then I can design a logo.";
 }
 
 const KINDS: { kind: LogoKind; label: string }[] = [

@@ -7,7 +7,7 @@ describe("round 10: Build a New Site", () => {
   it("asks for the name, what it does, and a domain choice", () => {
     assert.match(newSiteProblem(emptyNewSite()), /business name/);
     assert.match(newSiteProblem({ ...ok, what: "" }), /what the business does/);
-    assert.match(newSiteProblem({ ...ok, domain_choice: "" }), /Use existing domain/);
+    assert.match(newSiteProblem({ ...ok, domain_choice: "" }), /I have a domain/);
     assert.match(newSiteProblem({ ...ok, domain_choice: "have", domain: "not a domain" }), /Enter your domain/);
     assert.equal(newSiteProblem({ ...ok, domain_choice: "have", domain: "https://www.riverside-plumbing.com/" }), "");
     assert.equal(newSiteProblem(ok), "");
