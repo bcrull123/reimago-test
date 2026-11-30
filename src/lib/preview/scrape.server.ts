@@ -32,16 +32,16 @@ import { isJunkCopy, scrubCopy, scrubLines } from "./site-copy.ts";
 const MAX_EXTRA = 10;
 /** Round 9: a second hop into photo pages (galleries, parks, events…) linked from the first pages. */
 const MAX_PHOTO_PAGES = 4;
-const PHOTO_PAGE = /gallery|galleries|photos?|pictures|portfolio|parks?|recreation|things-to-do|attractions|events?|festival|tour|rooms|venue|our-work|projects/i;
+export const PHOTO_PAGE = /gallery|galleries|photos?|pictures|portfolio|parks?|recreation|things-to-do|attractions|events?|festival|tour|rooms|venue|our-work|projects/i;
 /** Round 9b: the whole read (homepage, linked pages, photo pages, stylesheets) is capped at 25 s, even on slow sites. */
 const TOTAL_BUDGET_MS = 25_000;
 const PAGE_TIMEOUT_MS = 12_000;
 
-const BINARY_EXT =
+export const BINARY_EXT =
   /\.(pdf|jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|zip|rar|7z|gz|tar|mp4|mov|avi|webm|mp3|wav|m4a|docx?|xlsx?|pptx?|csv|ics|xml|json|txt|css|js|woff2?|ttf|eot|exe|dmg|apk)$/i;
-const SKIP_PATH =
+export const SKIP_PATH =
   /\/(wp-admin|wp-login|wp-json|feed|cart|checkout|my-account|account|login|signin|sign-in|register|logout|tag|category|author|search|privacy[a-z-]*|terms[a-z-]*|cookies?[a-z-]*|legal|sitemap|cdn-cgi)(\/|$)|\/page\/\d+/i;
-const KEYWORDS: [RegExp, number][] = [
+export const KEYWORDS: [RegExp, number][] = [
   [/about|our-story|who-we-are|history/i, 5],
   [/service|what-we-do|solutions|treatments|practice-areas/i, 5],
   [/menu|food|drinks|catering/i, 5],
@@ -82,15 +82,16 @@ function meta(html: string, key: string): string {
   return "";
 }
 
-function sameSite(a: string, b: string): boolean {
+export function sameSite(a: string, b: string): boolean {
   return a.replace(/^www\./, "") === b.replace(/^www\./, "");
 }
 
-function pathKey(url: URL): string {
+export function pathKey(url: URL): string {
   return `${url.hostname.replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "") || "/"}`;
 }
 
-type Doc = { url: string; html: string };
+export type ScrapedDoc = { url: string; html: string };
+type Doc = ScrapedDoc;
 
 function navLinks(html: string, base: URL): SiteNavLink[] {
   const page = stripChrome(html);
@@ -146,6 +147,41 @@ export function rankLinks(html: string, base: URL, nav: SiteNavLink[]): URL[] {
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_EXTRA)
+    .map((item) => item.url);
+}
+
+
+/** Score mapped or listed same-site URLs the way the built-in crawler ranks links (menu/about/gallery first). */
+export function rankCandidateUrls(urls: string[], base: URL, max = 12): URL[] {
+  const scores = new Map<string, { url: URL; score: number }>();
+  const homeKey = pathKey(base);
+  for (const raw of urls) {
+    let next: URL;
+    try {
+      next = new URL(raw, base);
+    } catch {
+      continue;
+    }
+    if (next.protocol !== "http:" && next.protocol !== "https:") continue;
+    if (!sameSite(next.hostname, base.hostname)) continue;
+    if (BINARY_EXT.test(next.pathname) || SKIP_PATH.test(next.pathname)) continue;
+    next.hash = "";
+    const key = pathKey(next);
+    if (key === homeKey) continue;
+    let score = 0;
+    for (const [pattern, weight] of KEYWORDS) if (pattern.test(next.pathname)) score += weight;
+    if (PHOTO_PAGE.test(next.pathname)) score += 1;
+    const depth = next.pathname.split("/").filter(Boolean).length;
+    if (depth <= 1) score += 2;
+    else if (depth >= 3) score -= 2;
+    // Keep unrecognised inner pages at the end so a map can still fill unused slots.
+    if (score <= 0) score = 1;
+    const prior = scores.get(key);
+    if (!prior || prior.score < score) scores.set(key, { url: next, score });
+  }
+  return [...scores.values()]
+    .sort((a, b) => b.score - a.score || a.url.pathname.localeCompare(b.url.pathname))
+    .slice(0, max)
     .map((item) => item.url);
 }
 
@@ -660,74 +696,42 @@ async function deeperCrawl(base: URL, seen: Set<string>, deadline: number): Prom
   return urls.slice(0, 9);
 }
 
+
 export type ScrapeOptions = { /** What the visitor typed under "Tell us a bit about the business". */ details?: string; /** Build from the photos/colors even when there is no text and no note. */ allowThin?: boolean };
 
-export async function scrapeSite(rawUrl: string, notes: string, options: ScrapeOptions = {}): Promise<SiteFacts> {
-  const start = normalizeInput(rawUrl);
-  await assertPublic(start);
-  let deadline = Date.now() + TOTAL_BUDGET_MS;
-  let home: Doc;
-  try {
-    home = await fetchPage(start, 15_000);
-  } catch (error) {
-    if (!REIMAGO_HOSTS.has(start.hostname)) throw error;
-    return snapshotFacts(start, notes);
-  }
-  const t0 = deadline - TOTAL_BUDGET_MS;
-  const tHome = Date.now() - t0;
-  const base = new URL(home.url);
-  const nav = navLinks(home.html, base);
-  const extra = rankLinks(home.html, base, nav);
-  const docs: Doc[] = [home];
-  const queue = [...extra];
-  const worker = async () => {
-    while (queue.length && !requestSignal()?.aborted) {
-      const next = queue.shift();
-      if (!next) return;
-      const remaining = deadline - Date.now();
-      if (remaining < 1500) return;
-      try {
-        docs.push(await fetchPage(next, Math.min(PAGE_TIMEOUT_MS, remaining)));
-      } catch {
-        // A linked page is optional.
-      }
-    }
+export type AssembleFactsArgs = {
+  home: Doc;
+  docs: Doc[];
+  notes: string;
+  options?: ScrapeOptions;
+  deadline?: number;
+  deeper?: number;
+  /** Original typed host, used so Reimago's own snapshot hosts are never flagged thin. */
+  startHostname?: string;
+  nav?: SiteNavLink[];
+  /** When set, skip stylesheet fetches and use these (href + text) instead. */
+  cssTexts?: { href: string; text: string }[];
+  readTiming?: {
+    t0: number;
+    tHome: number;
+    firstWave: number;
+    tPages: number;
+    tPhotoPages: number;
+    photoPages: number;
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  const tPages = Date.now() - t0;
-  const firstWave = docs.length - 1;
-  // Second hop: photo-rich pages (gallery, parks, events…) linked from the pages read so far.
-  const seenPaths = new Set(docs.map((d) => pathKey(new URL(d.url))));
-  for (const u of extra) seenPaths.add(pathKey(u));
-  const photoPages: URL[] = [];
-  for (const doc of docs.slice(1)) {
-    for (const u of rankLinks(doc.html, new URL(doc.url), [])) {
-      const key = pathKey(u);
-      if (seenPaths.has(key) || !PHOTO_PAGE.test(u.pathname)) continue;
-      seenPaths.add(key);
-      photoPages.push(u);
-    }
-  }
-  // Only with time left (≥5 s): the photo pages are a bonus, never a reason to run long.
-  if (deadline - Date.now() >= 5000) queue.push(...photoPages.slice(0, MAX_PHOTO_PAGES));
-  if (queue.length) await Promise.all([worker(), worker(), worker(), worker()]);
-  const tPhotoPages = Date.now() - t0;
+};
 
-  // Round 13: a thin homepage (JS shell, text in images, table layouts) gets a deeper crawl: sitemap.xml, then /about,
-  // /menu, /services, /contact… Only when the pages read so far hold almost no text; always time-boxed (≤ 8 s extra).
-  const textTotal = () => docs.reduce((sum, doc) => sum + readableLines(doc.html).lines.join(" ").length, 0);
-  let deeper = 0;
-  if (textTotal() < 200 && !requestSignal()?.aborted) {
-    deadline = Math.max(deadline, Date.now() + 8000);
-    const seen = new Set(docs.map((d) => pathKey(new URL(d.url))));
-    seen.add(pathKey(base));
-    const more = await deeperCrawl(base, seen, deadline).catch(() => [] as URL[]);
-    const before = docs.length;
-    queue.push(...more);
-    if (queue.length) await Promise.all([worker(), worker(), worker(), worker()]);
-    deeper = docs.length - before;
-    console.info(`[thin] ${base.hostname}: homepage text is thin, deeper crawl tried ${more.length} page${more.length === 1 ? "" : "s"}, read ${deeper}, text now ${textTotal()} chars`);
-  }
+/** Turn already-fetched page HTML (and optional CSS) into SiteFacts. Shared by the built-in crawler and Firecrawl. */
+export async function assembleSiteFacts(args: AssembleFactsArgs): Promise<SiteFacts> {
+  const home = args.home;
+  const docs = args.docs.length ? args.docs : [home];
+  const notes = args.notes;
+  const options = args.options ?? {};
+  const deadline = args.deadline ?? Date.now() + 8_000;
+  const deeper = args.deeper ?? 0;
+  const base = new URL(home.url);
+  const start = { hostname: args.startHostname ?? base.hostname };
+  const nav = args.nav ?? navLinks(home.html, base);
 
   // Stylesheets help find brand colors. Same-site first, plus a site-builder theme sheet
   // (Squarespace hosts cafe501.com's palette on static1.squarespace.com / versioned-site-css).
@@ -737,18 +741,28 @@ export async function scrapeSite(rawUrl: string, notes: string, options: ScrapeO
     if (/squarespace\.com|sqspcdn\.com|shopify|webflow|wixstatic/i.test(href)) return 3;
     return 9;
   };
-  const cssLinks = [...home.html.matchAll(/<link\b[^>]*>/gi)]
-    .map((m) => m[0])
-    .filter((tag) => /stylesheet/i.test(attr(tag, "rel")))
-    .map((tag) => httpUrl(attr(tag, "href"), home.url))
-    .filter((href) => href && !/wp-includes|plugins|font|icon|google/i.test(href) && cssRank(href) < 9)
-    .filter((href, i, list) => list.indexOf(href) === i)
-    .sort((a, b) => cssRank(a) - cssRank(b))
-    .slice(0, 3);
-  const css = await Promise.all(cssLinks.map((href) => fetchCss(href, deadline)));
-  console.info(
-    `[timing] read ${base.hostname}: homepage ${tHome}ms, ${firstWave} linked page${firstWave === 1 ? "" : "s"} by ${tPages}ms, ${docs.length - 1 - firstWave} photo page${docs.length - 1 - firstWave === 1 ? "" : "s"} by ${tPhotoPages}ms (${photoPages.length} found), stylesheets by ${Date.now() - t0}ms · cap ${TOTAL_BUDGET_MS / 1000}s`,
-  );
+  let cssLinks: string[];
+  let css: string[];
+  if (args.cssTexts) {
+    cssLinks = args.cssTexts.map((c) => c.href);
+    css = args.cssTexts.map((c) => c.text);
+  } else {
+    cssLinks = [...home.html.matchAll(/<link\b[^>]*>/gi)]
+      .map((m) => m[0])
+      .filter((tag) => /stylesheet/i.test(attr(tag, "rel")))
+      .map((tag) => httpUrl(attr(tag, "href"), home.url))
+      .filter((href) => href && !/wp-includes|plugins|font|icon|google/i.test(href) && cssRank(href) < 9)
+      .filter((href, i, list) => list.indexOf(href) === i)
+      .sort((a, b) => cssRank(a) - cssRank(b))
+      .slice(0, 3);
+    css = await Promise.all(cssLinks.map((href) => fetchCss(href, deadline)));
+  }
+  if (args.readTiming) {
+    const { t0, tHome, firstWave, tPages, tPhotoPages, photoPages } = args.readTiming;
+    console.info(
+      `[timing] read ${base.hostname}: homepage ${tHome}ms, ${firstWave} linked page${firstWave === 1 ? "" : "s"} by ${tPages}ms, ${docs.length - 1 - firstWave} photo page${docs.length - 1 - firstWave === 1 ? "" : "s"} by ${tPhotoPages}ms (${photoPages} found), stylesheets by ${Date.now() - t0}ms · cap ${TOTAL_BUDGET_MS / 1000}s`,
+    );
+  }
   const inlineStyles = docs.map((doc) =>
     [...doc.html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>|style=["']([^"']*)["']/gi)].map((m) => m[1] ?? m[2] ?? "").join("\n"),
   );
@@ -910,6 +924,87 @@ export async function scrapeSite(rawUrl: string, notes: string, options: ScrapeO
     notes: notes.slice(0, 800),
     ...(thin ? { thin: true, note: thinNote } : {}),
   };
+}
+
+export async function scrapeSite(rawUrl: string, notes: string, options: ScrapeOptions = {}): Promise<SiteFacts> {
+  const start = normalizeInput(rawUrl);
+  await assertPublic(start);
+  let deadline = Date.now() + TOTAL_BUDGET_MS;
+  let home: Doc;
+  try {
+    home = await fetchPage(start, 15_000);
+  } catch (error) {
+    if (!REIMAGO_HOSTS.has(start.hostname)) throw error;
+    return snapshotFacts(start, notes);
+  }
+  const t0 = deadline - TOTAL_BUDGET_MS;
+  const tHome = Date.now() - t0;
+  const base = new URL(home.url);
+  const nav = navLinks(home.html, base);
+  const extra = rankLinks(home.html, base, nav);
+  const docs: Doc[] = [home];
+  const queue = [...extra];
+  const worker = async () => {
+    while (queue.length && !requestSignal()?.aborted) {
+      const next = queue.shift();
+      if (!next) return;
+      const remaining = deadline - Date.now();
+      if (remaining < 1500) return;
+      try {
+        docs.push(await fetchPage(next, Math.min(PAGE_TIMEOUT_MS, remaining)));
+      } catch {
+        // A linked page is optional.
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const tPages = Date.now() - t0;
+  const firstWave = docs.length - 1;
+  // Second hop: photo-rich pages (gallery, parks, events…) linked from the pages read so far.
+  const seenPaths = new Set(docs.map((d) => pathKey(new URL(d.url))));
+  for (const u of extra) seenPaths.add(pathKey(u));
+  const photoPages: URL[] = [];
+  for (const doc of docs.slice(1)) {
+    for (const u of rankLinks(doc.html, new URL(doc.url), [])) {
+      const key = pathKey(u);
+      if (seenPaths.has(key) || !PHOTO_PAGE.test(u.pathname)) continue;
+      seenPaths.add(key);
+      photoPages.push(u);
+    }
+  }
+  // Only with time left (≥5 s): the photo pages are a bonus, never a reason to run long.
+  if (deadline - Date.now() >= 5000) queue.push(...photoPages.slice(0, MAX_PHOTO_PAGES));
+  if (queue.length) await Promise.all([worker(), worker(), worker(), worker()]);
+  const tPhotoPages = Date.now() - t0;
+
+  // Round 13: a thin homepage (JS shell, text in images, table layouts) gets a deeper crawl: sitemap.xml, then /about,
+  // /menu, /services, /contact… Only when the pages read so far hold almost no text; always time-boxed (≤ 8 s extra).
+  const textTotal = () => docs.reduce((sum, doc) => sum + readableLines(doc.html).lines.join(" ").length, 0);
+  let deeper = 0;
+  if (textTotal() < 200 && !requestSignal()?.aborted) {
+    deadline = Math.max(deadline, Date.now() + 8000);
+    const seen = new Set(docs.map((d) => pathKey(new URL(d.url))));
+    seen.add(pathKey(base));
+    const more = await deeperCrawl(base, seen, deadline).catch(() => [] as URL[]);
+    const before = docs.length;
+    queue.push(...more);
+    if (queue.length) await Promise.all([worker(), worker(), worker(), worker()]);
+    deeper = docs.length - before;
+    console.info(`[thin] ${base.hostname}: homepage text is thin, deeper crawl tried ${more.length} page${more.length === 1 ? "" : "s"}, read ${deeper}, text now ${textTotal()} chars`);
+  }
+
+  return assembleSiteFacts({
+    home,
+    docs,
+    notes,
+    options,
+    deadline,
+    deeper,
+    startHostname: start.hostname,
+    nav,
+    readTiming: { t0, tHome, firstWave, tPages, tPhotoPages, photoPages: photoPages.length },
+  });
+
 }
 
 /**

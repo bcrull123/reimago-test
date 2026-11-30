@@ -55,7 +55,8 @@ export const previewRead = createServerFn({ method: "POST" })
       return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
     }
     try {
-      const { scrapeSite, noteOnlyFacts } = await import("./preview/scrape.server");
+      const { noteOnlyFacts } = await import("./preview/scrape.server");
+      const { readSite } = await import("./preview/firecrawl.server");
       if (data.mode === "note-only") {
         if ((data.details + data.notes).length < 10) {
           refundRateLimit(requestIp());
@@ -64,7 +65,7 @@ export const previewRead = createServerFn({ method: "POST" })
         console.info(`[thin] note-only build for ${data.url.slice(0, 80)} (${data.details ? "details" : "note"})`);
         return { ok: true, facts: noteOnlyFacts(data.url, data.notes, data.details) };
       }
-      return { ok: true, facts: await scrapeSite(data.url, data.notes, { details: data.details, allowThin: data.mode === "allow-thin" }) };
+      return { ok: true, facts: await readSite(data.url, data.notes, { details: data.details, allowThin: data.mode === "allow-thin" }) };
     } catch (error) {
       const message = error instanceof Error ? error.message : "That site could not be read.";
       // These end in an inline "tell us / build from your note" step, not a finished preview: they don't use up the hour's allowance.
