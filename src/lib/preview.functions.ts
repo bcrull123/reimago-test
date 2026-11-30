@@ -48,6 +48,8 @@ export const previewRead = createServerFn({ method: "POST" })
     return { url, notes, details, mode } as { url: string; notes: string; details: string; mode: "normal" | "allow-thin" | "note-only" };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ facts: SiteFacts }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewRead", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("read");
     (await import("./env.server")).logKeyPresenceOnce();
     const { rateLimited, refundRateLimit, requestIp } = await import("./reimagine.server");
@@ -85,6 +87,8 @@ export const previewFromBrief = createServerFn({ method: "POST" })
     return { brief: input.brief };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ facts: SiteFacts }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewFromBrief", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("new-site brief");
     (await import("./env.server")).logKeyPresenceOnce();
     const { rateLimited, requestIp } = await import("./reimagine.server");
@@ -114,6 +118,8 @@ export const previewDirections = createServerFn({ method: "POST" })
     current: (Array.isArray(input?.current) ? input.current : []).filter((x): x is string => typeof x === "string" && /^[a-f0-9]{16}$/.test(x)).slice(0, 3),
   }))
   .handler(async ({ data }): Promise<PreviewStepResult<{ plan: SitePlan; directions: DesignDirection[]; note?: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewDirections", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("directions");
     (await import("./env.server")).logKeyPresenceOnce();
     if (await limited("dir", 20)) return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
@@ -163,6 +169,8 @@ export const previewLook = createServerFn({ method: "POST" })
     variation: variationOf(input?.variation),
   }))
   .handler(async ({ data }): Promise<PreviewStepResult<{ look: LookInfo; note?: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewLook", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("look");
     (await import("./env.server")).logKeyPresenceOnce();
     if (await limited("look", 45)) return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
@@ -232,6 +240,8 @@ export const previewImagine = createServerFn({ method: "POST" })
     return { id };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ mockupUrl?: string; note?: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewImagine", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("imagine mockup");
     (await import("./env.server")).logKeyPresenceOnce();
     if (await limited("imagine", 30)) return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
@@ -266,6 +276,8 @@ export const previewCustom = createServerFn({ method: "POST" })
     return { id, retry: Boolean(input?.retry) };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ custom: NonNullable<LookInfo["custom"]>; name: string; mood?: string; layout?: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewCustom", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("custom design");
     (await import("./env.server")).logKeyPresenceOnce();
     if (await limited("custom", 30)) return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
@@ -376,6 +388,8 @@ export const previewRefine = createServerFn({ method: "POST" })
     return { text, ids, focused, feedback, card };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ mode: "new" } | { mode: "none"; note: string } | { mode: "edit"; looks: LookInfo[]; target: string; targetId: string; how: string; note?: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewRefine", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("card edit / refine");
     (await import("./env.server")).logKeyPresenceOnce();
     const tRefine = Date.now();
@@ -467,6 +481,8 @@ export const previewRetryAi = createServerFn({ method: "POST" })
     return { id };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ fixed: string[]; errors: Record<string, string>; note?: string; result?: ReimagineOk }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewRetryAi", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     if (await limited("retry", 20)) return { ok: false, error: "Too many retries from this network in the last hour. Try again shortly." };
     try {
@@ -495,6 +511,8 @@ export const previewFinish = createServerFn({ method: "POST" })
     return { id };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ result: ReimagineOk }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewFinish", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     try {
       const { readSite, saveSite } = await import("./pages.server");
@@ -534,6 +552,8 @@ export const savePreviewPicture = createServerFn({ method: "POST" })
     return { id, png };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ url: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("savePreviewPicture", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     try {
       if (await limited("picture", 30)) return { ok: false, error: "Too many pictures from this network in the last hour." };
@@ -564,6 +584,8 @@ export const previewUploadLogo = createServerFn({ method: "POST" })
     return { type: m[1]!, b64: m[2]! };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ url: string }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewUploadLogo", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("logo upload");
     (await import("./env.server")).logKeyPresenceOnce();
     try {
@@ -601,6 +623,8 @@ export const previewUploadPhotos = createServerFn({ method: "POST" })
     return { images };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ urls: string[] }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewUploadPhotos", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("photo upload");
     (await import("./env.server")).logKeyPresenceOnce();
     try {
@@ -647,6 +671,8 @@ export const previewMakeLogos = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }): Promise<PreviewStepResult<{ options: import("./preview/ai-logo").LogoOption[] }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewMakeLogos", data);
+    if (relayed) return relayed.value as never;
     (await import("./abort.server")).watchStop("logo");
     (await import("./env.server")).logKeyPresenceOnce();
     const { logoProblem } = await import("./preview/ai-logo");
@@ -674,6 +700,8 @@ export const previewMakeLogos = createServerFn({ method: "POST" })
 export const renderAverage = createServerFn({ method: "POST" })
   .validator((input: { kind?: string }) => ({ kind: (["round1", "edit", "newsite"].includes(String(input?.kind)) ? input.kind : "round1") as "round1" | "edit" | "newsite" }))
   .handler(async ({ data }): Promise<{ ms: number; samples: number }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("renderAverage", data);
+    if (relayed) return relayed.value as never;
     const { recentRenderTimes, rollingAverage } = await import("./render-times.server");
     const samples = await recentRenderTimes(data.kind);
     return { ms: rollingAverage(samples, data.kind), samples: samples.length };
@@ -688,6 +716,8 @@ export const recordRenderTime = createServerFn({ method: "POST" })
     return { kind, ms: Math.round(ms) };
   })
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("recordRenderTime", data);
+    if (relayed) return relayed.value as never;
     try {
       if (await limited("render-time", 120)) return { ok: false };
       const { addRenderTime } = await import("./render-times.server");
@@ -706,6 +736,8 @@ export const recordRenderTime = createServerFn({ method: "POST" })
 export const checkSiteReachable = createServerFn({ method: "POST" })
   .validator((input: { url?: string }) => ({ url: typeof input?.url === "string" ? input.url.trim().slice(0, 500) : "" }))
   .handler(async ({ data }): Promise<{ ok: true; host: string; note?: string } | { ok: false; error: string }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("checkSiteReachable", data);
+    if (relayed) return relayed.value as never;
     let host = "";
     try {
       host = new URL(/^https?:\/\//i.test(data.url) ? data.url : `https://${data.url}`).hostname.toLowerCase();

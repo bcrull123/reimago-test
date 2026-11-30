@@ -101,6 +101,8 @@ export function configFromEnv(): AdminConfig | null {
 
 /** Effective admin config: env (if complete) else the /setup database record. */
 export async function getAdminConfig(): Promise<AdminConfig | null> {
+  // Round 18: a keyless reseller site has no control panel of its own (leads and sites live on the master).
+  if ((await import("./reseller/config.server.ts")).isReseller()) return null;
   const fromEnv = configFromEnv();
   if (fromEnv) return fromEnv;
   try {
@@ -205,6 +207,10 @@ let logged = false;
 export async function logAdminStateOnce() {
   if (logged) return;
   logged = true;
+  if ((await import("./reseller/config.server.ts")).isReseller()) {
+    console.info("[admin] off: this is a reseller site (manage it from the master's admin → Sites)");
+    return;
+  }
   const fromEnv = configFromEnv();
   if (fromEnv) {
     console.info("[admin] enabled at the secret path (ADMIN_PATH env, takes precedence over any in-app setup)");

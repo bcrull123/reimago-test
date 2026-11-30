@@ -10,6 +10,8 @@ export const checkDomainName = createServerFn({ method: "POST" })
     return { name, degrade: input?.degrade === true };
   })
   .handler(async ({ data }): Promise<DomainCheck> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("checkDomainName", data);
+    if (relayed) return relayed.value as never;
     const { checkDomainAvailability } = await import("./logicboxes.server");
     return checkDomainAvailability(data.name, { degrade: data.degrade });
   });
@@ -25,6 +27,8 @@ export const selectDomain = createServerFn({ method: "POST" })
     return { domain: result.domain };
   })
   .handler(async ({ data }) => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("selectDomain", data);
+    if (relayed) return relayed.value as never;
     const { startDomainCheckout } = await import("./domain-checkout.server");
     return startDomainCheckout(data.domain);
   });
@@ -36,6 +40,8 @@ export const suggestCreateStep = createServerFn({ method: "POST" })
     return { step, brief: input.brief, attempt: typeof input?.attempt === "number" ? input.attempt : 1 };
   })
   .handler(async ({ data }) => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("suggestCreateStep", data);
+    if (relayed) return relayed.value as never;
     const { suggestCreateStep: suggest } = await import("./create-suggest.server");
     return suggest(data.step, data.brief as CreateBrief, data.attempt);
   });

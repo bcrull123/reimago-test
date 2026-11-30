@@ -9,6 +9,8 @@ import { cleanLeadInput } from "@/lib/leads";
 export const saveLead = createServerFn({ method: "POST" })
   .validator((input: Record<string, unknown>) => ({ raw: input as unknown, gotcha: typeof input?.gotcha === "string" ? input.gotcha : "" }))
   .handler(async ({ data }): Promise<{ ok: boolean; id?: string }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("saveLead", data);
+    if (relayed) return relayed.value as never;
     try {
       (await import("./env.server")).logKeyPresenceOnce();
       // The form's hidden honeypot: a bot filled it in. Pretend it worked, store nothing.
@@ -28,9 +30,12 @@ export const saveLead = createServerFn({ method: "POST" })
           return "";
         }
       };
-      const country = header("x-vercel-ip-country") || header("cf-ipcountry") || "";
+      // Round 18: a lead relayed from a reseller site carries the visitor's facts and is tagged with the site.
+      const site = (await import("./reseller/context.server")).currentSite();
+      const country = site ? site.country : header("x-vercel-ip-country") || header("cf-ipcountry") || "";
+      if (site) input.attribution = { ...input.attribution, site: site.slug, site_name: site.name.slice(0, 120) };
       const { saveLead: save } = await import("./leads.server");
-      const saved = await save(input, { userAgent: header("user-agent"), country: /^[A-Za-z]{2}$/.test(country) ? country : "" });
+      const saved = await save(input, { userAgent: site ? site.userAgent : header("user-agent"), country: /^[A-Za-z]{2}$/.test(country) ? country : "" });
       return { ok: true, id: saved.id };
     } catch (error) {
       console.error(`[lead] NOT saved: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);

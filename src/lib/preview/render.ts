@@ -80,6 +80,8 @@ export type RenderOptions = {
   ribbon?: boolean;
   /** Path-based preview prefix (e.g. /hds-…) so root-relative /made links keep working. */
   pathPrefix?: string;
+  /** Round 18: whose preview this is ("Preview by …"); a reseller's name when served for a reseller site. Default Reimago. */
+  byline?: string;
 };
 
 /** Root-relative link to a page of this preview (safe with or without a trailing slash on /made/<id>). */
@@ -145,6 +147,14 @@ function pendingBody(site: StoredSite, page: StoredPage): string {
 }
 
 export function renderSitePage(site: StoredSite, slug: string, options?: RenderOptions): string | undefined {
+  const html = renderSitePageInner(site, slug, options);
+  const by = options?.byline?.trim();
+  if (!html || !by || by === "Reimago") return html;
+  const safe = escapeHtml(by.slice(0, 80));
+  return html.split("Preview by Reimago").join(`Preview by ${safe}`).split("Go back to Reimago").join(`Go back to ${safe}`);
+}
+
+function renderSitePageInner(site: StoredSite, slug: string, options?: RenderOptions): string | undefined {
   const page = site.pages.find((p) => p.slug === slug);
   if (!page) return undefined;
   const v3 = site.version === 3;

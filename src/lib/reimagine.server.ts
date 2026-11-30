@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { requestSignal, stopOrTimeout } from "@/lib/abort.server";
 import { pickLogo } from "@/lib/preview/logo-pick";
+import { currentSite } from "./reseller/context.server.ts";
 
 /*
  * Crawl helpers shared by the live preview builder (src/lib/preview/*).
@@ -375,6 +376,9 @@ export function rateLimited(key: string, maxPerHour = 6, scaled = true): boolean
 }
 
 export function requestIp(): string {
+  // Round 18: a step relayed from a reseller site is limited per that site's visitor, not per reseller server.
+  const site = currentSite();
+  if (site) return `site:${site.slug}:${site.visitorIp}`;
   try {
     return getRequestIP({ xForwardedFor: true }) ?? "anonymous";
   } catch {

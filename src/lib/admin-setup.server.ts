@@ -33,6 +33,7 @@ export type SetupPageState =
 
 export async function setupPageState(): Promise<SetupPageState> {
   await logAdminStateOnce();
+  if ((await import("@/lib/reseller/config.server")).isReseller()) return { status: "claimed" };
   if (configFromEnv()) return { status: "claimed" };
   const { hasDurableStore, readAdminSettings } = await import("@/lib/admin-settings.server");
   if (await readAdminSettings()) return { status: "claimed" };
@@ -42,6 +43,7 @@ export async function setupPageState(): Promise<SetupPageState> {
 
 export async function handleSetupApi(request: Request): Promise<Response> {
   await logAdminStateOnce();
+  if ((await import("@/lib/reseller/config.server")).isReseller()) return notFound();
   if (request.method.toUpperCase() !== "POST") return notFound();
   if (request.headers.get("x-rmg-admin") !== "1") return json({ error: "Bad request." }, 400);
 

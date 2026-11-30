@@ -26,6 +26,8 @@ function readInput(input: Record<string, unknown>) {
 export const domainIdeas = createServerFn({ method: "POST" })
   .validator((input: Record<string, unknown>) => readInput(input))
   .handler(async ({ data }): Promise<DomainPickResult> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("domainIdeas", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const { pickDomains } = await import("./domain-pick.server");
     return pickDomains(data.brief, data.exclude, data.attempt);
@@ -34,6 +36,8 @@ export const domainIdeas = createServerFn({ method: "POST" })
 export const domainCheckTyped = createServerFn({ method: "POST" })
   .validator((input: Record<string, unknown>) => readInput(input))
   .handler(async ({ data }): Promise<({ typed: DomainItem | null } & Extract<DomainPickResult, { ok: true }>) | { ok: false; error: string }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("domainCheckTyped", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const { checkTyped } = await import("./domain-pick.server");
     return checkTyped(data.text, data.brief, data.exclude);

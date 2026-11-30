@@ -1,0 +1,125 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { capState, cleanDomain, cleanSiteInput, monthKey, publicBrand, slugify, DEFAULT_SOFT_CAP } from "./sites.ts";
+import { RELAYED, isRelayedName, relayInput, usageKinds, STARTS_REDESIGN } from "./relayed-names.ts";
+import { parseMasterUrl, resellerConfig, resellerPresence } from "./config.server.ts";
+import { hashSiteKey, makeSiteKey, sameHash, KEY_PREFIX } from "./sites.server.ts";
+
+describe("round 18: reseller site records", () => {
+  it("defaults the soft cap to 100 and the color to blue", () => {
+    const r = cleanSiteInput({ name: "SiteSucker", domains: "https://www.sitesucker.com/, sitesucker.com" });
+    assert.ok(r.ok);
+    if (!r.ok) return;
+    assert.equal(r.value.soft_cap, DEFAULT_SOFT_CAP);
+    assert.equal(r.value.soft_cap, 100);
+    assert.deepEqual(r.value.domains, ["www.sitesucker.com", "sitesucker.com"]);
+    assert.equal(r.value.color, "#2563eb");
+  });
+  it("rejects bad input in plain words", () => {
+    assert.equal(cleanSiteInput({}).ok, false);
+    assert.equal(cleanSiteInput({ name: "x", color: "red" }).ok, false);
+    assert.equal(cleanSiteInput({ name: "x", logo_url: "http://a.com/l.png" }).ok, false);
+    assert.equal(cleanSiteInput({ name: "x", contact_email: "nope" }).ok, false);
+    assert.equal(cleanSiteInput({ name: "x", domains: "not a domain" }).ok, false);
+  });
+  it("strips markup from names and keeps hard cap >= soft cap", () => {
+    const r = cleanSiteInput({ name: "<b>Hi</b>", soft_cap: 50, hard_cap: 10 });
+    assert.ok(r.ok && !r.value.name.includes("<") && r.value.hard_cap === 50);
+  });
+  it("edits keep unspecified fields", () => {
+    const first = cleanSiteInput({ name: "A", contact_email: "a@b.co", soft_cap: 7 });
+    assert.ok(first.ok);
+    if (!first.ok) return;
+    const next = cleanSiteInput({ name: "B" }, first.value);
+    assert.ok(next.ok && next.value.contact_email === "a@b.co" && next.value.soft_cap === 7);
+  });
+  it("cleans domains and slugs", () => {
+    assert.equal(cleanDomain("HTTPS://Www.SiteSucker.com:443/x"), "www.sitesucker.com");
+    assert.equal(cleanDomain("localhost"), "");
+    assert.equal(slugify("Site Sucker!"), "site-sucker");
+    assert.equal(slugify("***"), "site");
+  });
+  it("public brand never carries lead routing or caps", () => {
+    const b = publicBrand({ name: "S", color: "bad", logo_url: "", contact_email: "c@d.co", legal_name: "", tagline: "" }) as Record<string, unknown>;
+    assert.equal(b.color, "#2563eb");
+    assert.equal(b.legalName, "S");
+    assert.equal("lead_email" in b || "soft_cap" in b || "key_hint" in b, false);
+  });
+  it("cap states", () => {
+    assert.equal(capState({ soft_cap: 100, hard_cap: 300 }, 99), "ok");
+    assert.equal(capState({ soft_cap: 100, hard_cap: 300 }, 100), "soft");
+    assert.equal(capState({ soft_cap: 100, hard_cap: 300 }, 300), "hard");
+    assert.equal(capState({ soft_cap: 100, hard_cap: 0 }, 5000), "soft");
+  });
+  it("months are counted in America/Chicago", () => {
+    assert.equal(monthKey(new Date("2026-12-01T03:00:00Z")), "2026-11");
+    assert.equal(monthKey(new Date("2026-12-01T07:00:00Z")), "2026-12");
+  });
+});
+
+describe("round 18: site keys", () => {
+  it("are long, prefixed, random, and only stored hashed", () => {
+    const a = makeSiteKey();
+    const b = makeSiteKey();
+    assert.ok(a.startsWith(KEY_PREFIX) && a.length >= 40 && a !== b);
+    const h = hashSiteKey(a);
+    assert.match(h, /^[0-9a-f]{64}$/);
+    assert.ok(!h.includes(a));
+    assert.ok(sameHash(h, hashSiteKey(` ${a} `)));
+    assert.ok(!sameHash(h, hashSiteKey(b)));
+    assert.ok(!sameHash(h, ""));
+  });
+});
+
+describe("round 18: relay names and input shapes", () => {
+  it("counts redesigns, refines and leads", () => {
+    assert.deepEqual(usageKinds("previewRead"), ["calls", "redesigns"]);
+    assert.deepEqual(usageKinds("previewRefine"), ["calls", "refines"]);
+    assert.deepEqual(usageKinds("saveLead"), ["calls", "leads"]);
+    assert.deepEqual(usageKinds("previewLook"), ["calls"]);
+    assert.ok(STARTS_REDESIGN.has("previewFromBrief") && !STARTS_REDESIGN.has("previewLook"));
+  });
+  it("only known names relay", () => {
+    assert.ok(isRelayedName("saveLead"));
+    assert.ok(!isRelayedName("getAdminConfig"));
+    assert.ok(!isRelayedName("__proto__"));
+    assert.equal(new Set(RELAYED).size, RELAYED.length);
+  });
+  it("turns validated saveLead / upload data back into input shape", () => {
+    assert.deepEqual(relayInput("saveLead", { raw: { email: "a@b.co" }, gotcha: "" }), { email: "a@b.co", gotcha: "" });
+    assert.deepEqual(relayInput("previewUploadLogo", { type: "image/png", b64: "AAA" }), { image: "data:image/png;base64,AAA" });
+    assert.deepEqual(relayInput("previewUploadPhotos", { images: [{ type: "image/jpeg", b64: "BB" }] }), { images: ["data:image/jpeg;base64,BB"] });
+    const same = { url: "https://x.com" };
+    assert.equal(relayInput("previewRead", same), same);
+  });
+});
+
+describe("round 18: reseller settings", () => {
+  it("master URL must be https (http only for localhost) with no credentials", () => {
+    assert.deepEqual(parseMasterUrl("reimago-test.grok.me"), { origin: "https://reimago-test.grok.me", host: "reimago-test.grok.me" });
+    assert.equal(parseMasterUrl("https://reimago-test.grok.me/admin")?.origin, "https://reimago-test.grok.me");
+    assert.equal(parseMasterUrl("http://example.com"), undefined);
+    assert.equal(parseMasterUrl("http://localhost:8091")?.origin, "http://localhost:8091");
+    assert.equal(parseMasterUrl("https://u:p@example.com"), undefined);
+    assert.equal(parseMasterUrl(""), undefined);
+  });
+  it("is off unless both settings are present, and never logs values", () => {
+    const keep = { u: process.env.REIMAGO_MASTER_URL, k: process.env.REIMAGO_SITE_KEY };
+    try {
+      delete process.env.REIMAGO_MASTER_URL;
+      delete process.env.REIMAGO_SITE_KEY;
+      assert.equal(resellerConfig(), undefined);
+      assert.equal(resellerPresence(), "RESELLER_MODE=false");
+      process.env.REIMAGO_MASTER_URL = "https://master.example";
+      assert.equal(resellerConfig(), undefined);
+      process.env.REIMAGO_SITE_KEY = "rsk_secret-value-xyz";
+      assert.equal(resellerConfig()?.masterUrl, "https://master.example");
+      const line = resellerPresence();
+      assert.equal(line, "RESELLER_MODE=true master=master.example");
+      assert.ok(!line.includes("secret-value"));
+    } finally {
+      if (keep.u === undefined) delete process.env.REIMAGO_MASTER_URL; else process.env.REIMAGO_MASTER_URL = keep.u;
+      if (keep.k === undefined) delete process.env.REIMAGO_SITE_KEY; else process.env.REIMAGO_SITE_KEY = keep.k;
+    }
+  });
+});

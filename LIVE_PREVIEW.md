@@ -928,6 +928,20 @@ Custom Design quality (`custom-quality.ts`): if the hero is mostly sky/foliage, 
 **Tests:** `src/lib/preview/look-diversity.test.ts`, `src/lib/preview/custom-quality.test.ts`. Footer stamp `r15b`.
 
 
+### Round 18: keyless reseller sites (white-label clones with no API keys)
+
+A reseller site is a second deployment of this same code (e.g. Bob's SiteSucker project on his personal Grok account) that holds **no API keys and no data**. It sets only two server settings: `REIMAGO_MASTER_URL` (the master's address, e.g. `https://reimago-test.grok.me`) and `REIMAGO_SITE_KEY` (the site code the master shows once in admin → Sites). With both set (`[env] … RESELLER_MODE=true master=<host>`):
+
+- **Every server step is relayed to the master.** The 26 relayed server functions (`src/lib/reseller/relayed-names.ts`: read/scrape incl. Firecrawl, directions, looks, refine, Custom Design, logos, uploads, photo search, render timings, domain ideas/checks, lead save, Formcarry + owner copy (`submitLeadDelivery`), Email Bot webhook, submit log) begin with `relayToMaster(name, data)`. On a reseller that POSTs `{data}` to `<master>/api/site/v1/fn/<name>` with `Authorization: Bearer <site key>` plus the visitor's IP, user agent, country and the reseller's public origin, and returns the master's answer. The browser only ever talks to the reseller. Each step is the same short step as before (each well under 300 s); the relay timeout is 285 s and a visitor's Stop cancels the master call.
+- **Master side** (`master-api.server.ts`, route `src/routes/api.site.v1.$.ts`): looks the key up by SHA-256 hash, refuses revoked (401) / paused (403) sites, applies per-site limits (60 new redesigns/hour, 3000 calls/hour, hard monthly cap → 429), counts usage per site per month (America/Chicago), then runs the same server function in-process inside a site context (AsyncLocalStorage). In that context `requestIp()` is `site:<slug>:<visitor ip>` (so visitor rate limits stay per visitor), customer links (`publicBase`, `/made/<id>`, emailed `preview_url`) use the reseller's domain, leads get `attribution.site` / `site_name`, Formcarry and the owner copy carry `site_name` / `site_url` (owner-copy subject `<Site> lead (reseller): …`), and the Email Bot webhook payload carries optional `site_id`, `site_name`, `site_url`, `site_contact_email`, `site_lead_email`. Without a site context nothing changes.
+- **`/made/<id>` pages and images** are proxied by the reseller from the master (nothing stored on the reseller), so emailed links stay on the reseller's domain. The page byline says "Preview by <site name>".
+- **Branding** comes from the site record (`GET /api/site/v1/brand`, cached 5 min; 30 s on failure, then a neutral unbranded look). Reseller pages show the site's name, contact email and generic Terms/Privacy in its name; no Reimago name, phone, address, "Twenty years" story or "Try it on reimago.ai". The master keeps the house brand.
+- **No admin on a reseller:** `/setup` and the admin path are 404 (`[admin] off: this is a reseller site`).
+- **Master admin → Sites** (`sites-panel.tsx`, admin API `sites`, `site/<id>`, `site/<id>/status`, `site/<id>/rotate`): create a site (name, domains, brand color, logo URL, contact email, lead email, legal name, tagline, monthly soft cap default 100, hard stop default 300). The site code (`rsk_…`) is shown **once** with copy buttons for both settings; only its hash and last 4 characters are stored. Pause/Resume, New code (rotate: old code stops at once), Revoke. Each row shows this month's redesigns / refines / leads / calls and the cap state. Tables `reseller_sites`, `reseller_usage` in the master's Postgres (`DATABASE_URL`).
+- **Known limit:** the link-preview card tags (`og:title`, `apple-mobile-web-app-title`, cover image) are written by the Grok Build platform at build time from `src/lib/og/site.json` and `public/og.*`, so a reseller's share card still says "reimago.ai" until that project's cover/title is changed in its own publish settings.
+
+**Tests:** `src/lib/reseller/reseller.test.ts` (14). E2E `scripts/round18-reseller-e2e.mjs` (master + reseller on two local ports, Formcarry/FormSubmit via `scripts/mock-lead-delivery.mjs`, webhook via `scripts/mock-reply-webhook.mjs`). Footer stamp `r18`.
+
 ## Create a New Site: domain first
 
 (Round 10: the home page no longer shows this wizard; "Build a New Site" replaced it. Kept for reference.)
@@ -1007,6 +1021,9 @@ The old domain step (step 12) is gone. Wizard answers are kept in memory only (s
 | `ADMIN_SESSION_SECRET` | recommended with env login | 16+ random characters that sign the `rmg_admin` session for the env login. If unset it is derived from `ADMIN_PASSWORD` + `ADMIN_PATH`. Never shared with customer sessions. The in-app setup generates its own secret. |
 | `SETUP_CODE` | no | If set, first-run /setup requires this code. Default off. Server-only. |
 | `FORMCARRY_API_KEY` | no (future) | Only for a future backfill of old Formcarry submissions into the Leads list. Not used yet. |
+| **`REIMAGO_MASTER_URL`** | reseller sites only | Round 18. The master app's address, e.g. `https://reimago-test.grok.me` (https; http only for localhost). Not secret. Never set on the master. |
+| **`REIMAGO_SITE_KEY`** | reseller sites only | Round 18. The site code from the master's admin → Sites (shown once). Secret. With both set the app is a keyless reseller; every other key may be left unset. Never set on the master. |
+| `LEAD_NOTIFY_ENDPOINT` | no | Round 18, tests only: replaces the FormSubmit owner-copy URL (https, or http on localhost) so local runs never email the real inbox. Leave unset on the published app. |
 | `PREVIEW_STORE_DIR` | no | File storage folder when there is no `DATABASE_URL` (default: OS temp dir). |
 | `CURSOR_API_KEY` | no | When set, "Send to Cursor" starts a Cursor agent with the preview links; otherwise the button downloads a brief. |
 

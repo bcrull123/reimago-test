@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
+import { useBrand } from "@/components/brand-context";
 import { MarketingBubble } from "@/components/marketing-bubble";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
 import { ModeChoices, NewSiteForm, type LogoSource, type ModeChoice } from "@/components/new-site-form";
@@ -61,7 +62,7 @@ function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function briefMailto(email: string, url: string, notes: string, result: ReimagineOk): string {
+function briefMailto(email: string, url: string, notes: string, result: ReimagineOk, to = "marketing@reimago.ai"): string {
   const body = [
     email,
     "",
@@ -72,7 +73,7 @@ function briefMailto(email: string, url: string, notes: string, result: Reimagin
     `Draft headline: ${result.draft.headline}`,
     result.preview ? `Live preview: ${result.preview.url}` : "",
   ].join("\n");
-  return `mailto:marketing@reimago.ai?subject=${encodeURIComponent(result.host)}&body=${encodeURIComponent(body)}`;
+  return `mailto:${to}?subject=${encodeURIComponent(result.host)}&body=${encodeURIComponent(body)}`;
 }
 
 const fieldClass =
@@ -131,6 +132,7 @@ class SubmitError extends Error {
 }
 
 export function HomePage() {
+  const brand = useBrand();
   const [url, setUrl] = useState("");
   const [intent, setIntent] = useState<ModeChoice | null>(null);
   const [newSite, setNewSite] = useState<NewSiteBrief>(emptyNewSite);
@@ -1037,6 +1039,7 @@ export function HomePage() {
                 {mailed ? <p className="text-sm text-muted">{mailed}</p> : null}
                   </>
                 )}
+                {brand.reseller ? null : (
                 <button
                   type="button"
                   className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
@@ -1050,6 +1053,7 @@ export function HomePage() {
                 >
                   Try it on reimago.ai
                 </button>
+                )}
               </div>
             </form>
           </div>
@@ -1190,7 +1194,7 @@ export function HomePage() {
               <div>
                 <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                   <a
-                    href={briefMailto(email, url, notes, result)}
+                    href={briefMailto(email, url, notes, result, brand.reseller ? brand.contactEmail || email : undefined)}
                     className="inline-flex h-12 items-center justify-center rounded-md bg-primary px-6 text-sm font-medium text-primary-fg"
                   >
                     Email this brief
@@ -1204,14 +1208,14 @@ export function HomePage() {
                   </button>
                 </div>
                 <p className="mt-3 text-sm text-muted">
-                  {mailed || "The preview link is emailed to marketing@reimago.ai."}{" "}
+                  {mailed || (brand.reseller ? "The preview link is on its way to your email." : "The preview link is emailed to marketing@reimago.ai.")}{" "}
                   Nothing was changed on {result.host}.
                 </p>
               </div>
             </div>
             ) : (
               <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
-                <p className="text-sm text-muted">{mailed || "The look links are emailed to marketing@reimago.ai."}</p>
+                <p className="text-sm text-muted">{mailed || (brand.reseller ? "The look links are on their way to your email." : "The look links are emailed to marketing@reimago.ai.")}</p>
               </div>
             )}
           </section>
@@ -1221,7 +1225,7 @@ export function HomePage() {
           <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-4 pb-16 sm:px-6 md:grid-cols-3">
             {[
               ["01", "Enter your site", "URL, email, and what you want changed. That is the brief."],
-              ["02", "We crawl it", "The Reimago bot reads public pages — titles, structure, voice — then Grok designs."],
+              ["02", "We crawl it", brand.reseller ? "We read your public pages — titles, structure, voice — then design fresh looks." : "The Reimago bot reads public pages — titles, structure, voice — then Grok designs."],
               ["03", "Review the draft", "A new site, on screen. Call us when you want it built."],
             ].map(([index, title, body]) => (
               <div key={index}>
@@ -1250,6 +1254,7 @@ export function HomePage() {
           </div>
         </section>
 
+        {brand.reseller ? null : (
         <section className="border-t border-border bg-ink text-white">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-2 md:items-center">
             <div>
@@ -1266,6 +1271,7 @@ export function HomePage() {
             </p>
           </div>
         </section>
+        )}
       </main>
       {domainBrief ? (
         <DomainPicker

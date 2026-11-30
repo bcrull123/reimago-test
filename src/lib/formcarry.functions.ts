@@ -57,6 +57,9 @@ export const submitLeadDelivery = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }): Promise<{ ok: boolean; status: number; message: string; formcarry: string; notify: string }> => {
+    // Round 18: a keyless reseller sends this step to the master, which posts Formcarry + the owner copy with its keys.
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("submitLeadDelivery", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const { deliveryStatus, postFormcarry, postOwnerNotify } = await import("./formcarry.server");
     const { publicLookUrl, publicAbsoluteBase } = await import("./publish.server");
@@ -79,6 +82,13 @@ export const submitLeadDelivery = createServerFn({ method: "POST" })
       picture_error: data.pictureError,
       ...(data.designMockupUrl ? { design_mockup_url: data.designMockupUrl } : {}),
     };
+    // Round 18: a lead from a reseller site says which site it came from (Bob handles all leads for now).
+    const site = (await import("./reseller/context.server")).currentSite();
+    if (site) {
+      fields.site_name = site.name;
+      fields.site_url = site.publicBase;
+      fields._subject = `${site.name} lead (reseller): ${data.website || data.businessName || "new submission"}`;
+    }
     if (data.mode === "new_site") {
       fields.business_name = data.businessName;
       fields.domain_choice = data.domainChoice === "have" ? "have_domain" : data.domainChoice === "get" ? "get_domain_email_hosting" : data.domainChoice;

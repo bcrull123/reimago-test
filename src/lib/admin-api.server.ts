@@ -149,6 +149,46 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     return json({ id, qa: site?.polish?.qa ?? null, name: site?.design?.name ?? site?.name ?? "" });
   }
 
+  // Round 18: reseller Sites (keyless white-label deployments). Keys are returned once on create/rotate only.
+  if (route === "sites" || route.startsWith("site/")) {
+    const sites = await import("@/lib/reseller/sites.server");
+    try {
+      if (route === "sites" && method === "GET") {
+        const { publicAbsoluteBaseFrom, readPublicBaseEnv } = await import("@/lib/public-base");
+        const origin = requestOrigin(request);
+        const u = new URL(origin);
+        const masterUrl = publicAbsoluteBaseFrom({ protocol: u.protocol, hostname: u.hostname, host: u.host, pathname: "/" }, undefined, readPublicBaseEnv());
+        return json({ sites: await sites.listSites(), master_url: masterUrl.replace(/\/$/, "") });
+      }
+      if (route === "sites" && method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const result = await sites.createSite(body);
+        return result.ok ? json({ ok: true, site: result.site, key: result.key }) : json({ error: result.error }, 400);
+      }
+      const one = /^site\/([a-f0-9]{12})(?:\/(status|rotate))?$/.exec(route);
+      if (one && method === "POST") {
+        const id = one[1]!;
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        if (one[2] === "rotate") {
+          const result = await sites.rotateSiteKey(id);
+          return result ? json({ ok: true, site: result.site, key: result.key }) : json({ error: "No such site." }, 404);
+        }
+        if (one[2] === "status") {
+          const status = String(body.status ?? "");
+          if (!["active", "paused", "revoked"].includes(status)) return json({ error: "Bad status." }, 400);
+          const site = await sites.setSiteStatus(id, status as "active" | "paused" | "revoked");
+          return site ? json({ ok: true, site }) : json({ error: "No such site." }, 404);
+        }
+        const result = await sites.updateSite(id, body);
+        return result.ok ? json({ ok: true, site: result.site }) : json({ error: result.error }, 400);
+      }
+    } catch (error) {
+      console.error(`[admin] ${route} failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);
+      return json({ error: "The sites store did not answer. Try again." }, 500);
+    }
+    return notFound();
+  }
+
   const leads = await import("@/lib/leads.server");
   const query = Object.fromEntries(new URL(request.url).searchParams);
   try {

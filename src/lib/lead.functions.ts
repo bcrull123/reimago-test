@@ -12,6 +12,8 @@ export const sendLeadEmail = createServerFn({ method: "POST" })
     return { url, email, notes };
   })
   .handler(async ({ data }) => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("sendLeadEmail", data);
+    if (relayed) return relayed.value as never;
     const { sendLead } = await import("./lead.server");
     return sendLead(data);
   });

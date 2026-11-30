@@ -6,13 +6,16 @@ const LEGACY_CSP =
 export const Route = createFileRoute("/made/$id")({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
+        const { proxyMadeFromMaster } = await import("@/lib/reseller/relay.server");
+        const proxied = await proxyMadeFromMaster(request);
+        if (proxied) return proxied;
         const { readSite, readPage } = await import("@/lib/pages.server");
         const { renderSitePage, PREVIEW_CSP } = await import("@/lib/preview/render");
         const { requestPathPrefix } = await import("@/lib/publish.server");
         const site = await readSite(params.id);
         if (site) {
-          const html = renderSitePage(site, "home", { pathPrefix: requestPathPrefix() });
+          const html = renderSitePage(site, "home", { pathPrefix: requestPathPrefix(), byline: await (await import("@/lib/reseller/master-api.server")).bylineFor(request) });
           if (html) {
             return new Response(html, {
               headers: {

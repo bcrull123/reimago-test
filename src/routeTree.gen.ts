@@ -22,6 +22,7 @@ import { Route as MadeIdRouteImport } from './routes/made.$id'
 import { Route as SetupApiRouteImport } from './routes/setup.api'
 import { Route as CpApiSplatRouteImport } from './routes/$cp.api.$'
 import { Route as MadeIdSlugRouteImport } from './routes/made.$id.$slug'
+import { Route as ApiSiteV1SplatRouteImport } from './routes/api.site.v1.$'
 import { Route as MadeIdImgNameRouteImport } from './routes/made.$id.img.$name'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,11 @@ const MadeIdSlugRoute = MadeIdSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => MadeIdRoute,
 } as any)
+const ApiSiteV1SplatRoute = ApiSiteV1SplatRouteImport.update({
+  id: '/api/site/v1/$',
+  path: '/api/site/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MadeIdImgNameRoute = MadeIdImgNameRouteImport.update({
   id: '/img/$name',
   path: '/img/$name',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/$cp/': typeof CpIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
 export interface FileRoutesByTo {
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/$cp': typeof CpIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
 export interface FileRoutesById {
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/$cp/': typeof CpIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/$cp/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/api/site/v1/$'
     | '/made/$id/img/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/$cp'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/api/site/v1/$'
     | '/made/$id/img/$name'
   id:
     | '__root__'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '/$cp/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/api/site/v1/$'
     | '/made/$id/img/$name'
   fileRoutesById: FileRoutesById
 }
@@ -207,6 +219,7 @@ export interface RootRouteChildren {
   MadeIdRoute: typeof MadeIdRouteWithChildren
   CpIndexRoute: typeof CpIndexRoute
   CpApiSplatRoute: typeof CpApiSplatRoute
+  ApiSiteV1SplatRoute: typeof ApiSiteV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -302,6 +315,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MadeIdSlugRouteImport
       parentRoute: typeof MadeIdRoute
     }
+    '/api/site/v1/$': {
+      id: '/api/site/v1/$'
+      path: '/api/site/v1/$'
+      fullPath: '/api/site/v1/$'
+      preLoaderRoute: typeof ApiSiteV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/made/$id/img/$name': {
       id: '/made/$id/img/$name'
       path: '/img/$name'
@@ -347,6 +367,7 @@ const rootRouteChildren: RootRouteChildren = {
   MadeIdRoute: MadeIdRouteWithChildren,
   CpIndexRoute: CpIndexRoute,
   CpApiSplatRoute: CpApiSplatRoute,
+  ApiSiteV1SplatRoute: ApiSiteV1SplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

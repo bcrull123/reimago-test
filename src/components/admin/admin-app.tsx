@@ -3,6 +3,7 @@ import { BRAND } from "@/lib/brand";
 import { chicagoShort, chicagoTime, LEAD_STATUSES, pickNames, type Lead, type LeadStatus } from "@/lib/leads";
 import { AdminUrlCard } from "@/components/admin/admin-url";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
+import { SitesPanel } from "@/components/admin/sites-panel";
 
 /**
  * Round 12 — the back-end control panel (admin). Mounted only at the secret ADMIN_PATH; every request here goes to
@@ -103,6 +104,7 @@ const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "leads", label: "Leads", ready: true },
   { id: "orders", label: "Orders", ready: false },
   { id: "domains", label: "Domains", ready: false },
+  { id: "sites", label: "Sites", ready: true },
   { id: "settings", label: "Settings", ready: true },
 ];
 
@@ -183,6 +185,8 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
       <main className="min-w-0 flex-1 px-4 py-5 sm:px-6">
         {section === "settings" ? (
           <SettingsPanel cp={cp} onSignedOut={onSignedOut} />
+        ) : section === "sites" ? (
+          <SitesPanel call={call} onSignedOut={onSignedOut} />
         ) : (
         <>
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -272,7 +276,7 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
                   <td className="whitespace-nowrap px-3 py-2.5 text-muted">{chicagoShort(lead.created_at)}</td>
                   <td className="max-w-[9rem] break-words px-3 py-2.5 font-medium text-ink">{lead.name || "—"}</td>
                   <td className="max-w-[12rem] break-words px-3 py-2.5">{lead.email}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5">{MODE_LABEL[lead.mode]}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{MODE_LABEL[lead.mode]}{lead.attribution.site_name ? <span className="ml-1 text-xs text-muted" data-lead-site>· {lead.attribution.site_name}</span> : null}</td>
                   <td className="max-w-[11rem] truncate px-3 py-2.5" title={lead.source}>
                     {lead.source || "—"}
                   </td>
@@ -306,7 +310,7 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
                   <StatusPill status={lead.lead_status} />
                 </span>
                 <span className="mt-1.5 block text-xs text-faint">
-                  {chicagoShort(lead.created_at)} · {MODE_LABEL[lead.mode]}
+                  {chicagoShort(lead.created_at)} · {MODE_LABEL[lead.mode]}{lead.attribution.site_name ? ` · ${lead.attribution.site_name}` : ""}
                   {pickNames(lead) ? ` · ${pickNames(lead)}` : ""}
                   {lead.chosen_domain ? ` · ${lead.chosen_domain}` : ""}
                 </span>
@@ -469,6 +473,7 @@ function Drawer({ cp, lead, onClose, onChanged }: { cp: string; lead: Lead; onCl
         </Section>
 
         <Section title="Brief">
+          {lead.attribution.site_name ? <Row k="Came from">{lead.attribution.site_name} (reseller site)</Row> : null}
           <Row k={lead.mode === "reimagine" ? "Site" : "Business"}>{isHttp(lead.source) ? <Link href={lead.source}>{lead.source}</Link> : lead.source}</Row>
           <Row k={lead.mode === "reimagine" ? "Their note" : "What / who"}>{lead.what}</Row>
           {lead.mode === "new_site" ? (

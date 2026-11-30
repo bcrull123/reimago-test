@@ -5,6 +5,9 @@ export const Route = createFileRoute("/made/$id/img/$name")({
   server: {
     handlers: {
       GET: async ({ params, request }) => {
+        const { proxyMadeFromMaster } = await import("@/lib/reseller/relay.server");
+        const proxied = await proxyMadeFromMaster(request);
+        if (proxied) return proxied;
         // /made/$id/img/remote?u=<https url> — a same-origin copy of an image the homepage hotlinks (see remote-image.server.ts).
         if (String(params.name ?? "") === "remote") {
           const { remoteImageResponse } = await import("@/lib/preview/remote-image.server");

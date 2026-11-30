@@ -1,18 +1,25 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { BrandProvider } from "@/components/brand-context";
+import { getSiteBrand } from "@/lib/site-brand.functions";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
-  head: () => ({
+  // Round 18: the brand (house on the master; the site record on a reseller). Loaded once per visit.
+  loader: () => getSiteBrand(),
+  staleTime: Infinity,
+  shouldReload: false,
+  head: ({ loaderData }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Reimago" },
+      { title: loaderData?.reseller ? loaderData.name : "Reimago" },
       {
         name: "description",
-        content:
-          "Reimagine your website, business, customer service, and life. Enter your site — Reimago crawls it and designs a new draft.",
+        content: loaderData?.reseller
+          ? "See your website reimagined. Enter your site and get fresh design looks in minutes."
+          : "Reimagine your website, business, customer service, and life. Enter your site — Reimago crawls it and designs a new draft.",
       },
       { name: "theme-color", content: "#ffffff" },
     ],
@@ -29,7 +36,12 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
     ],
   }),
-  component: () => (
+  component: RootComponent,
+});
+
+function RootComponent() {
+  const brand = Route.useLoaderData();
+  return (
     <html lang="en" className="antialiased" suppressHydrationWarning>
       <head>
         <HeadContent />
@@ -37,10 +49,12 @@ export const Route = createRootRoute({
       <body>
         <PreviewHostBridge />
         <AuthProvider>
-          <Outlet />
+          <BrandProvider brand={brand}>
+            <Outlet />
+          </BrandProvider>
         </AuthProvider>
         <Scripts />
       </body>
     </html>
-  ),
-});
+  );
+}

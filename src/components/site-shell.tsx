@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { BRAND, brandNameParts } from "@/lib/brand";
+import { brandNameParts } from "@/lib/brand";
+import { useBrand } from "@/components/brand-context";
 
 export function Wordmark({ className = "size-[250px]" }: { className?: string }) {
   return (
@@ -17,14 +18,15 @@ export function Wordmark({ className = "size-[250px]" }: { className?: string })
 const linkClass = "rounded-md px-3 py-2 text-sm text-white/80 hover:text-accent";
 
 export function SiteShell({ children }: { children: ReactNode }) {
-  const { head, mark } = brandNameParts();
+  const brand = useBrand();
+  const { head, mark } = brandNameParts(brand.name);
   return (
-    <div className="min-h-screen bg-bg text-fg" style={{ ["--brand" as string]: BRAND.color } as CSSProperties}>
+    <div className="min-h-screen bg-bg text-fg" style={{ ["--brand" as string]: brand.color } as CSSProperties} data-reseller={brand.reseller ? "1" : undefined}>
       <header className="bg-ink text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link to="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-white sm:text-xl" data-site-header-brand>
-            {BRAND.logoUrl ? (
-              <img src={BRAND.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />
+            {brand.logoUrl ? (
+              <img src={brand.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />
             ) : null}
             <span>
               {head}
@@ -38,14 +40,23 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <Link to="/terms" className={linkClass}>
               Legal
             </Link>
-            <a href="mailto:sales@reimago.ai" className={linkClass}>
-              Contact
-            </a>
+            {brand.reseller ? (
+              brand.contactEmail ? (
+                <a href={`mailto:${brand.contactEmail}`} className={linkClass}>
+                  Contact
+                </a>
+              ) : null
+            ) : (
+              <a href="mailto:sales@reimago.ai" className={linkClass}>
+                Contact
+              </a>
+            )}
           </nav>
         </div>
         <div className="h-1 bg-primary" />
       </header>
       {children}
+      {brand.reseller ? <ResellerFooter /> : (
       <footer className="border-t-4 border-accent bg-bg">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="space-y-4">
@@ -103,6 +114,60 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
     </div>
+  );
+}
+
+/** Round 18: a reseller site's footer — its own name, contact and legal name only (no house story, phone or address). */
+function ResellerFooter() {
+  const brand = useBrand();
+  const year = new Date().getFullYear();
+  return (
+    <footer className="border-t-4 border-accent bg-bg" data-reseller-footer>
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="space-y-3">
+          <p className="text-lg font-semibold tracking-tight text-ink">{brand.name}</p>
+          {brand.tagline ? <p className="max-w-sm text-sm text-muted">{brand.tagline}</p> : null}
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">Legal notices</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            <li>
+              <Link to="/terms" className="text-muted hover:text-fg">
+                Terms of Service
+              </Link>
+            </li>
+            <li>
+              <Link to="/privacy" className="text-muted hover:text-fg">
+                Privacy Policy
+              </Link>
+            </li>
+          </ul>
+        </div>
+        <div>
+          {brand.contactEmail ? (
+            <>
+              <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">Contact</p>
+              <ul className="mt-3 space-y-2 text-sm text-muted">
+                <li>
+                  <a href={`mailto:${brand.contactEmail}`} className="hover:text-fg">
+                    {brand.contactEmail}
+                  </a>
+                </li>
+              </ul>
+            </>
+          ) : null}
+        </div>
+      </div>
+      <div className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>
+            © {year} {brand.legalName || brand.name}. All rights reserved.
+          </p>
+          <p data-build-stamp className="font-mono text-[10px] text-faint">Build {typeof __BUILD_STAMP__ === "string" ? __BUILD_STAMP__ : "dev"}</p>
+        </div>
+      </div>
+    </footer>
   );
 }

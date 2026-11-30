@@ -1,11 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteShell } from "@/components/site-shell";
+import { useBrand } from "@/components/brand-context";
 
 export const Route = createFileRoute("/save")({
   component: SavePage,
 });
 
 function SavePage() {
+  const brand = useBrand();
+  const us = brand.reseller ? brand.name : "Reimago";
   return (
     <SiteShell>
       <article className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
@@ -13,7 +16,7 @@ function SavePage() {
         <h1 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">See how you save money</h1>
         <p className="mt-4 text-base leading-relaxed text-muted">
           The expensive part of a website is not the first sketch. It is paying someone to build it, then paying
-          again every time it has to be maintained. Reimago puts the site, the domain, and the email in one place
+          again every time it has to be maintained. {us} puts the site, the domain, and the email in one place
           so that work is not three vendors and a redesign contract.
         </p>
 
@@ -22,7 +25,7 @@ function SavePage() {
           <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted">
             <p>
               A typical rebuild starts blank. You pay for discovery, a sitemap, copy, design, and a developer
-              before there is a page you can reject. Reimago starts from the site you already have. Enter the
+              before there is a page you can reject. {us} starts from the site you already have. Enter the
               address. The public pages are read, and AI builds a new version, a working site you can click through on the screen.
             </p>
             <p>

@@ -58,6 +58,8 @@ export const notifyReplyWebhook = createServerFn({ method: "POST" })
 
   })
   .handler(async ({ data }): Promise<{ ok: boolean; skipped?: boolean; status?: number }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("notifyReplyWebhook", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const { replyWebhookConfig, replyWebhookProblem, sendReplyWebhook, submissionId } = await import("./reply-webhook.server");
     // Round 10: every way this can stop is one log line (status / reason only, never a value).
@@ -84,8 +86,11 @@ export const notifyReplyWebhook = createServerFn({ method: "POST" })
     const { rewriteCustomerLookUrl, rewritePreviewPages } = await import("./public-base");
     const publicHost = publicAbsoluteBase();
     const picture = await readImage(data.id, "capture").catch(() => undefined);
+    const reseller = (await import("./reseller/context.server")).currentSite();
+    const resellerSite = reseller ? await (await import("./reseller/sites.server")).getSite(reseller.siteId).catch(() => undefined) : undefined;
     const result = await sendReplyWebhook({
       submission_id: submissionId(data.id, site.design?.archetype ?? "look"),
+      ...(reseller ? { site_id: reseller.slug, site_name: reseller.name, site_url: reseller.publicBase, site_contact_email: resellerSite?.contact_email ?? "", site_lead_email: resellerSite?.lead_email ?? "" } : {}),
       email: data.email,
       website: data.website,
       note: data.note,
@@ -123,6 +128,8 @@ export const logSubmit = createServerFn({ method: "POST" })
     reason: str(input?.reason, 160).replace(/[^\w .,:;'()/-]/g, ""),
   }))
   .handler(async ({ data }): Promise<{ ok: true }> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("logSubmit", data);
+    if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const what = `look ${data.id} “${data.look}” (mode=${data.mode})`;
     if (data.event === "choose") console.info(`[submit] Choose this look: ${what} → posting to Formcarry`);

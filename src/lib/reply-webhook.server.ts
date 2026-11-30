@@ -15,6 +15,12 @@ import { env } from "./env.server.ts";
 export type ReplyPayload = {
   /** Stable per chosen look ("reimago-<made id>-<look>"): the same on every retry, so Email Bot can dedupe. */
   submission_id: string;
+  /** Round 18: set when the visitor used a reseller site (Bob handles all leads; the email can be branded per site). */
+  site_id?: string;
+  site_name?: string;
+  site_url?: string;
+  site_contact_email?: string;
+  site_lead_email?: string;
   email: string;
   website: string;
   note: string;

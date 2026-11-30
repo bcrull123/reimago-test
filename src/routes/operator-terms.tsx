@@ -1,11 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Clause, LegalArticle } from "@/components/legal-article";
+import { useBrand } from "@/components/brand-context";
+import { ResellerLegal } from "@/components/reseller-legal";
 
 export const Route = createFileRoute("/operator-terms")({
   component: OperatorTermsPage,
 });
 
 function OperatorTermsPage() {
+  const brand = useBrand();
+  if (brand.reseller) return <ResellerLegal kind="terms" />;
   return (
     <LegalArticle
       kicker="Legal notices"

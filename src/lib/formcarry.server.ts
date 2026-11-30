@@ -63,6 +63,22 @@ export function formcarryEndpoint(): string {
   }
 }
 
+/**
+ * Round 18: optional LEAD_NOTIFY_ENDPOINT replaces the FormSubmit URL (https, or http on localhost) so local tests
+ * never email the real inbox. Unset in production: the default FormSubmit address is used, exactly as in r17a.
+ */
+export function leadNotifyEndpointOverride(): string {
+  const raw = env("LEAD_NOTIFY_ENDPOINT")?.trim() ?? "";
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:" || (parsed.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(parsed.hostname))) return raw;
+  } catch {
+    /* ignored */
+  }
+  return "";
+}
+
 function formBody(fields: LeadFields): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) {
@@ -158,7 +174,7 @@ export async function postFormcarry(fields: LeadFields, options: PostOptions = {
 /** Independent inbox copy via FormSubmit (no new keys). First use may require the recipient to activate. */
 export async function postOwnerNotify(fields: LeadFields, options: PostOptions & { email?: string } = {}): Promise<PostResult> {
   const email = options.email ?? leadNotifyEmail();
-  const endpoint = options.endpoint ?? `${FORMSUBMIT_AJAX}/${encodeURIComponent(email)}`;
+  const endpoint = options.endpoint ?? (leadNotifyEndpointOverride() || `${FORMSUBMIT_AJAX}/${encodeURIComponent(email)}`);
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const sleep = options.sleep ?? sleepDefault;
