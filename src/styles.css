@@ -162,3 +162,87 @@
     transform: none;
   }
 }
+
+/*
+ * Round 19 — the "night" home page (Bob's r19 mockup): dark navy page, frosted form card, blue→violet CTA.
+ * Scoped to the wrapper SiteShell renders with `night`, so other pages keep the light theme. The brand tokens are
+ * re-derived HERE (not only at :root) so a reseller's own --brand color (set inline on the same element) drives
+ * accents, the CTA gradient and the glow; the master's home uses a blue --brand to match the mockup.
+ */
+.theme-night {
+  --color-bg: #171c26;
+  --color-surface: #1d2430;
+  --color-surface-2: #242c3a;
+  --color-fg: #eef2f8;
+  --color-ink: #f4f7fc;
+  --color-muted: #a6b1c3;
+  --color-faint: #7d899c;
+  --color-border: #2d3646;
+  --color-primary: #4f7dff;
+  --color-primary-fg: #ffffff;
+  --color-ring: #6d93ff;
+  --color-danger: #ff8f80;
+  --brand-dark: color-mix(in srgb, var(--brand) 70%, #0b1020);
+  --brand-light: color-mix(in srgb, var(--brand) 24%, #1d2430);
+  --brand-hover: color-mix(in srgb, var(--brand) 34%, #1d2430);
+  --brand-wash: color-mix(in srgb, var(--brand) 16%, #171c26);
+  --brand-glow: color-mix(in srgb, var(--brand) 45%, transparent);
+  --brand-shadow: color-mix(in srgb, var(--brand) 55%, #000000);
+  --color-accent: var(--brand);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-light: var(--brand-light);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-glow: var(--brand-glow);
+  --color-brand-shadow: var(--brand-shadow);
+  --night-cta: linear-gradient(90deg, var(--brand) 0%, color-mix(in srgb, var(--brand) 55%, #7c3aed) 100%);
+  --night-glow: color-mix(in srgb, var(--brand) 32%, transparent);
+  color-scheme: dark;
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+}
+
+/* The master's own home: cyan → blue → violet, as in the mockup. */
+.theme-night[data-house] {
+  --night-cta: linear-gradient(90deg, #1fb6ff 0%, #3b6cff 48%, #7c3aed 100%);
+}
+
+/* Primary call-to-action: brand fill with ink text on light pages; the gradient with white text at night. */
+.cta-primary {
+  background-color: var(--color-accent);
+  color: var(--color-ink);
+}
+
+.cta-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-accent) 90%, transparent);
+}
+
+.theme-night .cta-primary {
+  background-image: var(--night-cta);
+  color: #ffffff;
+  box-shadow: 0 12px 32px -14px var(--night-glow), inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+.theme-night .cta-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Frosted-glass surface for the hero form card. */
+.night-glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.065), rgb(255 255 255 / 0.03));
+  border: 1px solid rgb(255 255 255 / 0.11);
+  box-shadow: 0 30px 80px -40px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.02) inset;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* Night form fields: a soft inset box instead of the white field. */
+.theme-night .night-field {
+  background-color: rgb(255 255 255 / 0.05);
+  border-color: rgb(255 255 255 / 0.1);
+}
+
+.theme-night .night-field:focus-visible {
+  border-color: color-mix(in srgb, var(--brand) 70%, #ffffff);
+}

@@ -31,7 +31,7 @@ await page.locator('[data-mode="reimagine"]').click();
 await page.locator("#site-url").fill(target);
 await page.locator("#site-email").fill("e2e-test@example.com");
 await page.locator('input[type="checkbox"]').filter({ hasNot: page.locator("[name]") }).last().check();
-await page.getByRole("button", { name: /Reimagine my site/i }).click();
+await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 await page.locator("[data-look]").nth(2).waitFor({ timeout: 400_000 });
 await page.locator('[role="status"]').waitFor({ state: "detached", timeout: 180_000 }).catch(() => undefined);
 await page.waitForTimeout(5000);

@@ -76,7 +76,7 @@ await page.locator("#ns-location").fill(process.env.AREA ?? "Austin, Texas");
 await page.locator("#ns-what").fill(WHAT);
 await page.locator("#ns-style").fill(process.env.STYLE ?? "Warm and trustworthy. Navy and copper.");
 await page.locator("#ns-logo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: pngLogo() });
-await page.getByLabel("Get me a domain, email & hosting").check();
+await page.getByLabel("Get Domain, Email & Hosting").check();
 await page.locator("#ns-email").fill("e2e-test@example.com");
 await page.locator("[data-new-site-form] input[type=checkbox]").check();
 await page.screenshot({ path: join(outDir, "04-new-site-form.png"), fullPage: false });

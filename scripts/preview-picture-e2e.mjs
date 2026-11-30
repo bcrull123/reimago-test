@@ -70,7 +70,7 @@ if (mode === "wizard") {
   await page.locator("#site-email").fill("e2e-test@example.com");
   await page.locator("#site-notes").fill("Make it feel premium and modern.");
   await page.locator('input[type="checkbox"]').filter({ hasNot: page.locator("[name]") }).last().check();
-  await page.getByRole("button", { name: /Reimagine my site/i }).click();
+  await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 }
 
 // 1. Looks appear — nothing sent.

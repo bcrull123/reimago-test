@@ -43,7 +43,7 @@ async function fill(page, url, notes = "") {
   const box = page.locator('input[type="checkbox"]').filter({ hasNot: page.locator("[name]") }).last();
   if (!(await box.isChecked())) await box.check();
 }
-const submit = (page) => page.getByRole("button", { name: /Reimagine my site/i }).click();
+const submit = (page) => page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 async function waitLooks(page) {
   await page.locator("[data-look]").nth(2).waitFor({ timeout: 300_000 });
   await page.locator('[role="status"]').waitFor({ state: "detached", timeout: 120_000 }).catch(() => undefined);

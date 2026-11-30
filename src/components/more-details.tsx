@@ -6,9 +6,9 @@
 import { extraDetailsCount, NEW_SITE_FEATURES, NEW_SITE_GOALS, NEW_SITE_PAGES, type NewSiteBrief } from "@/lib/new-site";
 
 const fieldClass =
-  "mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
+  "night-field mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 const areaClass =
-  "mt-1.5 flex min-h-20 w-full rounded-md border border-border bg-bg px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
+  "night-field mt-1.5 flex min-h-20 w-full rounded-md border border-border bg-bg px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 
 const MAX_PHOTOS = 12;
 const MAX_PHOTO_BYTES = 2_500_000;

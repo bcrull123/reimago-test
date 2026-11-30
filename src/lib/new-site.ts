@@ -12,7 +12,7 @@ export type NewSiteBrief = {
   what: string;
   location: string;
   style: string;
-  /** "have" = "I have a domain" (+ domain); "get" = "Get me a domain, email & hosting" (recorded only). */
+  /** "have" = "Use existing domain" (+ domain); "get" = "Get Domain, Email & Hosting" (recorded only). */
   domain_choice: NewSiteDomainChoice;
   domain: string;
   // Round 10d — optional "Add more details" (all empty by default; none are required).
@@ -74,7 +74,7 @@ export const emptyNewSite = (): NewSiteBrief => ({
 export function newSiteProblem(brief: NewSiteBrief): string {
   if (!brief.business_name.trim()) return "Enter your business name.";
   if (brief.what.trim().length < 8) return "Tell us what the business does and who it serves.";
-  if (!brief.domain_choice) return "Choose “I have a domain” or “Get me a domain, email & hosting”.";
+  if (!brief.domain_choice) return "Choose “Use existing domain” or “Get Domain, Email & Hosting”.";
   if (brief.domain_choice === "have" && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(bareHost(brief.domain))) return "Enter your domain, like yourbusiness.com.";
   return "";
 }

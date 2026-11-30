@@ -85,7 +85,7 @@ export function LivePreview({ preview, host, choice }: { preview: PreviewInfo; h
             type="button"
             onClick={() => setDevice("desktop")}
             aria-pressed={device === "desktop"}
-            className={`inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs ${device === "desktop" ? "bg-ink text-white" : "text-muted"}`}
+            className={`inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs ${device === "desktop" ? "bg-ink text-bg" : "text-muted"}`}
           >
             <Monitor className="size-3.5" aria-hidden /> Desktop
           </button>
@@ -93,7 +93,7 @@ export function LivePreview({ preview, host, choice }: { preview: PreviewInfo; h
             type="button"
             onClick={() => setDevice("mobile")}
             aria-pressed={device === "mobile"}
-            className={`inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs ${device === "mobile" ? "bg-ink text-white" : "text-muted"}`}
+            className={`inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs ${device === "mobile" ? "bg-ink text-bg" : "text-muted"}`}
           >
             <Smartphone className="size-3.5" aria-hidden /> Mobile
           </button>

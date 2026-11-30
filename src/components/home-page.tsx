@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Headset, Laptop, MousePointer2, Settings } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
-import { MarketingBubble } from "@/components/marketing-bubble";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
-import { ModeChoices, NewSiteForm, type LogoSource, type ModeChoice } from "@/components/new-site-form";
+import { DomainToggle, ModeChoices, NewSiteForm, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
 import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
 import { bareHost, briefForFacts, emptyNewSite, extraLeadFields, newSiteProblem, type NewSiteBrief } from "@/lib/new-site";
 import { checkSiteReachable, recordRenderTime, renderAverage } from "@/lib/preview.functions";
@@ -24,11 +23,12 @@ import type { LookInfo, PreviewInfo, SiteFacts } from "@/lib/preview/types";
 import type { ReimagineOk } from "@/lib/reimagine-types";
 
 
+/** Round 19: same four (existing copy), in the mockup's order: Website, Customer Service, Life, then Business. */
 const REBUILDS = [
-  ["Website", "A new first impression. Structure, copy, and conversion — rebuilt from what you already have."],
-  ["Business", "Positioning, offers, and the story a stranger can understand in ten seconds."],
-  ["Customer Service", "Help that feels like the brand: clearer answers, calmer paths, fewer dead ends."],
-  ["Life", "Personal sites, practices, and reputations that should look like the work behind them."],
+  { title: "Website", body: "A new first impression. Structure, copy, and conversion — rebuilt from what you already have.", Icon: AppWindow, Extra: ChartNoAxesColumnIncreasing },
+  { title: "Customer Service", body: "Help that feels like the brand: clearer answers, calmer paths, fewer dead ends.", Icon: Headset, Extra: null },
+  { title: "Life", body: "Personal sites, practices, and reputations that should look like the work behind them.", Icon: CalendarDays, Extra: null },
+  { title: "Business", body: "Positioning, offers, and the story a stranger can understand in ten seconds.", Icon: BriefcaseBusiness, Extra: null },
 ] as const;
 
 
@@ -77,7 +77,7 @@ function briefMailto(email: string, url: string, notes: string, result: Reimagin
 }
 
 const fieldClass =
-  "mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
+  "night-field flex h-11 w-full rounded-lg border border-border bg-bg px-3.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 
 const THANKS = "Sent! Check your email. The site, your email, the note, the look you chose, a picture of it, and a link to it were sent. Nothing on the live site was changed.";
 const THANKS_NO_PICTURE = "Sent! Check your email. The site, your email, the note, the look you chose, and a link to it were sent. Nothing on the live site was changed.";
@@ -134,8 +134,12 @@ class SubmitError extends Error {
 export function HomePage() {
   const brand = useBrand();
   const [url, setUrl] = useState("");
-  const [intent, setIntent] = useState<ModeChoice | null>(null);
-  const [newSite, setNewSite] = useState<NewSiteBrief>(emptyNewSite);
+  // Round 19: Reimagine My Site is the active tab on arrival (mockup); the visitor can still switch.
+  const [intent, setIntent] = useState<ModeChoice | null>("reimagine");
+  // Round 19: "Get Domain, Email & Hosting" is pre-selected (mockup), on both tabs.
+  const [newSite, setNewSite] = useState<NewSiteBrief>(() => ({ ...emptyNewSite(), domain_choice: "get" }));
+  const [reDomain, setReDomain] = useState<DomainChoiceValue>("get");
+  const reDomainRef = useRef<DomainChoiceValue>("get");
   const [newLogo, setNewLogo] = useState<File | null>(null);
   const [newLogoUrl, setNewLogoUrl] = useState("");
   const [logoSource, setLogoSource] = useState<LogoSource>("");
@@ -394,7 +398,8 @@ export function HomePage() {
           what: form.kind === "reimagine" ? form.note : form.brief.what,
           location: form.kind === "new_site" ? form.brief.location : "",
           style: form.kind === "new_site" ? form.brief.style : "",
-          domain_choice: form.kind === "new_site" ? form.brief.domain_choice : "",
+          // Round 19: on Reimagine the domain toggle is recorded in the same lead field ("have" | "get").
+          domain_choice: form.kind === "new_site" ? form.brief.domain_choice : reDomainRef.current,
           chosen_domain: form.kind === "new_site" && form.brief.domain_choice === "get" ? pickedDomainRef.current : form.kind === "new_site" ? bareHost(form.brief.domain) : "",
           domain_status: form.kind === "new_site" ? (form.brief.domain_choice === "get" ? (pickedDomainRef.current ? SELECTED_NOT_REGISTERED : "not_selected") : "owned") : "",
           logo_source: form.kind === "new_site" ? (form.logoUrl || form.logo ? form.logoSource : "") : "",
@@ -798,7 +803,7 @@ export function HomePage() {
   }
 
   return (
-    <SiteShell>
+    <SiteShell night>
       {working || retrying ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-bg/50 backdrop-blur-[3px]"
@@ -857,12 +862,20 @@ export function HomePage() {
         </div>
       ) : null}
       <main>
-        {/* Round 10e: marketing bubble left of the form on desktop; stacks above it on phones so the form is never squeezed. */}
-        <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 px-4 py-6 md:grid-cols-[minmax(16.5rem,19.5rem)_minmax(0,1fr)] md:gap-8 sm:px-6">
-          <MarketingBubble />
-          <div className="min-w-0">
-            <form onSubmit={onSubmit} className="rounded-2xl border-2 border-primary bg-bg p-4 shadow-[0_18px_40px_-24px_rgba(0,104,232,0.85)] sm:p-6">
-              <div className="space-y-4">
+        {/* Round 19 — Bob's mockup: centered headline over a frosted form card with the two modes as tabs on its edge. */}
+        <section id="start" className="relative scroll-mt-4" data-hero>
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-0 mx-auto h-[34rem] max-w-5xl rounded-full bg-[radial-gradient(closest-side,var(--night-glow),transparent)] opacity-60 blur-2xl" />
+          <div className="relative mx-auto max-w-6xl px-4 pt-8 text-center sm:px-6 sm:pt-14">
+            <h1 className="mx-auto max-w-5xl text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem]">
+              Reimagine Your Site in Minutes with AI
+            </h1>
+            <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
+              Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place.
+            </p>
+          </div>
+          <div className="relative mx-auto mt-12 w-full max-w-[52rem] px-4 sm:mt-14 sm:px-6">
+            <form onSubmit={onSubmit} className="night-glass relative rounded-2xl px-4 pt-10 pb-5 text-left sm:px-6 sm:pt-11 sm:pb-6" data-hero-form>
+              <div className="absolute left-1/2 top-0 z-10 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2">
                 <ModeChoices
                   value={intent}
                   onChange={(next) => {
@@ -870,15 +883,17 @@ export function HomePage() {
                     setError("");
                   }}
                 />
-                <input
-                  type="text"
-                  name="_gotcha"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  defaultValue=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-[9999px] h-px w-px opacity-0"
-                />
+              </div>
+              <input
+                type="text"
+                name="_gotcha"
+                tabIndex={-1}
+                autoComplete="off"
+                defaultValue=""
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-[9999px] h-px w-px opacity-0"
+              />
+              <div className="space-y-4">
                 {intent === "newsite" ? (
                   <>
                     <NewSiteForm
@@ -908,151 +923,163 @@ export function HomePage() {
                   </>
                 ) : (
                   <>
-                <label className="block" htmlFor="site-url">
-                  <input
-                    id="site-url"
-                    name="url"
-                    value={url}
-                    onChange={(event) => setUrl(event.target.value)}
-                    onFocus={() => setSiteFocused(true)}
-                    onBlur={() => setSiteFocused(false)}
-                    inputMode="url"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    placeholder={siteFocused && intent === "reimagine" ? "Enter Your Site Here" : "https://www.site.com"}
-                    className={
-                      intent
-                        ? `${fieldClass} border-2 border-primary bg-bg ring-2 ring-primary/30 placeholder:text-primary`
-                        : fieldClass
-                    }
-                  />
-                </label>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block" htmlFor="site-email">
-                    <span className="text-sm font-medium text-fg">Email</span>
-                    <input
-                      id="site-email"
-                      name="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      type="email"
-                      autoComplete="email"
-                      required
-                      placeholder="you@company.com"
-                      className={fieldClass}
-                    />
-                  </label>
-                  <label className="block" htmlFor="site-notes">
-                    <span className="text-sm font-medium text-fg">What should change?</span>
-                    <textarea
-                      id="site-notes"
-                      name="notes"
-                      value={notes}
-                      maxLength={800}
-                      onChange={(event) => setNotes(event.target.value)}
-                      rows={2}
-                      placeholder="Clearer offer. Faster. Feels like us."
-                      className="mt-1.5 flex min-h-16 w-full rounded-md border border-border bg-bg px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70 sm:min-h-22"
-                    />
-                  </label>
-                </div>
-                <label className="flex items-start gap-2.5 text-sm text-muted">
-                  <input
-                    type="checkbox"
-                    checked={agreed}
-                    onChange={(event) => setAgreed(event.target.checked)}
-                    className="mt-1 size-4 shrink-0 accent-fg"
-                  />
-                  <span>
-                    I agree to the{" "}
-                    <Link to="/terms" className="text-fg underline-offset-4 hover:underline">
-                      Terms of Service
-                    </Link>{" "}
-                    and{" "}
-                    <Link to="/privacy" className="text-fg underline-offset-4 hover:underline">
-                      Privacy Policy
-                    </Link>
-                    .
-                  </span>
-                </label>
-                <button
-                  type="submit"
-                  disabled={working}
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-accent px-6 text-sm font-semibold text-ink transition-transform duration-150 ease-out hover:bg-accent/90 active:scale-[0.96] disabled:opacity-40 sm:w-auto"
-                >
-                  {working ? "Building the site…" : "Reimagine my site"}
-                  {working ? null : <ArrowRight className="size-4" aria-hidden />}
-                </button>
-                {error ? (
-                  <p className="text-sm text-danger" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                {recovery && !working ? (
-                  <div data-recovery={recovery.kind} className="space-y-3 rounded-xl border-2 border-accent bg-surface p-4">
-                    <label htmlFor="site-details" className="block text-sm font-semibold text-fg">
-                      {recovery.kind === "thin" ? "Tell us a bit about the business" : "Or build it from your note instead"}
-                    </label>
-                    <p className="text-xs text-muted">
-                      {recovery.kind === "thin"
-                        ? "A sentence or two is plenty. We'll build from this plus the site's photos, colors and logo."
-                        : "We'll skip reading the site and build from what you tell us (and your “What should change?” note)."}
-                    </p>
-                    <textarea
-                      id="site-details"
-                      rows={3}
-                      value={details}
-                      onChange={(event) => setDetails(event.target.value.slice(0, 600))}
-                      placeholder="e.g. Family-owned Italian restaurant in Tulsa, known for wood-fired pizza and a big patio."
-                      className="w-full rounded-md border border-border bg-bg px-3 py-2 text-base text-fg outline-none"
-                    />
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <button
-                        type="button"
-                        data-recovery-build
-                        onClick={() => {
-                          if (recovery.kind !== "thin" && (details + notes).trim().length < 10) {
-                            setError("Tell us a bit about the business (a sentence is plenty) and we'll build from that.");
-                            return;
-                          }
-                          void runReimagine(url.trim(), recovery.kind === "thin" ? "allow-thin" : "note-only", details.trim());
-                        }}
-                        className="inline-flex h-11 items-center justify-center rounded-md bg-accent px-5 text-sm font-semibold text-ink hover:bg-accent/90"
-                      >
-                        {recovery.kind === "thin" ? "Build it from this" : "Build from your note instead"}
-                      </button>
-                      {recovery.kind === "thin" ? (
+                    <div className="grid gap-3 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-3">
+                      <div className="space-y-3">
+                        <label className="block" htmlFor="site-url">
+                          <span className="sr-only">Website URL</span>
+                          <input
+                            id="site-url"
+                            name="url"
+                            value={url}
+                            onChange={(event) => setUrl(event.target.value)}
+                            onFocus={() => setSiteFocused(true)}
+                            onBlur={() => setSiteFocused(false)}
+                            inputMode="url"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            placeholder={siteFocused ? "https://www.yoursite.com" : "Website URL"}
+                            className={fieldClass}
+                          />
+                        </label>
+                        <label className="block" htmlFor="site-notes">
+                          <span className="sr-only">What should change?</span>
+                          <textarea
+                            id="site-notes"
+                            name="notes"
+                            value={notes}
+                            maxLength={800}
+                            onChange={(event) => setNotes(event.target.value)}
+                            rows={2}
+                            placeholder="What should change?"
+                            className="night-field flex min-h-[4.6rem] w-full rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70"
+                          />
+                        </label>
+                      </div>
+                      <div className="space-y-3">
+                        <label className="block" htmlFor="site-email">
+                          <span className="sr-only">Email</span>
+                          <input
+                            id="site-email"
+                            name="email"
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            type="email"
+                            autoComplete="email"
+                            required
+                            placeholder="Email"
+                            className={fieldClass}
+                          />
+                        </label>
+                        <fieldset className="px-0.5 py-0.5">
+                          <legend className="sr-only">Your domain</legend>
+                          <DomainToggle
+                            name="re-domain-choice"
+                            value={reDomain}
+                            onChange={(next) => {
+                              reDomainRef.current = next;
+                              setReDomain(next);
+                            }}
+                          />
+                        </fieldset>
+                        <button
+                          type="submit"
+                          disabled={working}
+                          data-reimagine-submit
+                          className="cta-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold transition-transform duration-150 ease-out active:scale-[0.98] disabled:opacity-40"
+                        >
+                          {working ? "Building the site…" : "Reimagine & Build — Free"}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <label className="flex items-start gap-2.5 text-xs text-muted sm:items-center">
+                        <input
+                          type="checkbox"
+                          checked={agreed}
+                          onChange={(event) => setAgreed(event.target.checked)}
+                          className="mt-0.5 size-4 shrink-0 accent-[var(--brand)] sm:mt-0"
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <Link to="/terms" className="text-fg underline-offset-4 hover:underline">
+                            Terms of Service
+                          </Link>{" "}
+                          and{" "}
+                          <Link to="/privacy" className="text-fg underline-offset-4 hover:underline">
+                            Privacy Policy
+                          </Link>
+                          .
+                        </span>
+                      </label>
+                      {brand.reseller ? null : (
                         <button
                           type="button"
-                          data-recovery-skip
-                          onClick={() => void runReimagine(url.trim(), "allow-thin", "")}
-                          className="inline-flex h-11 items-center justify-center rounded-md border border-border bg-bg px-5 text-sm font-medium text-fg hover:bg-surface"
+                          className="self-start text-xs text-faint underline-offset-4 hover:text-fg hover:underline sm:self-auto"
+                          onClick={() => {
+                            setIntent("reimagine");
+                            setUrl("https://reimago.ai");
+                            setNotes("Retire the feature catalog. Make this a studio that reimagines a customer's website.");
+                          }}
                         >
-                          Skip: just use the site's photos and colors
+                          Try it on reimago.ai
                         </button>
-                      ) : null}
+                      )}
                     </div>
-                  </div>
-                ) : null}
-                {stopped && !working ? <p className="text-sm text-muted" data-stopped role="status">{stopped}</p> : null}
-                {mailed ? <p className="text-sm text-muted">{mailed}</p> : null}
+                    {error ? (
+                      <p className="text-sm text-danger" role="alert">
+                        {error}
+                      </p>
+                    ) : null}
+                    {recovery && !working ? (
+                      <div data-recovery={recovery.kind} className="space-y-3 rounded-xl border border-accent/60 bg-surface p-4">
+                        <label htmlFor="site-details" className="block text-sm font-semibold text-fg">
+                          {recovery.kind === "thin" ? "Tell us a bit about the business" : "Or build it from your note instead"}
+                        </label>
+                        <p className="text-xs text-muted">
+                          {recovery.kind === "thin"
+                            ? "A sentence or two is plenty. We'll build from this plus the site's photos, colors and logo."
+                            : "We'll skip reading the site and build from what you tell us (and your “What should change?” note)."}
+                        </p>
+                        <textarea
+                          id="site-details"
+                          rows={3}
+                          value={details}
+                          onChange={(event) => setDetails(event.target.value.slice(0, 600))}
+                          placeholder="e.g. Family-owned Italian restaurant in Tulsa, known for wood-fired pizza and a big patio."
+                          className="night-field w-full rounded-md border border-border bg-bg px-3 py-2 text-base text-fg outline-none"
+                        />
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <button
+                            type="button"
+                            data-recovery-build
+                            onClick={() => {
+                              if (recovery.kind !== "thin" && (details + notes).trim().length < 10) {
+                                setError("Tell us a bit about the business (a sentence is plenty) and we'll build from that.");
+                                return;
+                              }
+                              void runReimagine(url.trim(), recovery.kind === "thin" ? "allow-thin" : "note-only", details.trim());
+                            }}
+                            className="cta-primary inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold"
+                          >
+                            {recovery.kind === "thin" ? "Build it from this" : "Build from your note instead"}
+                          </button>
+                          {recovery.kind === "thin" ? (
+                            <button
+                              type="button"
+                              data-recovery-skip
+                              onClick={() => void runReimagine(url.trim(), "allow-thin", "")}
+                              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-bg px-5 text-sm font-medium text-fg hover:bg-surface"
+                            >
+                              Skip: just use the site's photos and colors
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                    {stopped && !working ? <p className="text-sm text-muted" data-stopped role="status">{stopped}</p> : null}
+                    {mailed ? <p className="text-sm text-muted">{mailed}</p> : null}
                   </>
-                )}
-                {brand.reseller ? null : (
-                <button
-                  type="button"
-                  className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
-                  onClick={() => {
-                    setIntent("reimagine");
-                    setUrl("https://reimago.ai");
-                    setNotes(
-                      "Retire the feature catalog. Make this a studio that reimagines a customer's website.",
-                    );
-                  }}
-                >
-                  Try it on reimago.ai
-                </button>
                 )}
               </div>
             </form>
@@ -1221,54 +1248,53 @@ export function HomePage() {
           </section>
         ) : null}
 
-        <section id="how-it-works" className="scroll-mt-16 border-t border-primary/20 bg-surface">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-4 pb-16 sm:px-6 md:grid-cols-3">
-            {[
-              ["01", "Enter your site", "URL, email, and what you want changed. That is the brief."],
-              ["02", "We crawl it", brand.reseller ? "We read your public pages — titles, structure, voice — then design fresh looks." : "The Reimago bot reads public pages — titles, structure, voice — then Grok designs."],
-              ["03", "Review the draft", "A new site, on screen. Call us when you want it built."],
-            ].map(([index, title, body]) => (
-              <div key={index}>
-                <p className="font-display text-2xl italic text-accent tabular-nums">{index}</p>
-                <h2 className="mt-3 text-lg font-medium">{title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
-              </div>
+        <section id="how-it-works" className="scroll-mt-20" data-steps>
+          <ol className="mx-auto grid max-w-5xl grid-cols-3 gap-3 px-4 pt-12 pb-4 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:gap-4 sm:px-6 sm:pt-16 sm:pb-6">
+            {STEPS.map((step, i) => (
+              <Step key={step.n} step={step} last={i === STEPS.length - 1} />
             ))}
-          </div>
+          </ol>
         </section>
 
-        <section className="border-t border-border">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <div className="flex items-end justify-between gap-4">
-              <h2 className="font-display text-3xl leading-tight sm:text-4xl">Four things we rebuild</h2>
-              <ArrowRight className="hidden size-8 -rotate-45 text-accent sm:block" aria-hidden />
-            </div>
-            <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2">
-              {REBUILDS.map(([title, body]) => (
-                <article key={title} className="border-t-4 border-accent bg-bg p-6 sm:p-8">
-                  <h3 className="font-display text-2xl italic">{title}</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-muted">{body}</p>
+        <section id="rebuild" className="relative scroll-mt-20" data-rebuild>
+          <div className={`mx-auto grid max-w-6xl gap-8 px-4 pt-10 sm:px-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-10 lg:pb-28 ${brand.reseller ? "pb-16" : "pb-36"}`}>
+            <h2 className="text-[2rem] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[2.4rem] lg:pt-3">
+              Four Things <br className="hidden lg:block" />
+              We Rebuild
+            </h2>
+            <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
+              {REBUILDS.map(({ title, body, Icon, Extra }) => (
+                <article key={title} className="night-glass flex flex-col rounded-2xl p-5 lg:pb-12" data-rebuild-card={title}>
+                  <div className="flex items-start justify-between">
+                    <Icon className="size-8 text-fg/90" strokeWidth={1.5} aria-hidden />
+                    {Extra ? <Extra className="size-7 text-[color-mix(in_srgb,var(--brand)_75%,white)]" strokeWidth={1.75} aria-hidden /> : null}
+                  </div>
+                  <h3 className="pt-7 text-lg font-medium text-white">{title}</h3>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{body}</p>
                 </article>
               ))}
             </div>
           </div>
+          {brand.reseller ? null : <CraftBadge />}
         </section>
 
         {brand.reseller ? null : (
-        <section className="border-t border-border bg-ink text-white">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-2 md:items-center">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-eyebrow text-accent">Twenty years</p>
-              <h2 className="mt-3 font-display text-3xl leading-tight sm:text-4xl">
-                We used to power the networks. Now we redesign the rest of the web.
-              </h2>
+        <section id="legacy" className="scroll-mt-20" data-legacy>
+          <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+            <div className="night-glass grid gap-8 rounded-3xl p-7 sm:p-10 md:grid-cols-2 md:items-center">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-eyebrow text-[color-mix(in_srgb,var(--brand)_70%,white)]">20-year legacy</p>
+                <h2 className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
+                  We used to power the networks. Now we redesign the rest of the web.
+                </h2>
+              </div>
+              <p className="text-sm leading-relaxed text-muted sm:text-base">
+                Reimago spent two decades shipping social software, community platforms, and enterprise sign-on —
+                including work for clubs and brands that needed their own network, not a rented one. That market
+                moved to Instagram, Facebook, and X. The craft stayed. Enter a URL. We will show you what your site
+                should have been.
+              </p>
             </div>
-            <p className="text-sm leading-relaxed text-white/80 sm:text-base">
-              Reimago spent two decades shipping social software, community platforms, and enterprise sign-on —
-              including work for clubs and brands that needed their own network, not a rented one. That market
-              moved to Instagram, Facebook, and X. The craft stayed. Enter a URL. We will show you what your site
-              should have been.
-            </p>
           </div>
         </section>
         )}
@@ -1286,5 +1312,100 @@ export function HomePage() {
         />
       ) : null}
     </SiteShell>
+  );
+}
+
+type StepInfo = { n: string; title: string; icon: "laptop" | "bot" | "window" };
+const STEPS: StepInfo[] = [
+  { n: "01", title: "Enter your site", icon: "laptop" },
+  { n: "02", title: "We crawl & AI designs", icon: "bot" },
+  { n: "03", title: "Review your live draft", icon: "window" },
+];
+
+const accentIcon = "text-[color-mix(in_srgb,var(--brand)_75%,white)]";
+
+function StepIcon({ kind }: { kind: StepInfo["icon"] }) {
+  if (kind === "laptop") {
+    return (
+      <span className="relative inline-flex" aria-hidden>
+        <Laptop className="size-11 text-fg/90" strokeWidth={1.25} />
+        <MousePointer2 className={`absolute left-[1.05rem] top-[0.7rem] size-3.5 fill-current ${accentIcon}`} strokeWidth={1.5} />
+      </span>
+    );
+  }
+  if (kind === "bot") {
+    return (
+      <span className="relative inline-flex" aria-hidden>
+        <Bot className="size-11 text-fg/90" strokeWidth={1.25} />
+        <Settings className={`absolute -right-3 -top-2 size-5 ${accentIcon}`} strokeWidth={1.5} />
+      </span>
+    );
+  }
+  return (
+    <span className="relative inline-flex" aria-hidden>
+      <AppWindow className="size-11 text-fg/90" strokeWidth={1.25} />
+      <MousePointer2 className={`absolute -bottom-0.5 -right-1 size-3.5 fill-current ${accentIcon}`} strokeWidth={1.5} />
+    </span>
+  );
+}
+
+function Step({ step, last }: { step: StepInfo; last: boolean }) {
+  return (
+    <>
+      <li className="flex flex-col items-center text-center" data-step={step.n}>
+        <div className="flex flex-col-reverse items-center gap-2 sm:flex-row sm:items-end sm:gap-4">
+          <span className="text-lg font-light tabular-nums text-faint sm:text-2xl">{step.n}</span>
+          <StepIcon kind={step.icon} />
+        </div>
+        <h3 className="mt-2 text-[13px] font-medium leading-snug text-fg sm:mt-3 sm:text-[17px]">{step.title}</h3>
+      </li>
+      {last ? null : (
+        <li aria-hidden className="hidden items-center self-start pt-6 sm:flex" data-step-arrow>
+          <svg viewBox="0 0 120 10" className="h-2.5 w-14 text-white/30 md:w-24 lg:w-32" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" preserveAspectRatio="none">
+            <path d="M1 5h117M112 1l6 4-6 4" />
+          </svg>
+        </li>
+      )}
+    </>
+  );
+}
+
+/**
+ * Round 19 — a decorative "20 years of web craft" seal (Oklahoma City heritage) from the mockup. It is a brand
+ * mark only: no certification, rating or third-party trust claim. Master only; never on a reseller site.
+ */
+function CraftBadge() {
+  return (
+    <div
+      role="img"
+      aria-label="20 years of web craft, Oklahoma City"
+      className="pointer-events-none absolute right-5 bottom-4 size-28 rotate-[-8deg] sm:right-8 sm:size-32 lg:bottom-2 lg:size-36 xl:right-[max(1rem,calc((100vw-72rem)/2-3.25rem))]"
+      data-craft-badge
+    >
+      <svg viewBox="0 0 160 160" className="size-full drop-shadow-[0_14px_28px_rgba(0,0,0,0.55)]">
+        <defs>
+          <radialGradient id="badge-face" cx="50%" cy="38%" r="65%">
+            <stop offset="0" stopColor="#3a4352" />
+            <stop offset="1" stopColor="#1c222c" />
+          </radialGradient>
+          <linearGradient id="badge-shield" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#c9d1dc" />
+            <stop offset="1" stopColor="#7c8797" />
+          </linearGradient>
+          <path id="badge-ring" d="M80 80m-58 0a58 58 0 1 1 116 0a58 58 0 1 1-116 0" />
+        </defs>
+        <circle cx="80" cy="80" r="76" fill="url(#badge-face)" stroke="#5b6576" strokeWidth="2" />
+        <circle cx="80" cy="80" r="70" fill="none" stroke="#4a5363" strokeWidth="1" strokeDasharray="2 3" />
+        <circle cx="80" cy="80" r="46" fill="none" stroke="#4a5363" strokeWidth="1" />
+        <text fill="#c3cad6" fontSize="11.5" fontWeight="600" letterSpacing="2.95" fontFamily="Outfit, ui-sans-serif, system-ui, sans-serif">
+          <textPath href="#badge-ring" startOffset="0">20 YEARS OF WEB CRAFT • OKLAHOMA CITY •</textPath>
+        </text>
+        <path d="M80 50l24 8v17c0 16-10 27-24 33-14-6-24-17-24-33V58z" fill="url(#badge-shield)" stroke="#e6ebf2" strokeWidth="1.5" />
+        <text x="80" y="88" textAnchor="middle" fill="#1b212b" fontSize="19" fontWeight="800" fontFamily="Outfit, ui-sans-serif, system-ui, sans-serif">
+          OK
+        </text>
+        <path d="M80 94.5l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#1b212b" />
+      </svg>
+    </div>
   );
 }

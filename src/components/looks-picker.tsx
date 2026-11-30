@@ -351,7 +351,7 @@ export function LooksPicker({
                         data-variant-id={alt.id}
                         aria-pressed={alt.id === look.id}
                         onClick={() => alt.id !== look.id && onVariant?.(look, alt)}
-                        className={`rounded-full border px-2.5 py-0.5 text-xs ${alt.id === look.id ? "border-ink bg-ink text-white" : "border-border text-fg hover:border-ink/60"}`}
+                        className={`rounded-full border px-2.5 py-0.5 text-xs ${alt.id === look.id ? "border-ink bg-ink text-bg" : "border-border text-fg hover:border-ink/60"}`}
                       >
                         {alt.edit?.variant ?? "variation"}
                       </button>
@@ -466,7 +466,7 @@ export function LooksPicker({
             <button
               type="submit"
               disabled={!draft.trim() || refining || busy || roundsLeft <= 0}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-5 text-sm font-semibold text-white disabled:opacity-50"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50"
             >
               <Wand2 className={`size-4 ${refining ? "animate-pulse" : ""}`} aria-hidden />
               {refining ? "Working on it…" : "Make this change"}

@@ -18,9 +18,9 @@ import { previewMakeLogos } from "@/lib/preview.functions";
 import { ProgressRing, RotatingStatus } from "@/components/progress-ring";
 
 const fieldClass =
-  "mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
+  "night-field mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 const areaClass =
-  "mt-1.5 flex min-h-20 w-full rounded-md border border-border bg-bg px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
+  "night-field mt-1.5 flex min-h-20 w-full rounded-md border border-border bg-bg px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 
 export type LogoSource = "" | "upload" | "ai";
 
@@ -83,10 +83,7 @@ export function NewSiteForm(props: {
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-fg">Your domain</legend>
-        <label className="flex items-center gap-2.5 text-sm text-fg">
-          <input type="radio" name="ns-domain-choice" checked={brief.domain_choice === "have"} onChange={() => setBrief({ ...brief, domain_choice: "have" })} className="size-4 accent-primary" />
-          I have a domain
-        </label>
+        <DomainToggle name="ns-domain-choice" value={brief.domain_choice === "have" ? "have" : "get"} onChange={(next) => setBrief(next === "have" ? { ...brief, domain_choice: "have" } : { ...brief, domain_choice: "get", domain: "" })} />
         {brief.domain_choice === "have" ? (
           <input
             id="ns-domain"
@@ -98,14 +95,10 @@ export function NewSiteForm(props: {
             spellCheck={false}
             placeholder="yourbusiness.com"
             aria-label="Your domain"
-            className={`${fieldClass} ml-6 max-w-sm`}
+            className={`${fieldClass} max-w-sm`}
           />
         ) : null}
-        <label className="flex items-center gap-2.5 text-sm text-fg">
-          <input type="radio" name="ns-domain-choice" checked={brief.domain_choice === "get"} onChange={() => setBrief({ ...brief, domain_choice: "get", domain: "" })} className="size-4 accent-primary" />
-          Get me a domain, email &amp; hosting
-        </label>
-        {brief.domain_choice === "get" ? <p className="ml-6 text-xs text-muted">When your looks appear, a pop-up helps you pick a name. We'll reserve it at checkout — nothing is bought now.</p> : null}
+        {brief.domain_choice === "get" ? <p className="text-xs text-muted">When your looks appear, a pop-up helps you pick a name. We'll reserve it at checkout — nothing is bought now.</p> : null}
       </fieldset>
       <MoreDetails brief={brief} setBrief={setBrief} photos={props.photos} setPhotos={props.setPhotos} open={moreOpen} setOpen={setMoreOpen} disabled={props.working} />
       <label className="block" htmlFor="ns-email">
@@ -131,7 +124,7 @@ export function NewSiteForm(props: {
         onClick={props.onBuild}
         disabled={props.working || logoBusy}
         data-build-new-site
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-accent px-6 text-sm font-semibold text-ink transition-transform duration-150 ease-out hover:bg-accent/90 active:scale-[0.96] disabled:opacity-40 sm:w-auto"
+        className="cta-primary inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold transition-transform duration-150 ease-out active:scale-[0.97] disabled:opacity-40 sm:w-auto"
       >
         {props.working ? "Building your looks…" : "Build my new site"}
         {props.working ? null : <ArrowRight className="size-4" aria-hidden />}
@@ -352,18 +345,26 @@ function LogoField(props: {
  * A radio group for screen readers and keyboards (arrow keys move between the two).
  */
 export type ModeChoice = "reimagine" | "newsite";
-const CHOICES: { key: ModeChoice; title: string; lines: string[] }[] = [
-  { key: "reimagine", title: "Reimagine My Site", lines: ["Let AI make it Better", "Lower your cost"] },
-  { key: "newsite", title: "Build a New Site", lines: ["Use Yours or Get a Domain, Email, Hosting"] },
+const CHOICES: { key: ModeChoice; title: string }[] = [
+  { key: "reimagine", title: "Reimagine My Site" },
+  { key: "newsite", title: "Build a New Site" },
 ];
 
+/**
+ * Round 19 — the two modes as a pill tab switcher on the top edge of the form card (Bob's mockup). Same radio
+ * semantics, keys and data attributes as before (`data-mode`, `data-selected`), so the flows are unchanged.
+ */
 export function ModeChoices({ value, onChange }: { value: ModeChoice | null; onChange: (next: ModeChoice) => void }) {
   return (
-    <div role="radiogroup" aria-label="What would you like to do?" className="grid items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-3" data-mode-choices>
+    <div
+      role="radiogroup"
+      aria-label="What would you like to do?"
+      className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/12 bg-[#1b2130]/95 p-1 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] backdrop-blur"
+      data-mode-choices
+    >
       {CHOICES.map((choice, i) => {
         const selected = value === choice.key;
-        return [
-          i > 0 ? <PickOne key="pick-one" /> : null,
+        return (
           <button
             key={choice.key}
             type="button"
@@ -381,33 +382,49 @@ export function ModeChoices({ value, onChange }: { value: ModeChoice | null; onC
                 (event.currentTarget.parentElement?.querySelector(`[data-mode="${next.key}"]`) as HTMLElement | null)?.focus();
               }
             }}
-            className={`flex min-h-24 flex-col items-start justify-center rounded-xl px-5 py-4 text-left transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/50 active:scale-[0.98] ${
+            className={`whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-medium transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-6 sm:text-sm ${
               selected
-                ? "bg-brand-dark text-white shadow-[0_10px_24px_-10px_var(--brand-shadow)] ring-4 ring-brand/45"
-                : "bg-brand-light text-ink hover:bg-brand-hover"
+                ? "bg-[color-mix(in_srgb,var(--brand)_22%,#1b2130)] text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--brand)_85%,white),0_0_24px_-4px_var(--brand-glow)]"
+                : "text-white/65 hover:text-white"
             }`}
           >
-            <span className={`font-display text-xl font-semibold leading-tight sm:text-2xl ${selected ? "text-white" : "text-ink"}`}>{choice.title}</span>
-            {choice.lines.map((line) => (
-              <span key={line} className={`mt-0.5 text-sm ${selected ? "text-white/90" : "text-ink/75"}`}>
-                {line}
-              </span>
-            ))}
-          </button>,
-        ];
+            {choice.title}
+          </button>
+        );
       })}
     </div>
   );
 }
 
-/** Between the two choices: a two-sided arrow and "Pick one" (↔ side by side; ↕ when the buttons stack on phones). */
-function PickOne() {
+export type DomainChoiceValue = "have" | "get";
+
+/**
+ * Round 19 — "Use existing domain" / "Get Domain, Email & Hosting": a radio pair styled as toggles. It is the same
+ * choice the Build a New Site brief always recorded (`domain_choice` "have" | "get").
+ */
+export function DomainToggle({ name, value, onChange }: { name: string; value: DomainChoiceValue; onChange: (next: DomainChoiceValue) => void }) {
+  const options: { key: DomainChoiceValue; label: string }[] = [
+    { key: "have", label: "Use existing domain" },
+    { key: "get", label: "Get Domain, Email & Hosting" },
+  ];
   return (
-    <div className="flex items-center justify-center gap-2 py-0.5 text-muted sm:flex-col sm:gap-1 sm:py-0" aria-hidden="true" data-pick-one>
-      <svg viewBox="0 0 48 16" className="-mx-3 my-4 h-4 w-12 rotate-90 sm:mx-0 sm:my-0 sm:rotate-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 8h40M10 2 4 8l6 6M38 2l6 6-6 6" />
-      </svg>
-      <span className="text-xs font-medium tracking-wide">Pick one</span>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2" data-domain-toggle>
+      {options.map((option) => {
+        const on = value === option.key;
+        return (
+          <label key={option.key} className={`inline-flex cursor-pointer items-center gap-2 text-[13px] ${on ? "text-fg" : "text-muted"}`} data-domain-option={option.key}>
+            <input
+              type="radio"
+              name={name}
+              value={option.key}
+              checked={on}
+              onChange={() => onChange(option.key)}
+              className="size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-white/30 bg-white/5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring checked:border-[color-mix(in_srgb,var(--brand)_80%,white)] checked:bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand)_80%,white)_0_32%,transparent_38%)] checked:shadow-[0_0_10px_-1px_var(--brand-glow)]"
+            />
+            {option.label}
+          </label>
+        );
+      })}
     </div>
   );
 }

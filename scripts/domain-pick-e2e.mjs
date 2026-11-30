@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Round 11 E2E — "Pick your domain" pop-up (Build a New Site + "Get me a domain, email & hosting").
+ * Round 11 E2E — "Pick your domain" pop-up (Build a New Site + "Get Domain, Email & Hosting").
  *
  *   PREVIEW_MOCK=1 PREVIEW_DOMAIN_DELAY_MS=2500 npm run dev                  # normal run (mock availability)
  *   node scripts/domain-pick-e2e.mjs /workspace/live-preview-shots/round11
@@ -38,7 +38,7 @@ await page.locator('[data-mode="newsite"]').click();
 await page.locator("#ns-name").fill("Riverside Plumbing");
 await page.locator("#ns-location").fill("Tulsa, Oklahoma");
 await page.locator("#ns-what").fill("Family-run plumbing repairs, drain cleaning and water heaters for homeowners.");
-await page.getByLabel("Get me a domain, email & hosting").check();
+await page.getByLabel("Get Domain, Email & Hosting").check();
 await page.locator("#ns-email").fill("e2e-test@example.com");
 await page.locator("[data-new-site-form] input[type=checkbox]").check();
 await page.locator("[data-build-new-site]").click();

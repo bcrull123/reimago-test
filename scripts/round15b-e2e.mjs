@@ -91,7 +91,7 @@ const bodyOf = async (id) => (await fetch(`${base}/made/${id}`)).text();
   await page.locator("#site-notes").fill("Use a photo of downtown with the brick streets.");
   const terms = page.locator('input[type="checkbox"]').last();
   if (!(await terms.isChecked())) await terms.check();
-  await page.getByRole("button", { name: /Reimagine my site/i }).click();
+  await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
   try {
     await waitLooks(page, 180_000);
     const names = await page.locator("[data-look] h3").allTextContents();
@@ -141,7 +141,7 @@ async function fillNewSite(page, { name, city, what, style, email = "e2e-test@ex
   await page.locator("#ns-location").fill(city);
   await page.locator("#ns-what").fill(what);
   if (style) await page.locator("#ns-style").fill(style);
-  const get = page.getByText(/Get me a domain/i).first();
+  const get = page.getByText(/Get Domain, Email/i).first();
   if (await get.count()) await get.click();
   await page.locator("#ns-email, input[name='email'][type='email']").first().fill(email);
   const terms = page.locator('input[type="checkbox"]').last();

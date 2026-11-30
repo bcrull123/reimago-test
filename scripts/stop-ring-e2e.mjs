@@ -35,14 +35,14 @@ const fill = async (url) => {
 // 1) bad domain
 await fill("https://this-domain-does-not-exist-reimago-e2e-4821.com/");
 let t = Date.now();
-await page.getByRole("button", { name: /Reimagine my site/i }).click();
+await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 await page.getByText(/We couldn't find/).waitFor({ timeout: 15_000 });
 check("Bad domain: friendly error fast", Date.now() - t < 8000, `${Date.now() - t}ms · “${(await page.getByText(/We couldn't find/).innerText()).slice(0, 90)}”`);
 await page.screenshot({ path: join(outDir, "01-bad-domain.png") });
 
 // 2) start, watch the ring, Stop
 await fill(target);
-await page.getByRole("button", { name: /Reimagine my site/i }).click();
+await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 const ring = page.locator("[data-progress-ring]");
 await ring.waitFor({ timeout: 10_000 });
 const lines = new Set();
@@ -74,7 +74,7 @@ const lookStarted = /\[timing\] look 1/.test(readFileSync(devLog, "utf8"));
 check("Server work stopped ([cancel] logged; no look was built after Stop)", Boolean(cancelLine) && !lookStarted, `${cancelLine ?? "no [cancel] line"}${aborted.length ? ` · upstream AI aborted: ${aborted.length}` : ""}`);
 
 // 3) a full run, then stop a card edit
-await page.getByRole("button", { name: /Reimagine my site/i }).click();
+await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 await page.locator("[data-look]").nth(2).waitFor({ timeout: 400_000 });
 await page.locator('[role="status"][aria-live]').waitFor({ state: "detached", timeout: 300_000 }).catch(() => undefined);
 await page.screenshot({ path: join(outDir, "04-looks.png") });

@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { brandNameParts } from "@/lib/brand";
 import { useBrand } from "@/components/brand-context";
 
 export function Wordmark({ className = "size-[250px]" }: { className?: string }) {
@@ -15,52 +14,111 @@ export function Wordmark({ className = "size-[250px]" }: { className?: string })
   );
 }
 
-const linkClass = "rounded-md px-3 py-2 text-sm text-white/80 hover:text-accent";
+const linkClass = "rounded-md px-3 py-2 text-sm text-white/75 transition-colors hover:text-white";
 
-export function SiteShell({ children }: { children: ReactNode }) {
-  const brand = useBrand();
-  const { head, mark } = brandNameParts(brand.name);
+/** Round 19: the master's mark — a blue-gradient "R" (mockup); never shown on a reseller site. */
+function HouseMark({ className = "size-8" }: { className?: string }) {
   return (
-    <div className="min-h-screen bg-bg text-fg" style={{ ["--brand" as string]: brand.color } as CSSProperties} data-reseller={brand.reseller ? "1" : undefined}>
-      <header className="bg-ink text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link to="/" className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-white sm:text-xl" data-site-header-brand>
-            {brand.logoUrl ? (
-              <img src={brand.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />
-            ) : null}
-            <span>
-              {head}
-              {mark ? <span className="text-accent">{mark}</span> : null}
-            </span>
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-house-mark>
+      <defs>
+        <linearGradient id="rmg-mark" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#4fd1ff" />
+          <stop offset="0.55" stopColor="#3b6cff" />
+          <stop offset="1" stopColor="#6d3cf0" />
+        </linearGradient>
+      </defs>
+      <path d="M7 5h10.5a7.5 7.5 0 0 1 2.6 14.53L26 27h-7.2l-5-6.5H13V27H7z" fill="url(#rmg-mark)" />
+      <path d="M13 10.5h4.2a2.3 2.3 0 0 1 0 4.6H13z" fill="#171c26" />
+      <path d="M7 27 15.8 15.6" stroke="#171c26" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
+    </svg>
+  );
+}
+
+/** The brand's mark: its uploaded logo, the house "R" on the master, or the site's initial in its own color. */
+export function BrandMark({ className = "size-8" }: { className?: string }) {
+  const brand = useBrand();
+  if (brand.logoUrl) return <img src={brand.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />;
+  if (!brand.reseller) return <HouseMark className={className} />;
+  const initial = (brand.name.trim()[0] ?? "•").toUpperCase();
+  return (
+    <span
+      aria-hidden="true"
+      className={`${className} inline-flex items-center justify-center rounded-lg text-base font-bold text-white`}
+      style={{ background: `linear-gradient(135deg, ${brand.color}, color-mix(in srgb, ${brand.color} 55%, #7c3aed))` }}
+      data-site-mark
+    >
+      {initial}
+    </span>
+  );
+}
+
+/** The name in the header and footer: "Reimago" on the master (mockup), the site's own name on a reseller. */
+function brandDisplayName(brand: { reseller: boolean; name: string }): string {
+  return brand.reseller ? brand.name : "Reimago";
+}
+
+export function SiteShell({ children, night = false }: { children: ReactNode; night?: boolean }) {
+  const brand = useBrand();
+  const name = brandDisplayName(brand);
+  const contact = brand.reseller ? brand.contactEmail : "sales@reimago.ai";
+  // Round 19: the home page is the dark "night" design. The master's home uses a mockup blue for --brand; a reseller
+  // keeps its own color everywhere.
+  const color = night && !brand.reseller ? "#3b6cff" : brand.color;
+  return (
+    <div
+      className={`min-h-screen bg-bg text-fg ${night ? "theme-night" : ""}`}
+      style={{ ["--brand" as string]: color } as CSSProperties}
+      data-reseller={brand.reseller ? "1" : undefined}
+      data-house={night && !brand.reseller ? "" : undefined}
+      data-night={night ? "1" : undefined}
+    >
+      <header className={night ? "relative z-30 text-white" : "bg-[#171c26] text-white"}>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
+          <Link to="/" className="inline-flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-white" data-site-header-brand>
+            <BrandMark />
+            <span className="truncate" data-site-name>{name}</span>
           </Link>
-          <nav className="flex items-center gap-1 sm:gap-2">
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             <Link to="/" hash="how-it-works" className={linkClass}>
               How it works
             </Link>
-            <Link to="/terms" className={linkClass}>
-              Legal
+            <Link to="/" hash="rebuild" className={linkClass}>
+              What we rebuild
             </Link>
-            {brand.reseller ? (
-              brand.contactEmail ? (
-                <a href={`mailto:${brand.contactEmail}`} className={linkClass}>
-                  Contact
-                </a>
-              ) : null
-            ) : (
-              <a href="mailto:sales@reimago.ai" className={linkClass}>
+            {brand.reseller ? null : (
+              <Link to="/" hash="legacy" className={linkClass}>
+                20-Year Legacy
+              </Link>
+            )}
+            {contact ? (
+              <a href={`mailto:${contact}`} className={linkClass}>
                 Contact
               </a>
-            )}
+            ) : null}
           </nav>
+          <div className="flex justify-end">
+            <Link
+              to="/"
+              hash="start"
+              data-start-free
+              className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#4f7dff]/80 px-4 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(79,125,255,0.15),0_0_22px_-8px_rgba(79,125,255,0.9)] transition-colors hover:bg-white/5"
+              style={brand.reseller ? { borderColor: brand.color } : undefined}
+            >
+              Start Free
+            </Link>
+          </div>
         </div>
-        <div className="h-1 bg-primary" />
+        {night ? null : <div className="h-px bg-white/10" />}
       </header>
       {children}
       {brand.reseller ? <ResellerFooter /> : (
       <footer className="border-t-4 border-accent bg-bg">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="space-y-4">
-            <Wordmark className="h-28 w-auto" />
+            <p className="inline-flex items-center gap-2.5 text-xl font-semibold tracking-tight text-fg">
+              <HouseMark className="size-9" />
+              Reimago
+            </p>
             <p className="max-w-sm text-sm text-muted">
               Reimago is for brands, agencies, and anyone ready to rebuild. Twenty years in Oklahoma City. Now we
               reimagine the site in front of you.
@@ -127,7 +185,10 @@ function ResellerFooter() {
     <footer className="border-t-4 border-accent bg-bg" data-reseller-footer>
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-3">
-          <p className="text-lg font-semibold tracking-tight text-ink">{brand.name}</p>
+          <p className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-fg">
+            <BrandMark />
+            {brand.name}
+          </p>
           {brand.tagline ? <p className="max-w-sm text-sm text-muted">{brand.tagline}</p> : null}
         </div>
         <div>

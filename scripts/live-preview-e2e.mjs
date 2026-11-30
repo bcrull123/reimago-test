@@ -47,7 +47,7 @@ await page.locator("#site-url").fill(target);
 await page.locator("#site-email").fill("e2e-test@example.com");
 await page.locator("#site-notes").fill("Make it feel premium and modern, and make the phone number easy to tap.");
 await page.locator('input[type="checkbox"]').filter({ hasNot: page.locator("[name]") }).last().check();
-await page.getByRole("button", { name: /Reimagine my site/i }).click();
+await page.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
 await page.waitForTimeout(1200);
 await page.screenshot({ path: join(outDir, "00-progress.png") });
 await page.locator("[data-look]").first().waitFor({ timeout: 300_000 });

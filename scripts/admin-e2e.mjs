@@ -67,7 +67,7 @@ async function newSiteLead() {
   await p.locator("#ns-name").fill("Riverside Plumbing");
   await p.locator("#ns-location").fill("Tulsa, Oklahoma");
   await p.locator("#ns-what").fill("Family-run plumbing repairs, drain cleaning and water heaters for homeowners.");
-  await p.getByLabel("Get me a domain, email & hosting").check();
+  await p.getByLabel("Get Domain, Email & Hosting").check();
   await p.locator("#ns-email").fill("newsite-lead@example.com");
   await p.locator("[data-new-site-form] input[type=checkbox]").check();
   await p.locator("[data-build-new-site]").click();
@@ -92,7 +92,7 @@ async function reimagineLead() {
   await p.locator("#site-email").fill("reimagine-lead@example.com");
   await p.locator("#site-notes").fill("Make it feel premium and modern.");
   await p.locator('input[type="checkbox"]').filter({ hasNot: p.locator("[name]") }).last().check();
-  await p.getByRole("button", { name: /Reimagine my site/i }).click();
+  await p.getByRole("button", { name: /Reimagine (my site|& Build)/i }).click();
   await p.locator("[data-look]").first().waitFor({ timeout: 300_000 });
   await p.locator('[role="status"]').waitFor({ state: "detached", timeout: 120_000 }).catch(() => undefined);
   await p.waitForTimeout(3000);
