@@ -42,10 +42,12 @@ async function table() {
       country text not null default '',
       formcarry_status text not null default '',
       webhook_status text not null default '',
+      notify_status text not null default '',
       lead_status text not null default 'new',
       notes jsonb not null default '[]'::jsonb
     )`);
     await sql.query("create index if not exists leads_created_idx on leads (created_at desc)");
+    await sql.query("alter table leads add column if not exists notify_status text not null default ''");
   })().catch((error) => {
     ready = null;
     throw error;
@@ -94,6 +96,7 @@ function toLead(row: Record<string, unknown>): Lead {
     country: s("country"),
     formcarry_status: s("formcarry_status"),
     webhook_status: s("webhook_status"),
+    notify_status: s("notify_status"),
     lead_status: ((LEAD_STATUSES as readonly string[]).includes(s("lead_status")) ? s("lead_status") : "new") as LeadStatus,
     notes: json(row.notes, []),
   };
@@ -146,15 +149,16 @@ export async function saveLead(input: LeadInput, ctx: { userAgent: string; count
 }
 
 /** Record how Formcarry / the reply webhook answered for one pick; the lead's headline status follows the newest. */
-export async function recordDelivery(id: string, lookId: string, which: "formcarry" | "webhook", status: string): Promise<boolean> {
+const DELIVERY_COLUMN = { formcarry: "formcarry_status", webhook: "webhook_status", notify: "notify_status" } as const;
+export async function recordDelivery(id: string, lookId: string, which: keyof typeof DELIVERY_COLUMN, status: string): Promise<boolean> {
   const sql = await table();
   const rows = await sql.query<Record<string, unknown>>("select picks from leads where id = $1", [id]);
   if (!rows[0]) return false;
   const picks = json<LeadPick[]>(rows[0].picks, []);
   const i = picks.findIndex((p) => p.look_id === lookId);
   const target = i >= 0 ? i : picks.length - 1;
-  if (target >= 0) picks[target] = { ...picks[target]!, [which === "formcarry" ? "formcarry_status" : "webhook_status"]: status };
-  const column = which === "formcarry" ? "formcarry_status" : "webhook_status";
+  const column = DELIVERY_COLUMN[which];
+  if (target >= 0) picks[target] = { ...picks[target]!, [column]: status };
   await sql.query(`update leads set ${column} = $2, picks = $3::jsonb, updated_at = now() where id = $1`, [id, status, JSON.stringify(picks)]);
   console.info(`[lead] ${id} ${which}=${status}`);
   return true;

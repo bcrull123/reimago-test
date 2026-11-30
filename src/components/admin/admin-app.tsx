@@ -494,7 +494,7 @@ function Drawer({ cp, lead, onClose, onChanged }: { cp: string; lead: Lead; onCl
             lead.picks.map((p, i) => (
               <div key={`${p.look_id}${i}`} className="rounded-lg border border-border p-3" data-pick>
                 <p className="font-medium text-ink">{p.look || "Look"}</p>
-                <p className="text-xs text-muted">{chicagoTime(p.picked_at)} · Formcarry: {delivery(p.formcarry_status)} · Reply webhook: {delivery(p.webhook_status)}</p>
+                <p className="text-xs text-muted">{chicagoTime(p.picked_at)} · Formcarry: {delivery(p.formcarry_status)} · Reply webhook: {delivery(p.webhook_status)} · Owner notify: {delivery(p.notify_status)}</p>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {p.preview_url ? <Thumb url={p.preview_url} label="Open preview" cp={cp} /> : null}
                   {p.look_id && lookPath(p.preview_url) ? (
@@ -542,6 +542,7 @@ function Drawer({ cp, lead, onClose, onChanged }: { cp: string; lead: Lead; onCl
         <Section title="Delivery & source">
           <Row k="Formcarry">{delivery(lead.formcarry_status)}</Row>
           <Row k="Reply webhook">{delivery(lead.webhook_status)}</Row>
+          <Row k="Owner notify">{delivery(lead.notify_status)}</Row>
           {Object.entries(lead.attribution).map(([k, v]) => (
             <Row key={k} k={k.replace(/_/g, " ")}>{v}</Row>
           ))}

@@ -13,6 +13,7 @@ import { statusLines } from "@/lib/status-copy";
 import { previewCustom, previewDirections, previewImagine, previewFinish, previewFromBrief, previewLook, previewRead, previewRefine, previewRetryAi, previewUploadLogo, previewUploadPhotos, savePreviewPicture } from "@/lib/preview.functions";
 import { capturePreviewPicture, pictureFileName } from "@/lib/preview-picture";
 import { logSubmit, notifyReplyWebhook } from "@/lib/reply-webhook.functions";
+import { submitLeadDelivery } from "@/lib/formcarry.functions";
 import { saveLead } from "@/lib/leads.functions";
 import { newLeadId } from "@/lib/leads";
 import { captureAttribution } from "@/lib/attribution";
@@ -77,7 +78,6 @@ function briefMailto(email: string, url: string, notes: string, result: Reimagin
 const fieldClass =
   "mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
 
-const FORMCARRY = "https://formcarry.com/s/NipZS0fF4w4";
 const THANKS = "Sent! Check your email. The site, your email, the note, the look you chose, a picture of it, and a link to it were sent. Nothing on the live site was changed.";
 const THANKS_NO_PICTURE = "Sent! Check your email. The site, your email, the note, the look you chose, and a link to it were sent. Nothing on the live site was changed.";
 // Round 13: "check your email" only when the reply webhook (Email Bot) answered 2xx. Otherwise be honest: the team has it, the reply follows.
@@ -112,19 +112,7 @@ async function previewPicture(look: LookInfo | undefined, domain: string): Promi
   }
 }
 
-/** "Not quite right?" rounds for the email, numbered, oldest first. */
-function changeRequestsText(rounds?: string[]): string {
-  return (rounds ?? []).map((text, i) => `${i + 1}. ${text}`).join("\n");
-}
-
 const MAX_FEEDBACK = 5;
-
-function appendPicture(data: FormData, picture?: PictureFields) {
-  if (!picture) return;
-  if (picture.file) data.append("picture", picture.file, picture.file.name);
-  if (picture.url) data.append("picture_url", picture.url);
-  if (picture.error) data.append("picture_error", picture.error);
-}
 
 function bareDomain(site: string): string {
   try {
@@ -135,103 +123,11 @@ function bareDomain(site: string): string {
   }
 }
 
-async function submitFormcarry(fields: {
-  email: string;
-  website: string;
-  note: string;
-  gotcha: string;
-  previewUrl?: string;
-  previewPages?: string[];
-  chosenLook?: string;
-  changeRequests?: string[];
-  picture?: PictureFields;
-  designMockupUrl?: string;
-}): Promise<void> {
-  const domain = bareDomain(fields.website);
-  const data = new FormData();
-  data.append("email", fields.email);
-  data.append("website", domain);
-  data.append("note", fields.note);
-  data.append("_gotcha", fields.gotcha);
-  data.append("mode", "reimagine");
-  data.append("preview_url", fields.previewUrl ?? "");
-  data.append("preview_pages", (fields.previewPages ?? []).join("\n"));
-  data.append("chosen_look", fields.chosenLook ?? "");
-  data.append("change_requests", changeRequestsText(fields.changeRequests));
-  appendPicture(data, fields.picture);
-  // The Custom Design look's Grok Imagine mockup (the picture stays the built page's screenshot).
-  if (fields.designMockupUrl) data.append("design_mockup_url", fields.designMockupUrl);
-
-  await postFormcarry(data);
-}
-
 /** Round 10: one POST to Formcarry; throws (with the HTTP status) unless Formcarry answers code 200. */
 class SubmitError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
   }
-}
-async function postFormcarry(data: FormData): Promise<number> {
-  const response = await fetch(FORMCARRY, {
-    method: "POST",
-    headers: { Accept: "application/json" },
-    body: data,
-  });
-  const json = (await response.json().catch(() => null)) as { code?: number; message?: string } | null;
-  if (json?.code !== 200) {
-    // Formcarry answers HTTP 200 with its own code in the body: report that code (else the HTTP status).
-    throw new SubmitError(json?.message || `The form could not be sent (status ${response.status}). Try again.`, typeof json?.code === "number" && json.code !== 200 ? json.code : response.status);
-  }
-  return response.status;
-}
-
-/** Round 10 — "Build a New Site": mode=new_site, the business details and the domain choice. */
-async function submitNewSite(
-  email: string,
-  gotcha: string,
-  brief: NewSiteBrief,
-  logo: File | null,
-  logoUrl: string,
-  logoSource: LogoSource,
-  photos: File[],
-  photoUrls: string[],
-  chosen?: { previewUrl: string; previewPages: string[]; chosenLook: string; changeRequests?: string[]; picture?: PictureFields },
-  pickedDomain = "",
-): Promise<void> {
-  const data = new FormData();
-  data.append("email", email);
-  data.append("website", brief.domain_choice === "have" ? bareHost(brief.domain) : brief.business_name.trim() || "new-site");
-  data.append("note", brief.style.trim());
-  data.append("_gotcha", gotcha);
-  data.append("mode", "new_site");
-  data.append("business_name", brief.business_name.trim());
-  data.append("what_and_who", brief.what.trim());
-  data.append("location", brief.location.trim());
-  data.append("style", brief.style.trim());
-  // "have" (they own it; the domain is sent) or "get" (domain, email & hosting wanted; only recorded, nothing bought).
-  data.append("domain_choice", brief.domain_choice === "have" ? "have_domain" : brief.domain_choice === "get" ? "get_domain_email_hosting" : "");
-  data.append("domain", brief.domain_choice === "have" ? bareHost(brief.domain) : "");
-  // Round 11: the name picked in the "Pick your domain" pop-up. NOT registered: it is reserved at checkout later.
-  if (brief.domain_choice === "get") {
-    data.append("chosen_domain", pickedDomain);
-    data.append("domain_status", pickedDomain ? SELECTED_NOT_REGISTERED : "not_selected");
-  }
-  if (logoUrl) data.append("logo_url", logoUrl);
-  if (logo && logo.size < 10_000_000) data.append("logo", logo, logo.name);
-  if (logoSource && (logoUrl || logo)) data.append("logo_source", logoSource);
-  const extras = extraLeadFields(brief, photoUrls);
-  for (const [key, value] of Object.entries(extras)) data.append(key, value);
-  photos.slice(0, 12).forEach((file, i) => {
-    if (file.size < 10_000_000) data.append(i === 0 ? "photos" : `photos_${i + 1}`, file, file.name);
-  });
-  data.append("preview_url", chosen?.previewUrl ?? "");
-  if (chosen) {
-    data.append("preview_pages", chosen.previewPages.join("\n"));
-    data.append("chosen_look", chosen.chosenLook);
-    data.append("change_requests", changeRequestsText(chosen.changeRequests));
-  }
-  appendPicture(data, chosen?.picture);
-  await postFormcarry(data);
 }
 
 export function HomePage() {
@@ -535,13 +431,42 @@ export function HomePage() {
         },
       }).catch(() => undefined);
       try {
-        if (form.kind === "reimagine") {
-          await submitFormcarry({ email: form.email, website: form.website, note: form.note, gotcha: form.gotcha, previewUrl, previewPages, chosenLook: chosenLookName, changeRequests: feedback, picture, designMockupUrl: look.custom?.mockupUrl });
-        } else {
-          await submitNewSite(form.email, form.gotcha, form.brief, form.logo, form.logoUrl, form.logoSource, form.photos, form.photoUrls, { previewUrl, previewPages, chosenLook: chosenLookName, changeRequests: feedback, picture }, pickedDomainRef.current);
-        }
+        // Round 17a: Formcarry and the owner-inbox copy are posted from the server (retries, no ad-block, logged).
+        const delivered = await submitLeadDelivery({
+          data: {
+            id: look.id,
+            leadId,
+            email: form.email,
+            website: domain,
+            note: form.kind === "reimagine" ? form.note : form.brief.style,
+            gotcha: form.gotcha,
+            mode: form.kind === "new_site" ? "new_site" : "reimagine",
+            ...(form.kind === "new_site"
+              ? {
+                  businessName: form.brief.business_name,
+                  domainChoice: form.brief.domain_choice,
+                  domain: form.brief.domain_choice === "have" ? bareHost(form.brief.domain) : "",
+                  ...(form.brief.domain_choice === "get" ? { chosenDomain: pickedDomainRef.current, domainStatus: pickedDomainRef.current ? SELECTED_NOT_REGISTERED : "not_selected" } : {}),
+                  what: form.brief.what,
+                  location: form.brief.location,
+                  style: form.brief.style,
+                  logoUrl: form.logoUrl,
+                  logoSource: form.logoSource,
+                  details: extraLeadFields(form.brief, form.photoUrls),
+                }
+              : {}),
+            previewUrl,
+            previewPages,
+            chosenLook: chosenLookName,
+            changeRequests: feedback,
+            pictureUrl: picture.url ?? "",
+            pictureError: picture.error ?? (picture.url ? "" : "The picture was attached to the form but could not be stored."),
+            designMockupUrl: look.custom?.mockupUrl ?? "",
+          },
+        });
+        if (!delivered.ok) throw new SubmitError(delivered.message || "The form could not be sent. Try again.", delivered.status || 0);
         pending.sent = true;
-        void logSubmit({ data: { id: look.id, mode: leadMode, look: lookName, event: "sent", status: 200, leadId } }).catch(() => undefined);
+        void logSubmit({ data: { id: look.id, mode: leadMode, look: lookName, event: "sent", status: delivered.status || 200, leadId } }).catch(() => undefined);
         // Round 13: wait briefly for the Email Bot webhook so the message is true. Slow or failed → "We'll email you shortly"
         // (and it upgrades itself if the webhook answers later).
         const replied = await Promise.race([hook.then((r) => Boolean(r?.ok)), new Promise<"slow">((resolve) => setTimeout(() => resolve("slow"), 6000))]);
@@ -557,7 +482,7 @@ export function HomePage() {
           });
         }
       } catch (err) {
-        // Round 10: never show "Sent" when Formcarry didn't accept it; the look can be chosen again to resend.
+        // Round 17a: never show "Sent" when both Formcarry and the owner-inbox copy failed; the look can be chosen again to resend.
         pending.sentIds = pending.sentIds.filter((id) => id !== look.id);
         const status = err instanceof SubmitError ? err.status : 0;
         void logSubmit({ data: { id: look.id, mode: leadMode, look: lookName, event: "failed", status, leadId, reason: err instanceof Error ? err.message.slice(0, 150) : "network error" } }).catch(() => undefined);

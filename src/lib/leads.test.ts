@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chicagoTime, cleanFilters, cleanLeadInput, csvCell, leadsToCsv, mergePicks, newLeadId, pickNames, type Lead, type LeadPick } from "./leads.ts";
 
-const pick = (id: string, look: string): LeadPick => ({ look_id: id, look, preview_url: `https://x.test/made/${id}`, pages: [], picked_at: "2026-11-20T15:00:00.000Z", formcarry_status: "", webhook_status: "" });
+const pick = (id: string, look: string): LeadPick => ({ look_id: id, look, preview_url: `https://x.test/made/${id}`, pages: [], picked_at: "2026-11-20T15:00:00.000Z", formcarry_status: "", webhook_status: "", notify_status: "" });
 
 test("cleanLeadInput keeps good fields, drops bad ones and never trusts a link scheme", () => {
   const id = newLeadId();
@@ -38,6 +38,7 @@ test("mergePicks appends a new look and replaces a re-send of the same look with
   assert.equal(again.length, 2);
   assert.equal(again[0]!.preview_url, "https://x.test/new");
   assert.equal(again[0]!.formcarry_status, "sent 200");
+  assert.equal(again[0]!.notify_status, "");
   assert.equal(again[0]!.picked_at, "2026-11-20T15:00:00.000Z");
   assert.equal(pickNames({ picks: again }), "Dark, Light");
 });
@@ -63,7 +64,7 @@ test("leadsToCsv has a header, one row per lead and Chicago dates", () => {
   const lead: Lead = {
     id: "a".repeat(24), created_at: "2026-11-20T18:05:00.000Z", updated_at: "2026-11-20T18:05:00.000Z", mode: "new_site", name: "Joe's", email: "j@x.com", phone: "555", source: "Joe's", what: "pizza, slices", location: "Austin", style: "",
     domain_choice: "get", chosen_domain: "joes.com", domain_status: "selected_not_registered", logo_source: "ai", logo_url: "", change_requests: ["bigger logo"], looks: [], picks: [pick("aaaaaaaaaaaaaaaa", "Dark")],
-    extras: { goal: "calls" }, attribution: { utm_source: "ads" }, user_agent: "", country: "US", formcarry_status: "sent 200", webhook_status: "sent 200", lead_status: "new", notes: [{ at: "2026-11-20T19:00:00.000Z", text: "called" }],
+    extras: { goal: "calls" }, attribution: { utm_source: "ads" }, user_agent: "", country: "US", formcarry_status: "sent 200", webhook_status: "sent 200", notify_status: "sent 200", lead_status: "new", notes: [{ at: "2026-11-20T19:00:00.000Z", text: "called" }],
   };
   const csv = leadsToCsv([lead]);
   const lines = csv.replace(/^\uFEFF/, "").trim().split("\r\n");

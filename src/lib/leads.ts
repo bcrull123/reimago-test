@@ -16,6 +16,8 @@ export type LeadPick = {
   formcarry_status: string;
   /** Reply webhook (Email Bot) outcome for this pick ("" = not reported; "sent" / "failed 500" / "skipped"). */
   webhook_status: string;
+  /** Independent owner-inbox notify (FormSubmit to bob@reimago.ai). */
+  notify_status: string;
 };
 
 export type LeadLook = { look_id: string; name: string; url: string };
@@ -48,6 +50,7 @@ export type Lead = {
   country: string;
   formcarry_status: string;
   webhook_status: string;
+  notify_status: string;
   lead_status: LeadStatus;
   notes: LeadNote[];
 };
@@ -120,6 +123,7 @@ export function cleanLeadInput(raw: unknown): LeadInput {
       picked_at: new Date().toISOString(),
       formcarry_status: "",
       webhook_status: "",
+      notify_status: "",
     },
   };
 }
@@ -129,7 +133,7 @@ export function mergePicks(existing: LeadPick[], next: LeadPick): LeadPick[] {
   const i = existing.findIndex((p) => p.look_id && p.look_id === next.look_id);
   if (i < 0) return [...existing, next];
   const copy = existing.slice();
-  copy[i] = { ...next, picked_at: existing[i]!.picked_at, formcarry_status: next.formcarry_status || existing[i]!.formcarry_status, webhook_status: next.webhook_status || existing[i]!.webhook_status };
+  copy[i] = { ...next, picked_at: existing[i]!.picked_at, formcarry_status: next.formcarry_status || existing[i]!.formcarry_status, webhook_status: next.webhook_status || existing[i]!.webhook_status, notify_status: next.notify_status || existing[i]!.notify_status };
   return copy;
 }
 
@@ -181,7 +185,7 @@ function chicagoIso(iso: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
 }
 
-export const CSV_COLUMNS = ["id", "created_at_chicago", "mode", "status", "name", "email", "phone", "site_or_business", "what", "location", "style", "picked_looks", "preview_urls", "all_looks", "change_requests", "chosen_domain", "domain_status", "domain_choice", "logo_source", "logo_url", "formcarry", "reply_webhook", "utm_source", "utm_medium", "utm_campaign", "ref", "country", "notes", "extras"] as const;
+export const CSV_COLUMNS = ["id", "created_at_chicago", "mode", "status", "name", "email", "phone", "site_or_business", "what", "location", "style", "picked_looks", "preview_urls", "all_looks", "change_requests", "chosen_domain", "domain_status", "domain_choice", "logo_source", "logo_url", "formcarry", "reply_webhook", "owner_notify", "utm_source", "utm_medium", "utm_campaign", "ref", "country", "notes", "extras"] as const;
 
 export function leadsToCsv(leads: Lead[]): string {
   const rows = leads.map((l) => [
@@ -207,6 +211,7 @@ export function leadsToCsv(leads: Lead[]): string {
     l.logo_url,
     l.formcarry_status,
     l.webhook_status,
+    l.notify_status,
     l.attribution.utm_source ?? "",
     l.attribution.utm_medium ?? "",
     l.attribution.utm_campaign ?? "",
