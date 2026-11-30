@@ -980,6 +980,7 @@ The old domain step (step 12) is gone. Wizard answers are kept in memory only (s
 | **`PREVIEW_STEP_BUDGET_MS`** | no | Time budget per step (default `85000`). |
 | `PREVIEW_MOCK` | no | `1` = no AI calls; looks are composed from the facts with three preset directions, labeled MOCK PREVIEW. |
 | `DATABASE_URL` | recommended in production (needed for leads to survive restarts) | Also stores every lead (`leads`, Round 12). Stores preview sites (`preview_sites`) and their images (`preview_images`) in Postgres, created on first use. Without it, files go to `PREVIEW_STORE_DIR` and disappear on serverless restarts. |
+| **`PUBLIC_ORIGIN`** | no | Round 16e. The master's own public address for emailed links when no other public host is known, e.g. `https://www.sitesucker.com`. Order: `PUBLIC_ORIGIN`, `PUBLIC_BASE_URL`, `VITE_PUBLIC_HOSTNAME`, else `https://reimago-test.grok.me`. `*.vercel.app` values are ignored. Not secret. |
 | **`REPLY_WEBHOOK_URL`** | no | Email Bot's instant-reply webhook URL (routine "Instant reply to reimago.ai submissions"). The server posts each "Choose this look" submission there as JSON. Unset: not sent. |
 | **`REPLY_WEBHOOK_KEY`** | no | That webhook's key; sent as `Authorization: Bearer <key>` (as-is if it already starts with `Bearer `/`Basic `). Server-only secret: set it in the host's environment settings, never in code or chat. Unset: not sent. |
 | **`PREVIEW_VISION_MODEL`** | no | Model for the "keep" vision fallback (which of the site's pictures shows the subject). Defaults to the main AI model. |

@@ -15,8 +15,8 @@
  * Absolute links that go in email (preview_url, picture_url, preview_pages) must never be
  * root-relative: mail clients have no app origin, and some will prefix a stored or inferred
  * host (including a *.vercel.app deployment URL). If no public host is found, we default to
- * DEFAULT_PUBLIC_ORIGIN (TestReimago: https://reimago-test.grok.me; switch this constant to
- * https://reimago.ai when the production site becomes the customer-facing host).
+ * DEFAULT_PUBLIC_ORIGIN: env PUBLIC_ORIGIN, PUBLIC_BASE_URL or VITE_PUBLIC_HOSTNAME, else TestReimago
+ * (https://reimago-test.grok.me). A new master (e.g. sitesucker.com) sets PUBLIC_ORIGIN; no code edit.
  */
 import { previewPathPrefix } from "./preview-path-prefix.ts";
 
@@ -29,10 +29,28 @@ export type PublicRequest = {
 
 /**
  * Fallback origin for absolute customer links (email, webhook, Formcarry) when no public host is known.
- * One place to switch later: Bob is on TestReimago for now. Flip this to https://reimago.ai when that host is live.
+ * Last-resort value only; set server env PUBLIC_ORIGIN on another master instead of editing this.
  * Never a *.vercel.app host. The request's own public host and PUBLIC_BASE_URL still win over this default.
  */
-export const DEFAULT_PUBLIC_ORIGIN = "https://reimago-test.grok.me";
+export const FALLBACK_PUBLIC_ORIGIN = "https://reimago-test.grok.me";
+
+/**
+ * Round 16e: the master's own domain is configurable (e.g. a new project at https://sitesucker.com).
+ * Server env PUBLIC_ORIGIN (an https origin or a bare hostname) wins; then PUBLIC_BASE_URL; then the
+ * Grok Build-injected VITE_PUBLIC_HOSTNAME; else the TestReimago host above, so TestReimago is unchanged.
+ * Invalid values and *.vercel.app hosts are ignored. Server-only module (never bundled for the browser).
+ */
+export function defaultPublicOriginFrom(source: Record<string, string | undefined> = {}): string {
+  for (const raw of [source.PUBLIC_ORIGIN, source.PUBLIC_BASE_URL, source.VITE_PUBLIC_HOSTNAME]) {
+    const parsed = raw ? parseOrigin(raw) : undefined;
+    if (parsed) return `${parsed.protocol}//${parsed.host}`;
+  }
+  return FALLBACK_PUBLIC_ORIGIN;
+}
+
+const processEnv = (): Record<string, string | undefined> => (typeof process !== "undefined" && process.env ? process.env : {});
+
+export const DEFAULT_PUBLIC_ORIGIN = defaultPublicOriginFrom(processEnv());
 
 export type PublicBaseEnv = {
   /** Absolute origin, or a hostname. e.g. https://reimago.ai */

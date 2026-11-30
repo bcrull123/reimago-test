@@ -103,3 +103,17 @@ describe("round 14d: absolute email links default to DEFAULT_PUBLIC_ORIGIN", () 
     assert.equal(pages, `Home: ${DEFAULT_PUBLIC_ORIGIN}/made/bea06de169ccd871\nAbout: ${DEFAULT_PUBLIC_ORIGIN}/made/bea06de169ccd871/about`);
   });
 });
+
+describe("round 16e: master domain is configurable", () => {
+  it("PUBLIC_ORIGIN, then PUBLIC_BASE_URL, then VITE_PUBLIC_HOSTNAME, else TestReimago", async () => {
+    const { defaultPublicOriginFrom, FALLBACK_PUBLIC_ORIGIN } = await import("./public-base.ts");
+    assert.equal(defaultPublicOriginFrom({}), "https://reimago-test.grok.me");
+    assert.equal(FALLBACK_PUBLIC_ORIGIN, "https://reimago-test.grok.me");
+    assert.equal(defaultPublicOriginFrom({ PUBLIC_ORIGIN: "https://sitesucker.com/" }), "https://sitesucker.com");
+    assert.equal(defaultPublicOriginFrom({ PUBLIC_ORIGIN: "www.sitesucker.com" }), "https://www.sitesucker.com");
+    assert.equal(defaultPublicOriginFrom({ PUBLIC_BASE_URL: "https://a.example.com", VITE_PUBLIC_HOSTNAME: "b.grok.me" }), "https://a.example.com");
+    assert.equal(defaultPublicOriginFrom({ VITE_PUBLIC_HOSTNAME: "sitesucker.grok.me" }), "https://sitesucker.grok.me");
+    assert.equal(defaultPublicOriginFrom({ PUBLIC_ORIGIN: "https://x-abc.vercel.app" }), "https://reimago-test.grok.me");
+    assert.equal(defaultPublicOriginFrom({ PUBLIC_ORIGIN: "not a url" }), "https://reimago-test.grok.me");
+  });
+});
