@@ -124,7 +124,7 @@ await page.waitForTimeout(800);
 await page.screenshot({ path: join(outDir, "01-round1-card-boxes.png") });
 await page.locator("[data-look]").first().scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(outDir, "01-round1-cards.png"), fullPage: true });
-check(round1.length === 3 && round1.every((c) => c.box), `every card has its own “Change this look” box (${round1.map((c) => c.box).join(",")})`);
+check(round1.length === 3 && round1.every((c) => c.box), `every card has its own “What would you change?” box (${round1.map((c) => c.box).join(",")})`);
 check(round1.every((c) => c.boxStyle === c.name), "each box carries its card's style name");
 // Round 8b: labelled "What would you change?", right under the description and colors (visible without scrolling).
 const labels = await page.locator("[data-card-edit] label").allTextContents();
@@ -145,7 +145,7 @@ await pbox.scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(outDir, "01c-rendering-box.png") });
 const stamp = (await page.locator("[data-build-stamp]").textContent())?.trim();
 check(/^Build [0-9a-f]{7} /.test(stamp ?? ""), `footer build stamp: ${stamp}`);
-check(await page.locator("#refine-text").count() === 1, "the global refine box is still there (fallback)");
+check(await page.locator("#refine-text, #refine-looks").count() === 0, "no shared change box under the cards (r19b: per-card boxes only)");
 // Phone: the box sits under each card, full width.
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(2500);

@@ -84,11 +84,11 @@ export function editByWording(text: string, looks: LookRef[], focusedId?: string
 export async function planEdit(text: string, looks: LookRef[], focusedId: string | undefined, useAi: boolean, cardId?: string): Promise<LookEdit> {
   const card = cardId ? looks.find((l) => l.id === cardId) : undefined;
   if (card) {
-    // The card's own "Change this look" box: the target is that card, sent explicitly (no name matching).
+    // The card's own "What would you change?" box: the target is that card, sent explicitly (no name matching).
     const planned = await planEdit(text, looks, card.id, useAi);
     const restyle = card.custom ? undefined : requestedStyle(text, card.archetype);
     const borrow = planned.borrow && planned.borrow.fromId !== card.id ? planned.borrow : undefined;
-    return { ...planned, targetId: card.id, how: `its own “Change this look” box (card ${card.index + 1})`, borrow, restyle };
+    return { ...planned, targetId: card.id, how: `its own “What would you change?” box (card ${card.index + 1})`, borrow, restyle };
   }
   const rules = editByWording(text, looks, focusedId);
   if (!useAi) return rules;

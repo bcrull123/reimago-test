@@ -54,7 +54,7 @@ export type SiteFacts = {
   industry: string;
   /** What the visitor asked to change (the form's note). */
   notes: string;
-  /** "Not quite right?" feedback rounds from the looks picker, oldest first (max 5). */
+  /** Change requests from the looks picker's per-card boxes, oldest first (max 5). */
   feedback?: string[];
   /** The photo subject the AI planner read from the note/feedback (copied from the plan when a look is built). */
   photoSubject?: string;

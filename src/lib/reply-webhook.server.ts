@@ -28,7 +28,7 @@ export type ReplyPayload = {
   /** Same text as the Formcarry field: one "Title: URL" per line. */
   preview_pages: string;
   chosen_look: string;
-  /** Same text as the Formcarry field: "1. …" per "Not quite right?" round, oldest first. */
+  /** Same text as the Formcarry field: "1. …" per change request, oldest first. */
   change_requests: string;
   picture_url: string;
   picture_error: string;

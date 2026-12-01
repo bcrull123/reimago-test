@@ -177,7 +177,7 @@ export function HomePage() {
   const [replyOk, setReplyOk] = useState(false);
   const [feedback, setFeedback] = useState<string[]>([]);
   const [refining, setRefining] = useState(false);
-  /** The card being changed from its own "Change this look" box. */
+  /** The card being changed from its own "What would you change?" box. */
   const [editingId, setEditingId] = useState("");
   /** The look the last refine edited in place ("" after a full new round). */
   const [editedName, setEditedName] = useState("");
@@ -711,7 +711,8 @@ export function HomePage() {
   }
 
   /**
-   * "Not quite right?": three new looks from the original note plus every feedback round so far
+   * A card's "What would you change?" request (edits that look in place; if the server can't target it, three new looks
+   * from the original note plus every request so far)
    * (capped at MAX_FEEDBACK). Same browser-orchestrated steps as the first looks, so each request stays
    * inside the step budget. Never sends the form — that only happens on "Choose this look".
    */
@@ -787,10 +788,17 @@ export function HomePage() {
     }
   }
 
+  /** "Change something" in the preview bar: the focused look's own box, right under the bar. */
   function goToRefine() {
-    const box = document.getElementById("refine-looks");
-    box?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => document.getElementById("refine-text")?.focus({ preventScroll: true }), 400);
+    const input = document.querySelector<HTMLInputElement>("[data-preview-edit] [data-card-edit-text]");
+    input?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => input?.focus({ preventScroll: true }), 400);
+  }
+
+  /** "Want 3 brand-new looks? Start over": back to the home form; the URL, email and note are still filled in. */
+  function startOver() {
+    document.getElementById("start")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => (document.querySelector<HTMLElement>("#site-url") ?? document.querySelector<HTMLElement>("#start form input[type=text]:not([tabindex='-1']), #start form textarea"))?.focus({ preventScroll: true }), 500);
   }
 
   async function copyBrief() {
@@ -1111,7 +1119,7 @@ export function HomePage() {
                   feedback={feedback}
                   maxFeedback={MAX_FEEDBACK}
                   refining={refining}
-                  onRefine={facts ? (text) => void refineLooks(text) : undefined}
+                  onStartOver={startOver}
                   onEditCard={facts ? (card, text) => void refineLooks(text, card) : undefined}
                   editingId={editingId}
                   editedName={editedName}

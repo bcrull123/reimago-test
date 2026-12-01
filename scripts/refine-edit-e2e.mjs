@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// RETIRED in r19b: the shared "Not quite right?" box was removed (per-card boxes only). Kept for history; see card-edit-e2e.mjs.
 /**
  * E2E of Bob's steps on the refine box (one name per look: its style, e.g. "Dark Premium"):
  *   1. submit the site WITH his note ("use a photo of downtown pauls valley with the brick streets for the

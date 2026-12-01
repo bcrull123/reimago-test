@@ -368,7 +368,7 @@ export const previewCustom = createServerFn({ method: "POST" })
   });
 
 /**
- * "Not quite right?" — first decide whether the feedback names one of the looks on screen. If it does
+ * A change request — first decide whether the feedback names one of the looks on screen. If it does
  * ("The Night Brick is best just a little too dark."), that look is edited (same name, layout, fonts, photo and
  * copy; only the requested change) into three close variations. If it names no look, the browser makes three new
  * looks as before (mode "new"). Never sends the form.
@@ -380,7 +380,7 @@ export const previewRefine = createServerFn({ method: "POST" })
     const ids = (Array.isArray(input?.ids) ? input.ids : []).map(String).filter((id) => /^[a-f0-9]{16}$/.test(id)).slice(0, 3);
     const focused = typeof input?.focused === "string" && /^[a-f0-9]{16}$/.test(input.focused) ? input.focused : undefined;
     const feedback = (Array.isArray(input?.feedback) ? input.feedback : []).map((f) => String(f).replace(/\s+/g, " ").trim().slice(0, 400)).filter(Boolean).slice(-5);
-    // The card's own "Change this look" box: that card's id (+ its index and style name, for the log), explicitly.
+    // The card's own "What would you change?" box: that card's id (+ its index and style name, for the log), explicitly.
     const cardId = typeof input?.card?.id === "string" && /^[a-f0-9]{16}$/.test(input.card.id) && ids.includes(input.card.id) ? input.card.id : undefined;
     const card = cardId
       ? { id: cardId, index: typeof input.card?.index === "number" ? Math.max(0, Math.min(2, Math.floor(input.card.index))) : undefined, style: typeof input.card?.style === "string" ? input.card.style.slice(0, 60) : undefined }

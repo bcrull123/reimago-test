@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// RETIRED in r19b: the shared "Not quite right?" box was removed (per-card boxes only). Kept for history; see card-edit-e2e.mjs.
 /**
  * E2E for the owner's note + "Not quite right?" refine box (mock mode works; Formcarry is intercepted).
  *   1. Submits the reimagine form with a note; checks every card says "Based on your request" and nothing was sent.

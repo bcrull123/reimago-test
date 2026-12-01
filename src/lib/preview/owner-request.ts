@@ -1,6 +1,6 @@
 /**
  * The owner's own words about what should change: the form's "What should change?" note plus any
- * "Not quite right?" feedback rounds from the looks picker.
+ * Change requests from the looks picker's per-card boxes.
  *
  * Every AI step gets them as a high-priority instruction (ownerRequestRule). They are cleaned and capped
  * here, and framed as design/content wishes that never override the safety rules (no invented facts,

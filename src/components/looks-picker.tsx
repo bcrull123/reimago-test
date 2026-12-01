@@ -125,7 +125,7 @@ function Thumb({ look, mini = false }: { look: LookInfo; mini?: boolean }) {
 }
 
 /**
- * "Change this look": a box at the bottom of EACH card. What's typed there edits only that card (its id, index and
+ * "What would you change?": a box in EACH card. What's typed there edits only that card (its id, index and
  * style name go to the server explicitly, so no name matching); the other cards stay exactly as they are.
  */
 export function CardEditBox({ look, disabled, working, onSubmit, where = "card" }: { look: LookInfo; disabled: boolean; working: boolean; onSubmit: (text: string) => void; where?: "card" | "preview" }) {
@@ -205,7 +205,7 @@ export function LooksPicker({
   feedback = [],
   maxFeedback = 5,
   refining = false,
-  onRefine,
+  onStartOver,
   editedName = "",
   onVariant,
   onEditCard,
@@ -223,30 +223,22 @@ export function LooksPicker({
   sent?: boolean;
   /** Round 13: the reply email was handed to the Email Bot (webhook 2xx). false = "We'll email you shortly". */
   replyOk?: boolean;
-  /** "Not quite right?" rounds so far (oldest first). */
+  /** Change requests so far, from the cards' own boxes (oldest first). */
   feedback?: string[];
   maxFeedback?: number;
   refining?: boolean;
-  /** Make three new looks from the original note + this feedback. Never sends the form. */
-  onRefine?: (text: string) => void;
+  /** "Want 3 brand-new looks? Start over": back to the home form (URL and email still filled in). */
+  onStartOver?: () => void;
   /** The look the last request edited in place (the others were left as they were). */
   editedName?: string;
   /** Swap an edited card to another of its variations. */
   onVariant?: (card: LookInfo, pick: LookInfo) => void;
-  /** A card's own "Change this look" box: edit only that card. */
+  /** A card's own "What would you change?" box: edit only that card. */
   onEditCard?: (card: LookInfo, text: string) => void;
   /** The card being edited from its own box (shows "Working…" there). */
   editingId?: string;
 }) {
-  const [draft, setDraft] = useState("");
   const roundsLeft = maxFeedback - feedback.length;
-  function submitRefine(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text || !onRefine || refining || busy || roundsLeft <= 0) return;
-    onRefine(text);
-    setDraft("");
-  }
   return (
     <div>
       {sent ? (
@@ -446,48 +438,16 @@ export function LooksPicker({
           );
         })}
       </div>
-      {onRefine ? (
-        <form id="refine-looks" onSubmit={submitRefine} className="mt-6 scroll-mt-6 rounded-2xl border-2 border-dashed border-primary/50 bg-surface p-4 sm:p-5">
-          <label htmlFor="refine-text" className="block text-lg font-semibold text-ink">
-            Not quite right? What would you like to see different?
-          </label>
-          <p className="mt-1 text-sm text-muted">
-            Tell us in your own words (colors, mood, photos, sections, wording). To change just one look, use the “Change this look” box on that card (or name it here: “Dark Premium, a little lighter”, “use Sunlit Cut's picture on Dark Premium”, “the improved one, a clearer menu button”); the other looks stay as they are. Otherwise we'll make 3 new looks using your original note plus this. Nothing is sent until you choose a look.
-          </p>
-          <textarea
-            id="refine-text"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value.slice(0, 400))}
-            maxLength={400}
-            rows={3}
-            disabled={roundsLeft <= 0}
-            placeholder="e.g. Darker and more premium, use navy and gold, and show more photos of our work."
-            className="mt-3 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-50"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={!draft.trim() || refining || busy || roundsLeft <= 0}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50"
-            >
-              <Wand2 className={`size-4 ${refining ? "animate-pulse" : ""}`} aria-hidden />
-              {refining ? "Working on it…" : "Make this change"}
-            </button>
-            <span className="text-xs text-muted">
-              {roundsLeft > 0 ? `${roundsLeft} of ${maxFeedback} rounds left.` : "That's all the rounds for this preview. Choose the closest look; sales will follow up on the rest."}
-            </span>
-          </div>
-          {feedback.length ? (
-            <div className="mt-3 text-xs text-muted">
-              <p className="font-medium text-fg">Your requests so far</p>
-              <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-                {feedback.map((item, i) => (
-                  <li key={`${i}-${item}`}>{item}</li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-        </form>
+      {/* Round 19b (Bob): no shared change box under the cards; each card has its own "What would you change?" box. */}
+      {roundsLeft <= 0 ? (
+        <p data-rounds-done className="mt-4 text-sm text-muted">That's all the rounds for this preview. Choose the closest look; sales will follow up on the rest.</p>
+      ) : null}
+      {onStartOver ? (
+        <p className="mt-4 text-center text-sm text-muted">
+          <button type="button" data-start-over onClick={onStartOver} className="underline underline-offset-4 hover:text-fg">
+            Want 3 brand-new looks? Start over
+          </button>
+        </p>
       ) : null}
     </div>
   );

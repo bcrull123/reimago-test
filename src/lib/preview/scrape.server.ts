@@ -889,7 +889,7 @@ export async function assembleSiteFacts(args: AssembleFactsArgs): Promise<SiteFa
   if (thin) {
     thinNote = details || notes.trim()
       ? `${base.hostname.replace(/^www\./, "")} has very little text we can read, so these looks are built from ${details ? "what you told us" : "your request"} plus the site's photos, colors and logo.`
-      : `${base.hostname.replace(/^www\./, "")} has very little text we can read, so these looks use only its photos, colors and logo. Use “Not quite right?” to tell us what the business does.`;
+      : `${base.hostname.replace(/^www\./, "")} has very little text we can read, so these looks use only its photos, colors and logo. Tell us what the business does in the “What would you change?” box on a look.`;
     console.info(`[thin] ${base.hostname}: no readable text (${docs.length} page${docs.length === 1 ? "" : "s"}, deeper ${deeper}); building from ${details ? "details" : notes.trim() ? "the note" : "photos/colors only"}`);
   }
   const thinDescription = thin && details ? details.slice(0, 400) : "";
