@@ -1119,6 +1119,11 @@ The domain pair follows the tab (`REIMAGINE_DOMAIN_OPTIONS` / `NEW_SITE_DOMAIN_O
 
 The per-look change box ("What would you change? (<look> only)", `CardEditBox`) is shown in every card, and under the full-size preview, in every state, including after a look was chosen and sent (it used to disappear then, leaving only the shared "Not quite right?" box). A change after sending edits only that look; choosing it sends a new pick with `change_requests`. The night theme gets readable tints for the emerald/amber notices on the looks page. Footer stamp `r19a`.
 
+
+### Round 19c: per-card photo/subject requests and less-formal tone
+
+A per-card "What would you change?" request that names what should be shown ("Show a Banana and smash burger together", or any subject/photo/image/food/product wording) is now treated as a hero-image change, even without the word "photo". New sites and sites with no photos remake the hero via Grok Imagine; real businesses with their own photos swap only among those photos, and the card says which photo was chosen or that none on the site matches. "Less formal" / "more casual" is its own adjustment (casual typography and feel), not "calmer" / decorations-off. The "Changed:" line reports each part of the request honestly. Footer stamp `r19c`.
+
 ### Round 19b: per-card change boxes only
 
 The shared "Not quite right?" box under the three looks is gone (`LooksPicker` no longer takes `onRefine`). Every change goes through a card's own "What would you change?" box (`CardEditBox`, also under the full-size preview); the request is still added to `change_requests` and sent with each pick. "Change something" in the preview bar focuses the preview's box. Under the cards: a small "Want 3 brand-new looks? Start over" link (`onStartOver`) that scrolls back to the home form (URL, email and note kept) and focuses the URL; after the 5th request, the "That's all the rounds for this preview…" line. Footer stamp `r19b`.

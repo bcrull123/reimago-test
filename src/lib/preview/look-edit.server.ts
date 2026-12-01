@@ -17,16 +17,17 @@ import {
   findBorrow,
   findLookRefs,
   findTargetLook,
+  contentWords,
   lightingOnly,
   mergePhotoRequest,
   photoRequestLabel,
   photoVariantLabel,
-  illustrationFits,
-  illustrationPrompt,
   photoOutcomeNote,
   readAdjustments,
   readPhotoRequest,
+  requestedHeroPrompt,
   requestedStyle,
+  toneFonts,
   wantsNewPhoto,
   tuneNumbers,
   tunePalette,
@@ -76,6 +77,19 @@ export function editByWording(text: string, looks: LookRef[], focusedId?: string
   };
 }
 
+function contentWordsOverlap(text: string, subject: string): boolean {
+  const typed = new Set(contentWords(text));
+  return contentWords(subject).some((w) => typed.has(w));
+}
+
+/** "less formal" must never arrive as less-busy / "calmer" unless the owner also asked for that. */
+function dropFalseCalm(text: string, adjustments: Adjustment[]): Adjustment[] {
+  const t = text.toLowerCase().replace(/[’']/g, "'");
+  const formal = /\b(?:less\s+formal|more\s+casual|more\s+relaxed|less\s+stuffy|less\s+fancy|more\s+laid[\s-]?back|too\s+formal|too\s+stuffy|not\s+so\s+formal|informal)\b/.test(t);
+  const busy = /\b(?:too\s+busy|less\s+busy|cluttered|calmer|simpler|cleaner|declutter|decorations)\b/.test(t);
+  return formal && !busy ? adjustments.filter((a) => a.type !== "less-busy") : adjustments;
+}
+
 /**
  * The Grok planner's reading, merged with the wording rules. The target must be named in the owner's words
  * (rules), or be a look whose name the planner returned AND that appears (fuzzily) in the text; the planner's
@@ -106,14 +120,15 @@ export async function planEdit(text: string, looks: LookRef[], focusedId: string
           role: "system",
           content: `You are editing ONE existing website look from the owner's feedback. The owner sees these looks (left to right):
 ${looks.map((l, i) => `${i + 1}. "${l.name}" (${l.custom ? "designed from scratch; the owner may call it “the custom one”" : l.archetype}${l.id === focusedId ? ", currently previewed" : ""})`).join("\n")}
-Return ONLY JSON: {"targetLook": exact look name or null, "adjustments": [{"type": one of lighten|darken|more-contrast|less-contrast|saturate|desaturate|warmer|cooler|bigger-text|smaller-text|more-space|less-space|more-color|less-busy|daylight, "amount": "slight"|"medium"|"strong"}], "copy": {"headline"?: string, "lead"?: string} or null, "photo": string or null, "borrowFrom": exact look name or null, "borrow": subset of ["photo","palette","fonts"]}
+Return ONLY JSON: {"targetLook": exact look name or null, "adjustments": [{"type": one of lighten|darken|more-contrast|less-contrast|saturate|desaturate|warmer|cooler|bigger-text|smaller-text|more-space|less-space|more-color|less-busy|daylight|less-formal|more-formal, "amount": "slight"|"medium"|"strong"}], "copy": {"headline"?: string, "lead"?: string} or null, "photo": string or null, "borrowFrom": exact look name or null, "borrow": subset of ["photo","palette","fonts"]}
 Rules:
 - targetLook only when the feedback names or clearly points at one look (its name, its style such as "Dark Premium" or "editorial", "the second one", "the dark one", "this one" = the currently previewed look). Otherwise null.
 - "Use X's picture on Y" / "give Y X's colors": targetLook = Y (the look that changes), borrowFrom = X, borrow = what moves; then "photo" is null (no search: the picture comes from X).
 - "a little", "a bit", "slightly", "just a touch" = slight; no qualifier = medium; "much", "way", "a lot" = strong.
-- "too dark" = lighten; "too bright"/"washed out" = darken; "too busy" = less-busy; "hard to read" = more-contrast.
+- "too dark" = lighten; "too bright"/"washed out" = darken; "too busy" / "cluttered" / "calmer" / "simpler" = less-busy; "hard to read" = more-contrast.
+- "less formal" / "more casual" / "more relaxed" / "too formal" = less-formal (typography and feel). NEVER map that to less-busy or "calmer". "more formal" / "too casual" = more-formal.
 - "make the image daylight" / "sunny" / "daytime" = daylight (the SAME photo, brighter and sunnier); "adjust the text to show contrast" = more-contrast.
-- copy only when the owner dictates new words for the hero headline or intro; photo only when they ask for a DIFFERENT hero photo or subject (the subject, 2-6 words), never for lighting or color changes to the current photo.
+- copy only when the owner dictates new words for the hero headline or intro; photo when they ask for a DIFFERENT hero photo OR name what should be shown (subject, food, product, scene) even without the word "photo" ("show a banana and smash burger together"). The subject, 2-12 words. Never for lighting or color changes to the current photo.
 - Never invent changes the owner did not ask for.`,
         },
         { role: "user", content: text.slice(0, 400) },
@@ -136,7 +151,7 @@ Rules:
     const copy = { headline: clip(c.headline, 120) || undefined, lead: clip(c.lead, 300) || undefined };
     // A new photo only when the owner asked for a different one; "make the image daylight" adjusts the current photo.
     const asked = clip(raw.photo, 80);
-    const plannerPhoto = asked && wantsNewPhoto(text) && !lightingOnly(asked) ? asked : undefined;
+    const plannerPhoto = asked && !lightingOnly(asked) && (wantsNewPhoto(text) || Boolean(asked && contentWordsOverlap(text, asked))) ? asked : undefined;
     if (asked && !plannerPhoto) console.info(`[refine] planner photo “${asked}” ignored: the owner asked to adjust the current photo, not for a new one`);
     // The owner's own subject words win over the planner's summary (which once turned "the brick streets, maybe
     // Pine Street" into the town's generic "downtown Pauls Valley").
@@ -149,8 +164,8 @@ Rules:
     return {
       targetId,
       how: rules.how ?? (aiTarget ? `named “${aiTarget.name}” (AI)` : undefined),
-      // The planner's reading, plus anything the wording rules caught that it missed ("daylight", "text contrast").
-      adjustments: adjustments.length ? [...adjustments, ...rules.adjustments.filter((r) => !adjustments.some((a) => a.type === r.type))].slice(0, 6) : rules.adjustments,
+      // The planner's reading, plus anything the wording rules caught that it missed ("daylight", "text contrast", "less formal").
+      adjustments: dropFalseCalm(text, adjustments.length ? [...adjustments, ...rules.adjustments.filter((r) => !adjustments.some((a) => a.type === r.type))].slice(0, 6) : rules.adjustments),
       copy: copy.headline || copy.lead ? copy : rules.copy,
       // A borrowed picture comes from the other look, never from a new search.
       photo,
@@ -265,7 +280,7 @@ async function findRequestHero(site: StoredSite, req: NonNullable<LookEdit["phot
   const { findRequestedPhoto, judgeSubject, storedHeroFor, sha1Of } = await import("./photo-request.server.ts");
   const { measurePhoto, sitePhotoText } = await import("./hero-pick.server.ts");
   const { fetchPhoto, goodPhotos, imageSize, imagesEnabled } = await import("./images.server.ts");
-  const { googleImages, photoSearchEnabled, photoSearchMode } = await import("./google-photo.server.ts");
+  const { googleImages } = await import("./google-photo.server.ts");
   const { placeOf } = await import("./web-photo.ts");
   const deadline = Date.now() + 45_000;
   const heroName = site.pages.find((p) => p.slug === "home")?.sections?.[0]?.image;
@@ -314,78 +329,78 @@ async function findRequestHero(site: StoredSite, req: NonNullable<LookEdit["phot
   console.info(`[photo-search] requested photo “${req.subject}”: current hero ${heroName ?? "?"} (${current.urls.length} URL(s), ${current.sha1.length} file hash(es), ${current.hash ? "image hash" : "no image hash"}, ${current.captions.length} caption(s)) excluded first · ${scanNote || "no site facts"}`);
   const { aiAvailable, isMockMode } = await import("@/lib/ai-provider.server");
   const useVision = process.env.PREVIEW_PHOTO_VISION !== "0" && !isMockMode() && aiAvailable();
-  const result = await findRequestedPhoto(req, site.facts ? placeOf(site.facts) : undefined, { own, current }, {
-    search: googleImages,
-    fetch: (u) => fetchPhoto(u),
-    hash: (b, t) => measurePhoto(b, t)?.hash,
-    judge: useVision ? judgeSubject : undefined,
-    log: (l) => console.info(l),
-  }, { deadline, googleEnabled: photoSearchEnabled() });
-  const tFind = Date.now() - t0;
-  // Last guard: the picked picture must really differ from the current one.
-  if (result.pick && current.sha1.includes(sha1Of(result.pick.photo.bytes))) {
-    console.info(`[photo] requested “${result.label}”: the pick is the current photo; dropped`);
-    result.pick = undefined;
-    result.match = "nothing";
-  }
-  if (result.pick) {
-    console.info(`[timing] photo request: ${tFind}ms (found a real photo)`);
-    const via = photoSearchMode()?.mode === "proxy" ? "photo-search proxy" : "Serper";
-    const image = storedHeroFor(result.pick, via);
-    if (result.pick.from === "your site") image.sourceUrl = result.pick.id;
-    return { bytes: result.pick.photo.bytes, type: result.pick.photo.type, image, note: result.note, label: result.label, match: result.match };
-  }
-  // Free-license photos (Openverse / Commons) when Google / the site didn't turn one up — works in mock mode too.
-  const { findWebPhotos, webPhotosEnabled } = await import("./web-photo.server.ts");
-  if (webPhotosEnabled()) {
-    const place = site.facts ? placeOf(site.facts) : undefined;
-    const web = await findWebPhotos(req.subject, place, Math.max(3_000, deadline - Date.now()), 4).catch(() => []);
-    const w = web.find((p) => !current.sha1.includes(sha1Of(p.photo.bytes)));
-    if (w) {
-      const note = `new photo: ${photoRequestLabel(req)}`;
-      console.info(`[photo] requested “${result.label}”: free-license photo “${(w.credit.title ?? "").slice(0, 60)}” (${w.credit.provider})`);
-      console.info(`[timing] photo request: ${Date.now() - t0}ms (web photo)`);
-      const image: StoredImage = { name: "hero", type: w.photo.type, source: "web", alt: w.credit.title, width: w.photo.width, height: w.photo.height, credit: w.credit };
-      return { bytes: w.photo.bytes, type: w.photo.type, image, note, label: result.label, match: "subject" };
+  const fromSite = own.filter((o) => o.from === "your site");
+  const isNewSite = Boolean(site.trace?.newSite || (site.facts?.mode === "create" && !site.facts?.sourceUrl));
+  const hasOwnPhotos = fromSite.length > 0;
+
+  // Real business with its own photos: swap only among those photos. Never invent a stand-in or pull a web photo.
+  if (!isNewSite && hasOwnPhotos) {
+    const result = await findRequestedPhoto(req, site.facts ? placeOf(site.facts) : undefined, { own: fromSite, current }, {
+      search: googleImages,
+      fetch: (u) => fetchPhoto(u),
+      hash: (b, t) => measurePhoto(b, t)?.hash,
+      judge: useVision ? judgeSubject : undefined,
+      log: (l) => console.info(l),
+    }, { deadline, googleEnabled: false });
+    if (result.pick && current.sha1.includes(sha1Of(result.pick.photo.bytes))) {
+      console.info(`[photo] requested “${result.label}”: the pick is the current photo; dropped`);
+      result.pick = undefined;
+      result.match = "nothing";
     }
+    if (result.pick) {
+      const caption = cleanCaption(result.pick.caption) ?? "";
+      const note = `Photo: your site's own${caption ? ` (“${caption.slice(0, 50)}”)` : ""} — chosen for “${photoRequestLabel(req)}”`;
+      console.info(`[timing] photo request: ${Date.now() - t0}ms (site photo) · card: ${note}`);
+      const image = storedHeroFor(result.pick, "Serper");
+      if (result.pick.from === "your site") image.sourceUrl = result.pick.id;
+      return { bytes: result.pick.photo.bytes, type: result.pick.photo.type, image, note, label: result.label, match: result.match === "nothing" ? "subject" : result.match };
+    }
+    const note = photoOutcomeNote(req, "nothing", "site");
+    console.info(`[timing] photo request: ${Date.now() - t0}ms (no site photo of the request) · card: ${note}`);
+    return { note, label: result.label, match: "nothing" };
   }
-  // No real photo shows it: an Imagine illustration of the request, clearly labeled, when one makes sense.
-  if (imagesEnabled() && illustrationFits(req) && process.env.PREVIEW_REQUEST_ILLUSTRATION !== "0" && Date.now() < deadline + 15_000) {
+
+  // New site, or a site with no photos of its own: remake the hero with Grok Imagine (as first-look art is made).
+  const label = photoRequestLabel(req);
+  if (imagesEnabled() && process.env.PREVIEW_REQUEST_ILLUSTRATION !== "0" && Date.now() < deadline + 15_000) {
     const { generateImage } = await import("@/lib/ai-provider.server");
     const { heroBrief } = await import("./hero-brief.ts");
-    const prompt = illustrationPrompt(req, site.facts ? placeOf(site.facts) : undefined, site.facts ? heroBrief(site.facts).kind : undefined);
+    const kind = site.facts ? heroBrief(site.facts).kind : undefined;
+    const prompt = requestedHeroPrompt(req, kind, site.design?.mood);
     const tImg = Date.now();
     const art = await generateImage({ prompt, aspect: "16:9", timeoutMs: 45_000, guard: false }).catch(() => undefined);
     if (art && /^image\/(jpeg|png|webp)$/.test(art.type)) {
-      const note = photoOutcomeNote(req, "illustrated");
-      console.info(`[imagine] requested “${result.label}”: no real photo shows it → illustration by Grok Imagine in ${((Date.now() - tImg) / 1000).toFixed(1)}s (${Math.round(art.bytes.length / 1024)} KB) · card: ${note}`);
-      console.info(`[timing] photo request: ${Date.now() - t0}ms (search ${tFind}ms + illustration ${Date.now() - tImg}ms)`);
+      const note = photoOutcomeNote(req, "generated");
+      console.info(`[imagine] requested “${label}”: remade by Grok Imagine in ${((Date.now() - tImg) / 1000).toFixed(1)}s (${Math.round(art.bytes.length / 1024)} KB) · card: ${note}`);
+      console.info(`[timing] photo request: ${Date.now() - t0}ms (Imagine ${Date.now() - tImg}ms)`);
       const size = imageSize(art.bytes);
-      const image: StoredImage = { name: "hero", type: art.type, source: "generated", imagine: true, alt: `Illustration of a ${req.subject}`, ...(size ?? {}) };
-      return { bytes: art.bytes, type: art.type, image, note, label: result.label, match: "illustrated" };
+      const image: StoredImage = { name: "hero", type: art.type, source: "generated", imagine: true, alt: label, ...(size ?? {}) };
+      return { bytes: art.bytes, type: art.type, image, note, label, match: "generated" };
     }
-    console.info(`[imagine] requested “${result.label}”: illustration failed; the current photo is kept`);
-  } else if (!illustrationFits(req)) console.info(`[photo] requested “${result.label}”: an illustration would not fit this request; the current photo is kept`);
+    console.info(`[imagine] requested “${label}”: remake failed; the current art is kept`);
+  }
   if (isMockMode()) {
     const { standInSubjectPng } = await import("./subject-standin.ts");
     const bytes = standInSubjectPng(req.subject);
     const size = imageSize(bytes);
-    const note = `new photo: ${photoRequestLabel(req)}`;
+    const note = `Art: ${label} (preview stand-in; Grok Imagine remakes this when image generation is on)`;
     console.info(`[photo] mock stand-in for “${req.subject}” (${Math.round(bytes.length / 1024)} KB) · card: ${note}`);
     console.info(`[timing] photo request: ${Date.now() - t0}ms (mock stand-in)`);
     const image: StoredImage = { name: "hero", type: "image/png", source: "generated", alt: req.subject, ...(size ?? { width: 1280, height: 720 }) };
-    return { bytes, type: "image/png", image, note, label: result.label, match: "subject" };
+    return { bytes, type: "image/png", image, note, label, match: "generated" };
   }
-  console.info(`[timing] photo request: ${Date.now() - t0}ms (kept the current photo)`);
-  return { note: photoOutcomeNote(req, "nothing"), label: result.label, match: "nothing" };
+  const note = photoOutcomeNote(req, "nothing", "imagine");
+  console.info(`[timing] photo request: ${Date.now() - t0}ms (kept the current photo) · card: ${note}`);
+  return { note, label, match: "nothing" };
 }
 
 /** The card's Photo line for a hero the owner asked to change. */
 function heroChangeLine(r: { image: StoredImage; match: PhotoOutcome; note: string }): string {
-  if (r.match === "illustrated") return `${r.note} · as you asked`;
+  if (r.match === "illustrated" || r.match === "generated") return r.note;
+  if (r.note.startsWith("Photo: your site's own")) return r.note;
   if (r.image.temporary) return "Photo: from Google Images (preview only, replaced when your site is built) · as you asked";
   if (r.image.source === "web") return `Photo: ${r.image.credit?.title ? `“${r.image.credit.title.slice(0, 50)}” ` : ""}(${r.image.credit?.provider ?? "web"}, free license) · as you asked`;
-  if (r.image.source === "generated") return `${r.note} · as you asked`;
+  if (r.image.source === "generated") return r.note;
   const ownAlt = cleanCaption(r.image.alt);
   return `Photo: your site's own${ownAlt ? ` (“${ownAlt.slice(0, 50)}”)` : ""} · as you asked`;
 }
@@ -471,6 +486,8 @@ export async function buildEdits(stored: StoredSite, edit: LookEdit, feedback: s
       if (!borrowed.includes("fonts")) fonts = { ...preset.fonts };
       notes.push(`style switched to ${base.name}, as asked (same photo, words and colors)`);
     }
+    const casualPair = toneFonts(fonts ?? stored.fonts ?? design.fonts, levels);
+    if (casualPair) fonts = casualPair;
     if (hero && requested) {
       if ("bytes" in requested) {
         await saveImage(id, "hero", requested.type, requested.bytes);
@@ -496,10 +513,12 @@ export async function buildEdits(stored: StoredSite, edit: LookEdit, feedback: s
       id,
       createdAt: new Date().toISOString(),
       palette,
-      fonts: borrowed.includes("fonts") || preset ? fonts : stored.fonts,
+      fonts: borrowed.includes("fonts") || preset || casualPair ? fonts : stored.fonts,
       design: {
         ...design,
         ...(preset ? { archetype: preset.archetype, name: base.name, radius: preset.radius, buttons: preset.buttons } : {}),
+        ...((levels["less-formal"] ?? 0) > (levels["more-formal"] ?? 0) && !preset ? { radius: "round" } : {}),
+        ...((levels["more-formal"] ?? 0) > (levels["less-formal"] ?? 0) && !preset ? { radius: "sharp" } : {}),
         palette,
         fonts,
         motifs: (levels["less-busy"] ?? 0) > 0 ? [] : (base.motifs as typeof design.motifs),

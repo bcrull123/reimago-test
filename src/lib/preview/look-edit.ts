@@ -29,6 +29,8 @@ export const ADJUST_TYPES = [
   "more-color",
   "less-busy",
   "daylight",
+  "less-formal",
+  "more-formal",
 ] as const;
 export type AdjustType = (typeof ADJUST_TYPES)[number];
 export type Amount = "slight" | "medium" | "strong";
@@ -56,8 +58,8 @@ export type LookEdit = {
 export type BorrowAsset = "photo" | "palette" | "fonts";
 
 /** True when the parser found a concrete tweak (color, type, copy, photo, borrow, restyle). */
-export function hasEditWork(edit: Pick<LookEdit, "adjustments" | "copy" | "photo" | "borrow" | "restyle">): boolean {
-  return Boolean((edit.adjustments && edit.adjustments.length) || edit.copy || edit.photo || edit.borrow || edit.restyle);
+export function hasEditWork(edit: Pick<LookEdit, "adjustments" | "copy" | "photo" | "photoRequest" | "borrow" | "restyle">): boolean {
+  return Boolean((edit.adjustments && edit.adjustments.length) || edit.copy || edit.photo || edit.photoRequest || edit.borrow || edit.restyle);
 }
 
 /** Cumulative numeric levels per adjustment (slight = 1, medium = 2, strong = 3), stored on the edited look. */
@@ -112,6 +114,9 @@ const RULES: { type: AdjustType; pattern: RegExp }[] = [
   // "make the image daylight": the SAME photo, brighter and sunnier (never a new photo by itself).
   { type: "daylight", pattern: /\b(?:in\s+)?(?:day[\s-]?light|day[\s-]?time|sunny|sunnier|sunlit|sunlight|sunshine|mid[\s-]?day|in\s+the\s+day|less\s+(?:night|nighttime|dusk)|not\s+(?:at\s+)?night)\b/ },
   { type: "less-busy", pattern: /\b(?:too\s+busy|less\s+busy|cluttered|too\s+much\s+going\s+on|cleaner|simpler|calmer|less\s+cluttered|declutter|tone\s+down\s+the\s+decorations)\b/ },
+  // "less formal" is a tone change (typography and feel), never "calmer" / decorations-off.
+  { type: "less-formal", pattern: /\b(?:less\s+formal|more\s+casual|more\s+relaxed|less\s+stuffy|less\s+fancy|more\s+laid[\s-]?back|too\s+formal|too\s+stuffy|too\s+fancy|not\s+so\s+formal|informal)\b/ },
+  { type: "more-formal", pattern: /\b(?:more\s+formal|more\s+elegant|more\s+refined|less\s+casual|too\s+casual|too\s+informal|too\s+relaxed)\b/ },
 ];
 
 /** The tweaks the owner's words ask for, each with an amount; opposite pairs keep the later one. */
@@ -138,6 +143,8 @@ export function readAdjustments(raw: string): Adjustment[] {
     "smaller-text": "bigger-text",
     "more-space": "less-space",
     "less-space": "more-space",
+    "less-formal": "more-formal",
+    "more-formal": "less-formal",
   };
   return found
     .filter((a) => !found.some((b) => b.type === opposite[a.type] && b.at > a.at))
@@ -580,6 +587,7 @@ export function tuneNumbers(levels: TuneLevels, scrimMin = 0) {
     text: Math.round(clamp(1 + 0.07 * axis(levels, "bigger-text", "smaller-text"), 0.8, 1.3) * 1000) / 1000,
     space: Math.round(clamp(1 + 0.15 * axis(levels, "more-space", "less-space"), 0.6, 1.6) * 1000) / 1000,
     calm: (levels["less-busy"] ?? 0) > 0,
+    casual: (levels["less-formal"] ?? 0) - (levels["more-formal"] ?? 0),
   };
 }
 
@@ -603,6 +611,15 @@ export function tuneCss(tune: LookTune | undefined): string {
   if (n.text !== 1) css.push(`body{font-size:${Math.round(17.5 * n.text * 10) / 10}px}h1{font-size:calc(var(--h1) * ${n.text})}h2{font-size:calc(clamp(2rem,4.2vw,3.4rem) * ${n.text})}h3{font-size:calc(clamp(1.2rem,1.8vw,1.45rem) * ${n.text})}.lead{font-size:calc(clamp(1.08rem,1.5vw,1.28rem) * ${n.text})}`);
   if (n.space !== 1) css.push(`.sec{padding-block:calc(clamp(4.5rem,9vw,8rem) * ${n.space})}.cards,.bento,.split,.gallery{gap:calc(1.6rem * ${n.space})}`);
   if (n.calm) css.push(`.badge,.s-hero-split.v-collage .tile,.ph::after,.marquee{display:none!important}`);
+  if (n.casual > 0) {
+    css.push(`h1,h2,h3{letter-spacing:0;text-transform:none}`);
+    css.push(`h1{font-weight:700}`);
+    css.push(`:root{--radius:18px}`);
+    css.push(`.btn,.button,button.btn{border-radius:999px}`);
+  } else if (n.casual < 0) {
+    css.push(`h1,h2{letter-spacing:.02em}`);
+    css.push(`:root{--radius:8px}`);
+  }
   return css.length > 1 ? css.join("\n") : "";
 }
 
@@ -635,6 +652,8 @@ const VERB: Record<AdjustType, string> = {
   "more-color": "more color",
   "less-busy": "calmer",
   daylight: "daylight",
+  "less-formal": "less formal",
+  "more-formal": "more formal",
 };
 
 /** "lighter" / "a bit lighter still" / "noticeably lighter" (step 0, 1, 2). */
@@ -663,6 +682,8 @@ const PHRASE: Record<AdjustType, (photoHero: boolean) => string> = {
   "more-color": () => "more color in backgrounds and accents",
   "less-busy": () => "calmer layout (decorations removed)",
   daylight: () => "same photo in daylight (brighter, sunnier, lighter overlay)",
+  "less-formal": () => "more casual typography and a less formal feel",
+  "more-formal": () => "more formal typography and a more refined feel",
 };
 
 /** The card line: "Changed: lightened backgrounds and photo overlay (slight)". */
@@ -738,7 +759,14 @@ const PHOTO_TRIGGERS = [
   new RegExp(String.raw`\b${PHOTO_WORD}\s+(?:of|showing|that\s+shows|with)\s+(.+)$`),
   // "use / show / put (in) / give it … as the photo", "use our blue truck for the photo"
   new RegExp(String.raw`\b(?:use|show|put\s+in|put|give\s+it)\s+(.+?)\s+(?:as|for|in)\s+(?:the\s+)?${PHOTO_WORD}\b`),
+  // "Show a Banana and smash burger together" — a subject with a determiner, no "photo" word.
+  // Determiner required so "adjust the text to show contrast" is not a new photo.
+  new RegExp(String.raw`\b(?:show|display|feature|depict)\s+(?:me\s+|us\s+)?(?:a|an|the|some|our|my|this)\s+(.+)$`),
+  // "I want to see a banana and smash burger"
+  new RegExp(String.raw`\b(?:want|like|need)\s+to see\s+(.+)$`),
 ];
+/** Cut a trailing tone/layout clause so it is not treated as part of the photo subject. */
+const TONE_TAIL = /\s+and\s+(?:make(?:\s+it)?(?:\s+look)?|also|then|keep it|plus)\b.*$/i;
 const FILLER_LEAD = /^(?:(?:one|some|any)\s+of\s+(?:the\s+|our\s+|its\s+)?|a\s+|an\s+|the\s+|some\s+|our\s+|my\s+|their\s+|its\s+|this\s+|that\s+|those\s+|these\s+|nice\s+|good\s+|real\s+|actual\s+)+/;
 const FILLER_TAIL = /\s*(?:\b(?:instead|please|thanks|thank\s+you|if\s+possible|if\s+you\s+can|for\s+the\s+(?:background|hero|top|header)|as\s+the\s+(?:background|hero|main\s+photo)|on\s+(?:the\s+)?(?:hero|top|header|background))\b.*)?[\s.,!;:]*$/;
 const ALTERNATE = /,?\s*\b(?:maybe|perhaps|possibly|ideally|preferably|like|such\s+as|especially|e\.g\.|for\s+example|or|say)\b\s*/;
@@ -772,13 +800,16 @@ export function readPhotoRequest(raw: string): PhotoRequest | undefined {
     for (const trigger of PHOTO_TRIGGERS) {
       const m = trigger.exec(lower);
       if (!m?.[1]) continue;
-      const at = lower.indexOf(m[1], m.index);
-      const original = sentence.slice(at, at + m[1].length);
+      const clipped = m[1].replace(TONE_TAIL, "");
+      if (!clipped.trim()) continue;
+      const at = lower.indexOf(clipped, m.index);
+      const original = sentence.slice(at, at + clipped.length);
       const parts = original.split(new RegExp(ALTERNATE.source, "i")).map(cleanPart).filter(Boolean);
       const subject = parts[0] ?? "";
       if (!subject || lightingOnly(subject) || /^(?:daylight|brighter|lighter|darker|it|this|that)$/i.test(subject)) continue;
-      // "a photo with more contrast" is a tweak, not a subject.
+      // "a photo with more contrast" / "show contrast" is a tweak, not a subject.
       if (readAdjustments(subject).length || /^(?:more|less|better|higher|lower)\b/i.test(subject)) continue;
+      if (/^(?:(?:more|less|better|higher|lower|the|some)\s+)?(?:contrast|text|type|typography|spacing|layout|colou?rs?|brightness|saturation|padding|fonts?|daylight)$/i.test(subject)) continue;
       const named = parts.slice(1).filter((p) => !lightingOnly(p)).map((p) => (/[A-Z]/.test(p) ? p : titleCase(p))).slice(0, 3);
       // A specific name inside the subject itself ("Pine Street bricks"): keep it as named too.
       const proper = original.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Park|Square|Plaza|Lane|Drive)\b/g) ?? [];
@@ -861,7 +892,7 @@ export function captionMatch(caption: string, req: PhotoRequest): "named" | "sub
 }
 
 /** How a requested photo turned out (round 9b adds "weak" and "illustrated"; "none" is treated as "nothing"). */
-export type PhotoOutcome = "named" | "subject" | "weak" | "none" | "nothing" | "illustrated";
+export type PhotoOutcome = "named" | "subject" | "weak" | "none" | "nothing" | "illustrated" | "generated";
 
 /** The card's honest change line for a requested photo. Never claims a new photo when the picture didn't change. */
 export function photoOutcomeNote(req: PhotoRequest, match: PhotoOutcome, what?: string): string {
@@ -872,6 +903,9 @@ export function photoOutcomeNote(req: PhotoRequest, match: PhotoOutcome, what?: 
   if (match === "subject") return req.named.length ? `couldn't find ${req.named[0]}; used a ${core} photo${what ? ` (${what})` : ""}` : `new photo: ${label}`;
   if (match === "weak") return `new photo: its caption says ${core}${what ? ` (${what})` : ""}, but it may not show it clearly`;
   if (match === "illustrated") return `Art: ${core}, illustrated by Grok Imagine (not a real photo${req.named.length ? ` of ${req.named[0]}` : ""})`;
+  if (match === "generated") return `Art: ${label}, remade by Grok Imagine as you asked`;
+  if (what === "site") return `No photo of ${asked} was found on your site, so I kept your current photo`;
+  if (what === "imagine") return `Couldn't remake the picture as ${asked}, so I kept the current art`;
   return `Couldn't find a ${asked} photo, so I kept your current photo`;
 }
 
@@ -884,7 +918,45 @@ export function photoVariantLabel(req: PhotoRequest, match: PhotoOutcome): strin
   if (match === "subject") return req.named.length ? `new photo: ${core} (no ${abbr} found)` : `new photo: ${label}`;
   if (match === "weak") return `new photo: ${core}? (caption match)`;
   if (match === "illustrated") return `art: ${core} (illustrated)`;
+  if (match === "generated") return `art: ${label}`;
   return `same photo (no ${core} found)`;
+}
+
+/** Casual type pairing used when the owner asks for a less formal / more casual feel. */
+export const CASUAL_FONTS = { heading: "Bricolage Grotesque", body: "Nunito" } as const;
+const FORMAL_HEADINGS = new Set([
+  "Cormorant Garamond",
+  "Fraunces",
+  "Instrument Serif",
+  "DM Serif Display",
+  "Playfair Display",
+  "Libre Caslon Display",
+  "EB Garamond",
+  "Lora",
+  "Merriweather",
+]);
+
+/** Fonts to apply for a less-formal / more-formal request; undefined when the current pair already matches. */
+export function toneFonts(current: { heading: string; body: string }, levels: TuneLevels): { heading: string; body: string } | undefined {
+  const casual = (levels["less-formal"] ?? 0) - (levels["more-formal"] ?? 0);
+  if (casual > 0 && (FORMAL_HEADINGS.has(current.heading) || current.heading !== CASUAL_FONTS.heading)) {
+    if (current.heading === CASUAL_FONTS.heading && current.body === CASUAL_FONTS.body) return undefined;
+    return { heading: CASUAL_FONTS.heading, body: CASUAL_FONTS.body };
+  }
+  if (casual < 0 && !FORMAL_HEADINGS.has(current.heading)) {
+    return { heading: "Cormorant Garamond", body: "Manrope" };
+  }
+  return undefined;
+}
+
+/** Photorealistic hero prompt when a new site (or a site with no photos) asks to show a new subject. */
+export function requestedHeroPrompt(req: PhotoRequest, kind?: string, mood?: string): string {
+  const core = photoRequestLabel(req);
+  return (
+    `Photorealistic website hero photograph that clearly shows ${core} as the main subject, in the same frame. ` +
+    `Wide 16:9 composition with calm open space for a headline, natural appetizing light${mood ? `, mood: ${mood}` : ""}${kind ? `, for a ${kind}` : ""}. ` +
+    "No text, no letters, no logos, no watermark, no fake brand names."
+  );
 }
 
 /**

@@ -251,5 +251,17 @@ describe("hasEditWork (round 14: free-form notes must not error)", () => {
   it("is true when a concrete tweak is present", () => {
     assert.equal(hasEditWork({ adjustments: [{ type: "lighten", amount: "slight" }] }), true);
     assert.equal(hasEditWork({ adjustments: [], photo: "eyeballs in jars" }), true);
+    assert.equal(hasEditWork({ adjustments: [], photoRequest: { subject: "banana malt", named: [] } }), true);
+  });
+});
+
+describe("round 19c: less formal is not calmer", () => {
+  it("variant and CSS describe a less formal feel, and do not hide decorations", () => {
+    assert.equal(variantLabel([{ type: "less-formal", amount: "medium" }], 0), "less formal");
+    const css = tuneCss({ levels: { "less-formal": 2 }, base: { name: "x", palette: night, motifs: [] }, variant: "", changed: "" });
+    assert.match(css, /border-radius:999px/);
+    assert.doesNotMatch(css, /display:none/);
+    const busy = tuneCss({ levels: { "less-busy": 1 }, base: { name: "x", palette: night, motifs: [] }, variant: "", changed: "" });
+    assert.match(busy, /display:none/);
   });
 });

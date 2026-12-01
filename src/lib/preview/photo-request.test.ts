@@ -12,6 +12,10 @@ import {
   wantsNewPhoto,
   illustrationFits,
   illustrationPrompt,
+  changedLine,
+  requestedHeroPrompt,
+  toneFonts,
+  CASUAL_FONTS,
   type LookRef,
 } from "./look-edit.ts";
 import { planEdit } from "./look-edit.server.ts";
@@ -265,5 +269,44 @@ describe("round 10: file-name captions", async () => {
     const { photosLine } = await import("./image-prompts.ts");
     const line = photosLine({ request: {}, images: [{ slot: "hero", name: "hero", status: "your site's photo", scene: "x", credit: { title: "background fx dji still004 dji still" } }] } as never, 3);
     assert.doesNotMatch(line, /dji|still004/);
+  });
+});
+
+
+describe("round 19c: show-a-subject + less formal (Bob, banana bobs)", () => {
+  const bob = "Show a Banana and smash burger together and make it look less formal";
+  it("reads the food subject even when the owner never said photo/picture/image", () => {
+    assert.deepEqual(readPhotoRequest(bob), { subject: "Banana and smash burger together", named: [] });
+    assert.equal(wantsNewPhoto(bob), true);
+    assert.equal(readPhotoRequest("show a banana malt")?.subject, "banana malt");
+    assert.equal(readPhotoRequest("I want to see a smash burger and a banana")?.subject, "smash burger and a banana");
+    assert.equal(readPhotoRequest("feature the banana malt")?.subject, "banana malt");
+  });
+  it("does not treat lighting or contrast tweaks as a new photo, including “show more contrast”", () => {
+    for (const t of ["make the image daylight and raise text contrast", "a photo with more contrast", "show more contrast", "Use Bold Photo and make the image in daylight."]) {
+      assert.equal(readPhotoRequest(t), undefined, t);
+    }
+  });
+  it("reads “less formal” / “more casual” as a tone change, never as calmer / less-busy", () => {
+    assert.deepEqual(readAdjustments(bob), [{ type: "less-formal", amount: "medium" }]);
+    assert.deepEqual(readAdjustments("make it look less formal"), [{ type: "less-formal", amount: "medium" }]);
+    assert.deepEqual(readAdjustments("more casual please"), [{ type: "less-formal", amount: "medium" }]);
+    assert.ok(!readAdjustments(bob).some((a) => a.type === "less-busy"));
+    assert.deepEqual(readAdjustments("it's too busy"), [{ type: "less-busy", amount: "medium" }]);
+  });
+  it("the change line reports both parts honestly", () => {
+    const req = readPhotoRequest(bob)!;
+    const done = changedLine(readAdjustments(bob), 1, true, [photoOutcomeNote(req, "generated")]);
+    assert.match(done, /more casual typography and a less formal feel/);
+    assert.doesNotMatch(done, /calmer layout/);
+    assert.match(done, /Art: Banana and smash burger together, remade by Grok Imagine as you asked/);
+    assert.match(photoOutcomeNote(req, "nothing", "site"), /No photo of Banana and smash burger together was found on your site/);
+    assert.match(photoOutcomeNote(req, "nothing", "imagine"), /Couldn't remake the picture as Banana and smash burger together/);
+  });
+  it("less-formal switches formal fonts to a casual pair and the Imagine prompt names the subject", () => {
+    assert.deepEqual(toneFonts({ heading: "Cormorant Garamond", body: "Manrope" }, { "less-formal": 2 }), CASUAL_FONTS);
+    assert.equal(toneFonts(CASUAL_FONTS, { "less-formal": 2 }), undefined);
+    assert.match(requestedHeroPrompt(readPhotoRequest(bob)!), /Banana and smash burger together/);
+    assert.match(requestedHeroPrompt(readPhotoRequest(bob)!), /Photorealistic website hero/);
   });
 });
