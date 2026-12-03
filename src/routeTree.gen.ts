@@ -16,6 +16,7 @@ import { Route as SaveRouteImport } from './routes/save'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ThanksRouteImport } from './routes/thanks'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as CpIndexRouteImport } from './routes/$cp.index'
 import { Route as ApiPhotoSearchRouteImport } from './routes/api.photo-search'
 import { Route as MadeIdRouteImport } from './routes/made.$id'
@@ -61,6 +62,11 @@ const TermsRoute = TermsRouteImport.update({
 const ThanksRoute = ThanksRouteImport.update({
   id: '/thanks',
   path: '/thanks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CpIndexRoute = CpIndexRouteImport.update({
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRouteWithChildren
   '/terms': typeof TermsRoute
   '/thanks': typeof ThanksRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
@@ -147,6 +154,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRouteWithChildren
   '/terms': typeof TermsRoute
   '/thanks': typeof ThanksRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRouteWithChildren
   '/terms': typeof TermsRoute
   '/thanks': typeof ThanksRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/thanks'
+    | '/unsubscribe'
     | '/api/photo-search'
     | '/made/$id'
     | '/setup/api'
@@ -210,6 +220,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/thanks'
+    | '/unsubscribe'
     | '/api/photo-search'
     | '/made/$id'
     | '/setup/api'
@@ -230,6 +241,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/thanks'
+    | '/unsubscribe'
     | '/api/photo-search'
     | '/made/$id'
     | '/setup/api'
@@ -251,6 +263,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRouteWithChildren
   TermsRoute: typeof TermsRoute
   ThanksRoute: typeof ThanksRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
   ApiPhotoSearchRoute: typeof ApiPhotoSearchRoute
   MadeIdRoute: typeof MadeIdRouteWithChildren
   CpIndexRoute: typeof CpIndexRoute
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/thanks'
       fullPath: '/thanks'
       preLoaderRoute: typeof ThanksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$cp/': {
@@ -423,6 +443,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRouteWithChildren,
   TermsRoute: TermsRoute,
   ThanksRoute: ThanksRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
   ApiPhotoSearchRoute: ApiPhotoSearchRoute,
   MadeIdRoute: MadeIdRouteWithChildren,
   CpIndexRoute: CpIndexRoute,

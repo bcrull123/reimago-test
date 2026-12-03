@@ -34,6 +34,11 @@ export const saveLead = createServerFn({ method: "POST" })
       const site = (await import("./reseller/context.server")).currentSite();
       const country = site ? site.country : header("x-vercel-ip-country") || header("cf-ipcountry") || "";
       if (site) input.attribution = { ...input.attribution, site: site.slug, site_name: site.name.slice(0, 120) };
+      if (!input.marketing_consent_text) {
+        const { consentLabel, CONSENT_VERSION } = await import("./mailing-list");
+        input.marketing_consent_text = consentLabel(site?.name ?? "Reimago", Boolean(site));
+        if (!input.marketing_consent_version) input.marketing_consent_version = CONSENT_VERSION;
+      }
       const { saveLead: save } = await import("./leads.server");
       const saved = await save(input, { userAgent: site ? site.userAgent : header("user-agent"), country: /^[A-Za-z]{2}$/.test(country) ? country : "" });
       return { ok: true, id: saved.id };

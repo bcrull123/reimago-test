@@ -9,12 +9,12 @@ import {
 } from "./auth.server.ts";
 import { portalStoreProblem } from "./db.server.ts";
 import {
-  countRequestsSince, getCustomer, getRequest, listRequests, listVersions, loadFile, saveRequest,
+  assertSiteOwner, countRequestsSince, getCustomer, getRequest, listRequests, listSites, listVersions, loadFile, primarySite, saveRequest,
   saveRequestImage, updateRequest, writeAudit,
 } from "./db.server.ts";
 import { applyChange, clipRequest, ensureBaseline } from "./edit.server.ts";
 import { publishVersion, rollbackTo } from "./publish.server.ts";
-import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, PORTAL_PATH, REQUEST_MAX_IMAGE_BYTES, type CustomerPublic } from "./types.ts";
+import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, PORTAL_PATH, REQUEST_MAX_IMAGE_BYTES, type CustomerPublic, type SitePublic } from "./types.ts";
 
 const json = (body: unknown, status = 200, cookies: string[] = []) => {
   const headers = new Headers({ "content-type": "application/json; charset=utf-8", "x-robots-tag": "noindex, nofollow" });
@@ -43,6 +43,39 @@ function homeCustomer(c: CustomerPublic) {
     live_domain: c.live_domain,
     daily_limit: c.daily_limit || DEFAULT_DAILY_LIMIT,
     monthly_limit: c.monthly_limit || DEFAULT_MONTHLY_LIMIT,
+  };
+}
+
+function publicSite(s: SitePublic) {
+  return {
+    id: s.id,
+    made_site_id: s.made_site_id,
+    live_domain: s.live_domain,
+    host: s.host,
+    preview_only: s.preview_only,
+    daily_limit: s.daily_limit || DEFAULT_DAILY_LIMIT,
+    monthly_limit: s.monthly_limit || DEFAULT_MONTHLY_LIMIT,
+  };
+}
+
+async function siteHome(customer: CustomerPublic, site: SitePublic) {
+  const now = new Date();
+  const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"), site.id);
+  const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"), site.id);
+  const baseline = await ensureBaseline(customer.id, site.id).catch((err) => ({ ok: false as const, error: err instanceof Error ? err.message : "export failed" }));
+  const versions = await listVersions(customer.id, site.id);
+  const requests = await listRequests(customer.id, site.id);
+  const latest = versions.find((v) => v.kind === "published") || versions.find((v) => v.kind === "baseline") || versions[0];
+  return {
+    customer: homeCustomer(customer),
+    site: publicSite(site),
+    used_today,
+    used_month,
+    providers: { email: providersStatus().email, sms: providersStatus().sms && Boolean(customer.phone) },
+    baseline: baseline.ok ? { ok: true, versionId: baseline.versionId } : { ok: false, error: baseline.error },
+    latest,
+    versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
+    requests: requests.map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
   };
 }
 
@@ -92,33 +125,55 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   const customer = await getCustomer(session.customerId);
   if (!customer) return json({ error: "Sign in required." }, 401, [clearedSessionCookie(requestSecure(request))]);
 
+  const sites = await listSites(customer.id);
+
   if ((route === "me" || route === "") && method === "GET") {
-    const now = new Date();
-    const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"));
-    const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"));
-    const baseline = await ensureBaseline(customer.id).catch((err) => ({ ok: false as const, error: err instanceof Error ? err.message : "export failed" }));
-    const versions = await listVersions(customer.id);
-    const requests = await listRequests(customer.id);
-    const latest = versions.find((v) => v.kind === "published") || versions.find((v) => v.kind === "baseline") || versions[0];
+    const url = new URL(request.url);
+    const qSite = url.searchParams.get("site") || "";
+    if (qSite) {
+      const site = await assertSiteOwner(qSite, customer.id);
+      if (!site) return json({ error: "That site is not on this account." }, 404);
+      return json(await siteHome(customer, site));
+    }
+    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: sites.map(publicSite) });
     return json({
       customer: homeCustomer(customer),
-      used_today,
-      used_month,
+      sites: sites.map(publicSite),
+      pick: sites.length > 1,
+      used_today: 0,
+      used_month: 0,
+      versions: [],
+      requests: [],
       providers: { email: providersStatus().email, sms: providersStatus().sms && Boolean(customer.phone) },
-      baseline: baseline.ok ? { ok: true, versionId: baseline.versionId } : { ok: false, error: baseline.error },
-      latest,
-      versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
-      requests: requests.map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
     });
+  }
+
+  const siteRoute = /^site\/([a-z0-9]{8,32})$/.exec(route);
+  if (siteRoute && method === "GET") {
+    const site = await assertSiteOwner(siteRoute[1]!, customer.id);
+    if (!site) return json({ error: "That site is not on this account." }, 404);
+    return json(await siteHome(customer, site));
+  }
+
+  async function readSiteId(request: Request, extra?: Record<string, unknown>): Promise<string> {
+    const url = new URL(request.url);
+    const fromQuery = url.searchParams.get("site") || "";
+    if (fromQuery) return fromQuery;
+    if (typeof extra?.site === "string") return extra.site;
+    if (typeof extra?.site_id === "string") return extra.site_id;
+    if (sites.length === 1) return sites[0]!.id;
+    return "";
   }
 
   if (route === "request" && method === "POST") {
     const ctype = request.headers.get("content-type") || "";
     let text = "";
+    let posted: Record<string, unknown> = {};
     let image: { name: string; type: string; bytes: Buffer } | undefined;
     if (ctype.includes("multipart/form-data")) {
       const form = await request.formData();
       text = String(form.get("text") ?? "");
+      posted = { site: String(form.get("site") ?? form.get("site_id") ?? "") };
       const file = form.get("image");
       if (file && typeof file === "object" && "arrayBuffer" in file) {
         const buf = Buffer.from(await (file as File).arrayBuffer());
@@ -126,20 +181,23 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
         if (buf.length) image = { name: ((file as File).name || "upload").slice(0, 40), type: (file as File).type || "application/octet-stream", bytes: buf };
       }
     } else {
-      const body = (await request.json().catch(() => ({}))) as { text?: unknown };
-      text = typeof body.text === "string" ? body.text : "";
+      posted = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      text = typeof posted.text === "string" ? posted.text : "";
     }
     const wish = clipRequest(text);
     if (!wish) return json({ error: "Tell us what you would like to change." }, 400);
+    const siteId = await readSiteId(request, posted);
+    const site = siteId ? await assertSiteOwner(siteId, customer.id) : undefined;
+    if (!site) return json({ error: "Choose a site first." }, 400);
     const now = new Date();
-    const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"));
-    const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"));
-    if (used_today >= (customer.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: "You have reached today's change limit. Try again tomorrow." }, 429);
-    if (used_month >= (customer.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
-    const rec = await saveRequest(customer.id, wish);
+    const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"), site.id);
+    const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"), site.id);
+    if (used_today >= (site.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: "You have reached today's change limit. Try again tomorrow." }, 429);
+    if (used_month >= (site.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
+    const rec = await saveRequest(customer.id, wish, site.id);
     if (image) await saveRequestImage(rec.id, image.name, image.type, image.bytes);
-    await writeAudit(customer.id, "customer", "request", rec.id, "");
-    const result = await applyChange(customer.id, rec.id, wish);
+    await writeAudit(customer.id, "customer", "request", rec.id, "", site.id);
+    const result = await applyChange(customer.id, rec.id, wish, site.id);
     if (!result.ok) {
       await updateRequest(rec.id, { status: "failed", summary: result.error });
       return json({ error: result.error, request: { ...rec, status: "failed", summary: result.error } }, 400);
@@ -159,9 +217,12 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       if (!rec || rec.customer_id !== customer.id) return json({ error: "No such request." }, 404);
       if (action === "approve" && method === "POST") {
         if (!rec.preview_version_id) return json({ error: "This request has no preview to publish yet." }, 400);
-        const result = await publishVersion({ customerId: customer.id, versionId: rec.preview_version_id, requestId: rec.id });
+        const site = rec.site_id ? await assertSiteOwner(rec.site_id, customer.id) : await primarySite(customer.id);
+        if (!site) return json({ error: "That site is not on this account." }, 404);
+        if (site.preview_only) return json({ error: "This site is preview only until hosting details are added." }, 400);
+        const result = await publishVersion({ customerId: customer.id, versionId: rec.preview_version_id, requestId: rec.id, siteId: site.id });
         if (!result.ok) return json({ error: result.error }, 400);
-        await writeAudit(customer.id, "customer", "publish.approve", rec.id);
+        await writeAudit(customer.id, "customer", "publish.approve", rec.id, "", site.id);
         return json({ ok: true, uploaded: result.uploaded.length, liveOk: result.liveOk, backupN: result.backupN });
       }
       if (action === "discard" && method === "POST") {
@@ -172,9 +233,15 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       if (!action && method === "GET") return json({ request: rec });
     }
     if (kind === "rollback" && method === "POST") {
-      const result = await rollbackTo({ customerId: customer.id, versionId: id });
+      const { getVersion } = await import("./db.server.ts");
+      const ver = await getVersion(id);
+      if (!ver || ver.customer_id !== customer.id) return json({ error: "No such version." }, 404);
+      const site = ver.site_id ? await assertSiteOwner(ver.site_id, customer.id) : await primarySite(customer.id);
+      if (!site) return json({ error: "That site is not on this account." }, 404);
+      if (site.preview_only) return json({ error: "This site is preview only until hosting details are added." }, 400);
+      const result = await rollbackTo({ customerId: customer.id, versionId: id, siteId: site.id });
       if (!result.ok) return json({ error: result.error }, 400);
-      await writeAudit(customer.id, "customer", "rollback", id);
+      await writeAudit(customer.id, "customer", "rollback", id, "", site.id);
       return json({ ok: true, uploaded: result.uploaded.length, backupN: result.backupN });
     }
   }

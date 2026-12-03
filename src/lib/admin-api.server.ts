@@ -149,6 +149,18 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     return json({ id, qa: site?.polish?.qa ?? null, name: site?.design?.name ?? site?.name ?? "" });
   }
 
+  // Round 21: mailing list (secret admin path only; never public).
+  if (route === "mailing" || route === "mailing.csv" || route.startsWith("mailing/")) {
+    const { handleMailingAdmin } = await import("@/lib/mailing-list-admin.server");
+    try {
+      return await handleMailingAdmin(request, route, method);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+      console.error(`[admin] ${route} failed: ${msg}`);
+      return json({ error: "The mailing list did not answer. Try again." }, 500);
+    }
+  }
+
   // Round 20: customer portal records (hosting passwords encrypted, never returned).
   if (route === "customers" || route.startsWith("customer/")) {
     const { handleCustomersAdmin } = await import("@/lib/portal/admin-api.server");

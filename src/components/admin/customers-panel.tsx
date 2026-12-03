@@ -20,6 +20,24 @@ type Customer = {
   used_today?: number;
   used_month?: number;
   created_at: string;
+  site_count?: number;
+  sites?: SiteRow[];
+};
+
+type SiteRow = {
+  id: string;
+  customer_id: string;
+  made_site_id: string;
+  live_domain: string;
+  host: string;
+  port: number;
+  username: string;
+  has_password: boolean;
+  web_root: string;
+  daily_limit: number;
+  monthly_limit: number;
+  preview_only: boolean;
+  created_at: string;
 };
 
 type Form = {
@@ -67,6 +85,42 @@ const toForm = (c: Customer): Form => ({
   monthly_limit: String(c.monthly_limit || 50),
 });
 
+type SiteForm = {
+  made_site_id: string;
+  live_domain: string;
+  host: string;
+  port: string;
+  username: string;
+  password: string;
+  web_root: string;
+  daily_limit: string;
+  monthly_limit: string;
+};
+
+const BLANK_SITE: SiteForm = {
+  made_site_id: "",
+  live_domain: "",
+  host: "",
+  port: "22",
+  username: "",
+  password: "",
+  web_root: "/public_html",
+  daily_limit: "10",
+  monthly_limit: "50",
+};
+
+const toSiteForm = (s: SiteRow): SiteForm => ({
+  made_site_id: s.made_site_id,
+  live_domain: s.live_domain,
+  host: s.host,
+  port: String(s.port || 22),
+  username: s.username,
+  password: "",
+  web_root: s.web_root || "/public_html",
+  daily_limit: String(s.daily_limit || 10),
+  monthly_limit: String(s.monthly_limit || 50),
+});
+
 const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg";
 
 export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
@@ -80,6 +134,9 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
   const [issued, setIssued] = useState<{ email: string; code: string; link: string } | null>(null);
   const [copied, setCopied] = useState("");
   const [problems, setProblems] = useState<{ store?: string | null; session?: string | null; cred?: string | null; providers?: { email: boolean; sms: boolean; session: boolean; creds: boolean } }>({});
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [siteForm, setSiteForm] = useState<SiteForm>(BLANK_SITE);
+  const [editingSite, setEditingSite] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -105,6 +162,9 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
     setError("");
     const row = rows.find((r) => r.id === id);
     setForm(row ? toForm(row) : BLANK);
+    setLinkOpen(false);
+    setEditingSite("");
+    setSiteForm(BLANK_SITE);
   }
 
   async function save(event: FormEvent) {
@@ -174,6 +234,54 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openLink(customerId: string, site?: SiteRow) {
+    setEditing(customerId);
+    setLinkOpen(true);
+    setEditingSite(site?.id ?? "");
+    setSiteForm(site ? toSiteForm(site) : BLANK_SITE);
+    setError("");
+    setNotice("");
+  }
+
+  async function saveSite(event: FormEvent) {
+    event.preventDefault();
+    if (!editing || editing === "new") return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = { ...siteForm, port: Number(siteForm.port), daily_limit: Number(siteForm.daily_limit), monthly_limit: Number(siteForm.monthly_limit) };
+      const path = editingSite ? `customer/${editing}/site/${editingSite}` : `customer/${editing}/sites`;
+      const res = await call<{ site?: SiteRow; error?: string }>(path, { method: "POST", body });
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Could not save the site.");
+      setNotice(editingSite ? "Site saved. The password (if entered) is stored encrypted." : "Site linked. The password (if entered) is stored encrypted.");
+      setSiteForm(BLANK_SITE);
+      setEditingSite("");
+      setLinkOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the site.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testSite(customerId: string, siteId: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await call<{ entries?: string[]; error?: string }>(`customer/${customerId}/site/${siteId}/test`, { method: "POST", body: siteForm.password && editingSite === siteId ? { password: siteForm.password } : {} });
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Connection failed.");
+      setNotice(`Connected. Web root has ${res.data.entries?.length ?? 0} entries.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Connection failed.");
     } finally {
       setBusy(false);
     }
@@ -273,6 +381,56 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
         </form>
       ) : null}
 
+      {editing && editing !== "new" ? (
+        <section className="mt-4 rounded-xl border border-border bg-surface p-5" data-customer-sites>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-xl text-ink">Sites for this customer</h2>
+            <button type="button" onClick={() => openLink(editing)} disabled={busy} data-site-link-new className="h-9 rounded-md border border-border px-3 text-sm font-medium">
+              Link another site
+            </button>
+          </div>
+          <p className="mt-1 text-sm text-muted">One email can own several made sites, domains and hosting targets. A site without hosting is preview only (no publish).</p>
+          <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+            {(rows.find((r) => r.id === editing)?.sites ?? []).map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-site-row={s.id}>
+                <span className="min-w-0">
+                  <span className="font-medium">{s.live_domain || (s.made_site_id ? `made/${s.made_site_id}` : "Unnamed site")}</span>
+                  <span className="block text-xs text-muted">
+                    {s.host ? `${s.username}@${s.host}:${s.port}` : "no hosting"} · {s.has_password ? "password saved" : "no password"} {s.preview_only ? "· preview only" : ""}
+                  </span>
+                </span>
+                <span className="flex gap-3">
+                  <button type="button" onClick={() => openLink(editing, s)} className="text-sm underline">Edit</button>
+                  <button type="button" onClick={() => void testSite(editing, s.id)} disabled={busy || !s.host} className="text-sm underline disabled:opacity-40">Test</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {linkOpen ? (
+            <form onSubmit={(e) => void saveSite(e)} className="mt-4 space-y-3" data-site-form>
+              <h3 className="text-sm font-semibold">{editingSite ? "Edit site" : "Link another site"}</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(["made_site_id", "live_domain", "host", "port", "username", "web_root", "daily_limit", "monthly_limit"] as const).map((k) => (
+                  <label key={k} className="block text-sm font-medium text-ink">
+                    {{ made_site_id: "Made site id", live_domain: "Live domain", host: "Host (leave blank for preview only)", port: "Port", username: "Username", web_root: "Web root", daily_limit: "Daily change limit", monthly_limit: "Monthly change limit" }[k]}
+                    <input value={siteForm[k]} onChange={(e) => setSiteForm((f) => ({ ...f, [k]: e.target.value }))} className={input} data-site-field={k} autoComplete="off" />
+                  </label>
+                ))}
+                <label className="block text-sm font-medium text-ink">
+                  Password
+                  <input type="password" value={siteForm.password} onChange={(e) => setSiteForm((f) => ({ ...f, password: e.target.value }))} className={input} data-site-field="password" autoComplete="new-password" placeholder={editingSite ? "Leave blank to keep the saved password" : ""} />
+                  <span className="mt-1 block text-xs font-normal text-muted">Stored encrypted. Never shown again.</span>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" disabled={busy} data-site-save className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-ink disabled:opacity-40">{busy ? "Saving…" : editingSite ? "Save site" : "Link site"}</button>
+                <button type="button" onClick={() => { setLinkOpen(false); setEditingSite(""); }} className="h-10 px-3 text-sm underline">Cancel</button>
+              </div>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="mt-6 overflow-x-auto rounded-xl border border-border">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-surface text-xs uppercase text-muted">
@@ -303,6 +461,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
                   <td className="px-3 py-3">
                     {c.live_domain || "—"}
                     {c.made_site_id ? <span className="block text-xs text-muted">made/{c.made_site_id}</span> : <span className="block text-xs text-muted">no made site (import later)</span>}
+                    {(c.site_count ?? 1) > 1 ? <span className="block text-xs font-medium text-ink" data-customer-site-count>{c.site_count} sites</span> : null}
                   </td>
                   <td className="px-3 py-3 text-xs">
                     {c.host ? `${c.username}@${c.host}:${c.port}` : "not set"}

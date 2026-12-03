@@ -53,7 +53,13 @@ export type Lead = {
   notify_status: string;
   lead_status: LeadStatus;
   notes: LeadNote[];
+  /** null = older lead, consent unknown. Service email is not gated on this. */
+  marketing_consent: boolean | null;
+  marketing_consent_at: string;
+  marketing_consent_text: string;
+  marketing_consent_version: string;
 };
+
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]+/g, " ").trim().slice(0, max) : "");
 /** Only http(s) links (or this site's own /made/… paths) are kept: they are shown as links in the admin panel. */
@@ -74,7 +80,7 @@ const record = (v: unknown, n: number, keyOk: RegExp, each: number): Record<stri
   return out;
 };
 
-export type LeadInput = Pick<Lead, "id" | "mode" | "name" | "email" | "phone" | "source" | "what" | "location" | "style" | "domain_choice" | "chosen_domain" | "domain_status" | "logo_source" | "logo_url" | "change_requests" | "looks" | "extras" | "attribution"> & { pick: LeadPick };
+export type LeadInput = Pick<Lead, "id" | "mode" | "name" | "email" | "phone" | "source" | "what" | "location" | "style" | "domain_choice" | "chosen_domain" | "domain_status" | "logo_source" | "logo_url" | "change_requests" | "looks" | "extras" | "attribution"> & { pick: LeadPick; marketing_consent?: boolean; marketing_consent_text?: string; marketing_consent_version?: string };
 
 export function newLeadId(): string {
   const bytes = new Uint8Array(12);
@@ -115,6 +121,9 @@ export function cleanLeadInput(raw: unknown): LeadInput {
       .filter((l) => l.name),
     extras: record(r.extras, 30, /^[a-z0-9_]{1,40}$/, 1500),
     attribution: record(r.attribution, 12, /^[a-z0-9_]{1,30}$/, 300),
+    marketing_consent: r.marketing_consent === true || r.marketing_consent === "true" || r.marketing_consent === "1",
+    marketing_consent_text: str(r.marketing_consent_text, 300),
+    marketing_consent_version: str(r.marketing_consent_version, 20),
     pick: {
       look_id: /^[a-f0-9]{16}$/.test(str(pickRaw.look_id, 20)) ? str(pickRaw.look_id, 20) : "",
       look: str(pickRaw.look, 120),
@@ -178,7 +187,7 @@ export function chicagoShort(iso: string): string {
   const year = (x: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric" }).format(x);
   return new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...(year(d) === year(new Date()) ? {} : { year: "numeric" }), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
 }
-function chicagoIso(iso: string): string {
+export function chicagoIso(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d).map((x) => [x.type, x.value]));

@@ -1,6 +1,7 @@
 /**
  * Round 20 — customer portal types (pure). A customer who bought domain+hosting
- * signs in and manages one live site. Hosting passwords never appear here.
+ * signs in and can manage several made sites / domains / hosting targets.
+ * Hosting passwords never appear here.
  */
 
 export const PORTAL_COOKIE = "rmg_portal";
@@ -41,7 +42,32 @@ export type CustomerPublic = {
 export type CustomerAdmin = CustomerPublic & {
   used_today: number;
   used_month: number;
+  site_count?: number;
+  sites?: SitePublic[];
 };
+
+/** One made site / domain / hosting target owned by a customer. */
+export type SitePublic = {
+  id: string;
+  customer_id: string;
+  made_site_id: string;
+  live_domain: string;
+  host: string;
+  protocol: "sftp";
+  port: number;
+  username: string;
+  has_password: boolean;
+  web_root: string;
+  daily_limit: number;
+  monthly_limit: number;
+  /** True when host or password is missing — preview and history only, no publish. */
+  preview_only: boolean;
+  created_at: string;
+};
+
+export function sitePreviewOnly(s: { host: string; has_password: boolean }): boolean {
+  return !s.host.trim() || !s.has_password;
+}
 
 export type PortalFile = { path: string; type: string; bytes: Buffer; sha256: string };
 

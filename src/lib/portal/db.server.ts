@@ -5,8 +5,8 @@
  */
 import type { Sql } from "@/lib/db";
 import { env } from "@/lib/env.server";
-import type { ChangeRequestPublic, CustomerPublic, PortalFile, RequestStatus, VersionKind, VersionPublic } from "./types.ts";
-import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT } from "./types.ts";
+import type { ChangeRequestPublic, CustomerPublic, PortalFile, RequestStatus, SitePublic, VersionKind, VersionPublic } from "./types.ts";
+import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, sitePreviewOnly } from "./types.ts";
 import { fileSha256, newId, normalizeEmail, normalizePhone, EMAIL_RE } from "./crypto.ts";
 
 export function portalStoreProblem(): string | null {
@@ -127,6 +127,7 @@ export async function portalSql(): Promise<Sql> {
     for (const stmt of SCHEMA.split(";").map((s) => s.trim()).filter(Boolean)) {
       await sql.query(stmt);
     }
+    await migrateToSites(sql);
     return sql;
   })().catch((err) => {
     ready = null;
@@ -160,6 +161,174 @@ function iso(v: unknown): string {
   return String(v ?? "");
 }
 
+const SITES_DDL = `
+create table if not exists portal_sites (
+  id text primary key,
+  customer_id text not null references portal_customers(id) on delete cascade,
+  made_site_id text not null default '',
+  live_domain text not null default '',
+  host text not null default '',
+  protocol text not null default 'sftp',
+  port integer not null default 22,
+  username text not null default '',
+  password_cipher text not null default '',
+  web_root text not null default '/public_html',
+  daily_limit integer not null default 10,
+  monthly_limit integer not null default 50,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists portal_sites_customer on portal_sites (customer_id, created_at);
+`;
+
+/** Idempotent r20 → r21: one portal_sites row per existing customer, site_id on versions/requests/audit. No data loss. */
+export async function migrateToSites(sql: Sql): Promise<{ customers: number; sites_created: number }> {
+  for (const stmt of SITES_DDL.split(";").map((s) => s.trim()).filter(Boolean)) await sql.query(stmt);
+  await sql.query(`alter table portal_versions add column if not exists site_id text not null default ''`);
+  await sql.query(`alter table portal_requests add column if not exists site_id text not null default ''`);
+  await sql.query(`alter table portal_audit add column if not exists site_id text not null default ''`);
+  const orphans = await sql.query(`select * from portal_customers c where not exists (select 1 from portal_sites s where s.customer_id = c.id)`);
+  for (const c of orphans) {
+    await sql.query(
+      `insert into portal_sites (id, customer_id, made_site_id, live_domain, host, protocol, port, username, password_cipher, web_root, daily_limit, monthly_limit, created_at, updated_at)
+       values ($1,$2,$3,$4,$5,coalesce($6,'sftp'),$7,$8,$9,$10,$11,$12,coalesce($13, now()), coalesce($14, now()))`,
+      [newId(8), String(c.id), String(c.made_site_id ?? ""), String(c.live_domain ?? ""), String(c.host ?? ""), String(c.protocol ?? "sftp"), Number(c.port ?? 22) || 22, String(c.username ?? ""), String(c.password_cipher ?? ""), String(c.web_root || "/public_html"), Number(c.daily_limit ?? DEFAULT_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT, Number(c.monthly_limit ?? DEFAULT_MONTHLY_LIMIT) || DEFAULT_MONTHLY_LIMIT, c.created_at ?? null, c.updated_at ?? null],
+    );
+  }
+  await sql.query(`update portal_versions v set site_id = (select s.id from portal_sites s where s.customer_id = v.customer_id order by s.created_at asc limit 1) where v.site_id = '' or v.site_id is null`);
+  await sql.query(`update portal_requests v set site_id = (select s.id from portal_sites s where s.customer_id = v.customer_id order by s.created_at asc limit 1) where v.site_id = '' or v.site_id is null`);
+  await sql.query(`update portal_audit v set site_id = coalesce((select s.id from portal_sites s where s.customer_id = v.customer_id order by s.created_at asc limit 1), '') where v.site_id = '' or v.site_id is null`);
+  try { await sql.query(`alter table portal_versions drop constraint if exists portal_versions_customer_id_n_key`); } catch { /* already dropped or named differently */ }
+  await sql.query(`create unique index if not exists portal_versions_site_id_n_key on portal_versions (site_id, n)`);
+  return { customers: orphans.length, sites_created: orphans.length };
+}
+
+function rowToSite(r: Record<string, unknown>): SitePublic {
+  const has_password = Boolean(r.password_cipher);
+  const host = String(r.host ?? "");
+  return {
+    id: String(r.id),
+    customer_id: String(r.customer_id),
+    made_site_id: String(r.made_site_id ?? ""),
+    live_domain: String(r.live_domain ?? ""),
+    host,
+    protocol: "sftp",
+    port: Number(r.port ?? 22) || 22,
+    username: String(r.username ?? ""),
+    has_password,
+    web_root: String(r.web_root || "/public_html"),
+    daily_limit: Number(r.daily_limit ?? DEFAULT_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT,
+    monthly_limit: Number(r.monthly_limit ?? DEFAULT_MONTHLY_LIMIT) || DEFAULT_MONTHLY_LIMIT,
+    preview_only: sitePreviewOnly({ host, has_password }),
+    created_at: iso(r.created_at),
+  };
+}
+
+function mergeFirstSite(customer: CustomerPublic, site: SitePublic | undefined, cipher = ""): CustomerPublic & { password_cipher: string } {
+  if (!site) return { ...customer, password_cipher: cipher };
+  return {
+    ...customer,
+    made_site_id: site.made_site_id,
+    live_domain: site.live_domain,
+    host: site.host,
+    protocol: "sftp",
+    port: site.port,
+    username: site.username,
+    has_password: site.has_password,
+    web_root: site.web_root,
+    daily_limit: site.daily_limit,
+    monthly_limit: site.monthly_limit,
+    password_cipher: cipher,
+  };
+}
+
+export type SiteInput = {
+  made_site_id?: unknown;
+  live_domain?: unknown;
+  host?: unknown;
+  port?: unknown;
+  username?: unknown;
+  password?: unknown;
+  web_root?: unknown;
+  daily_limit?: unknown;
+  monthly_limit?: unknown;
+};
+
+export function parseSiteInput(body: SiteInput): { ok: true; data: ParsedSite } | { ok: false; error: string } {
+  const made = String(body.made_site_id ?? "").trim().toLowerCase();
+  if (made && !/^[a-f0-9]{16}$/.test(made)) return { ok: false, error: "The made site id should be 16 hex characters." };
+  const live = String(body.live_domain ?? "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").slice(0, 120);
+  const host = String(body.host ?? "").trim().slice(0, 120);
+  const port = Math.min(65535, Math.max(1, Number(body.port ?? 22) || 22));
+  const username = String(body.username ?? "").trim().slice(0, 80);
+  const password = typeof body.password === "string" && body.password ? body.password : undefined;
+  const web_root = (String(body.web_root ?? "").trim() || "/public_html").slice(0, 200);
+  const daily_limit = Math.min(100, Math.max(1, Number(body.daily_limit ?? DEFAULT_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT));
+  const monthly_limit = Math.min(500, Math.max(1, Number(body.monthly_limit ?? DEFAULT_MONTHLY_LIMIT) || DEFAULT_MONTHLY_LIMIT));
+  return { ok: true, data: { made_site_id: made, live_domain: live, host, protocol: "sftp" as const, port, username, password, web_root, daily_limit, monthly_limit } };
+}
+
+export async function listSites(customerId: string): Promise<SitePublic[]> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_sites where customer_id = $1 order by created_at asc", [customerId]);
+  return rows.map(rowToSite);
+}
+
+export async function getSite(id: string): Promise<(SitePublic & { password_cipher: string }) | undefined> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_sites where id = $1", [id]);
+  const r = rows[0];
+  return r ? { ...rowToSite(r), password_cipher: String(r.password_cipher ?? "") } : undefined;
+}
+
+/** First site for a customer (r20 compatibility). */
+export async function primarySite(customerId: string): Promise<(SitePublic & { password_cipher: string }) | undefined> {
+  const sites = await listSites(customerId);
+  if (!sites[0]) return undefined;
+  return getSite(sites[0].id);
+}
+
+export async function assertSiteOwner(siteId: string, customerId: string): Promise<(SitePublic & { password_cipher: string }) | undefined> {
+  const site = await getSite(siteId);
+  if (!site || site.customer_id !== customerId) return undefined;
+  return site;
+}
+
+async function insertSiteRow(customerId: string, data: ParsedSite, cipher: string): Promise<SitePublic> {
+  const sql = await portalSql();
+  const id = newId(8);
+  await sql.query(
+    `insert into portal_sites (id, customer_id, made_site_id, live_domain, host, protocol, port, username, password_cipher, web_root, daily_limit, monthly_limit)
+     values ($1,$2,$3,$4,$5,'sftp',$6,$7,$8,$9,$10,$11)`,
+    [id, customerId, data.made_site_id, data.live_domain, data.host, data.port, data.username, cipher, data.web_root, data.daily_limit, data.monthly_limit],
+  );
+  const row = await getSite(id);
+  if (!row) throw new Error("Could not link the site.");
+  return row;
+}
+
+export async function createSite(customerId: string, data: ParsedSite, cipher: string): Promise<SitePublic> {
+  const owner = await getCustomer(customerId);
+  if (!owner) throw new Error("No such customer.");
+  return insertSiteRow(customerId, data, cipher);
+}
+
+export async function updateSite(id: string, data: ParsedSite, cipher: string | undefined): Promise<SitePublic | undefined> {
+  const sql = await portalSql();
+  const existing = await getSite(id);
+  if (!existing) return undefined;
+  const nextCipher = cipher !== undefined ? cipher : existing.password_cipher;
+  await sql.query(
+    `update portal_sites set made_site_id=$2, live_domain=$3, host=$4, port=$5, username=$6, password_cipher=$7, web_root=$8, daily_limit=$9, monthly_limit=$10, updated_at=now() where id=$1`,
+    [id, data.made_site_id, data.live_domain, data.host, data.port, data.username, nextCipher, data.web_root, data.daily_limit, data.monthly_limit],
+  );
+  return getSite(id);
+}
+
+
+export type ParsedCustomer = Omit<CustomerPublic, "id" | "has_password" | "created_at"> & { password?: string };
+export type ParsedSite = Omit<SitePublic, "id" | "customer_id" | "has_password" | "preview_only" | "created_at"> & { password?: string };
+
 export type CustomerInput = {
   name?: unknown;
   email?: unknown;
@@ -175,7 +344,7 @@ export type CustomerInput = {
   monthly_limit?: unknown;
 };
 
-export function parseCustomerInput(body: CustomerInput): { ok: true; data: Omit<CustomerPublic, "id" | "has_password" | "created_at"> & { password?: string } } | { ok: false; error: string } {
+export function parseCustomerInput(body: CustomerInput): { ok: true; data: ParsedCustomer } | { ok: false; error: string } {
   const name = String(body.name ?? "").trim().slice(0, 80);
   const email = normalizeEmail(String(body.email ?? ""));
   const phone = normalizePhone(String(body.phone ?? ""));
@@ -195,27 +364,38 @@ export function parseCustomerInput(body: CustomerInput): { ok: true; data: Omit<
   return { ok: true, data: { name, email, phone, made_site_id: made, live_domain: live, host, protocol: "sftp", port, username, password, web_root, daily_limit, monthly_limit } };
 }
 
-export async function listCustomers(): Promise<CustomerPublic[]> {
+export async function listCustomers(): Promise<(CustomerPublic & { site_count: number; sites: SitePublic[] })[]> {
   const sql = await portalSql();
   const rows = await sql.query("select * from portal_customers order by created_at desc");
-  return rows.map(rowToCustomer);
+  const out: (CustomerPublic & { site_count: number; sites: SitePublic[] })[] = [];
+  for (const r of rows) {
+    const sites = await listSites(String(r.id));
+    const { password_cipher: _drop, ...publicMerged } = mergeFirstSite(rowToCustomer(r), sites[0], "");
+    out.push({ ...publicMerged, site_count: sites.length, sites });
+  }
+  return out;
 }
 
-export async function getCustomer(id: string): Promise<(CustomerPublic & { password_cipher: string }) | undefined> {
+export async function getCustomer(id: string): Promise<(CustomerPublic & { password_cipher: string; site_count: number; sites: SitePublic[] }) | undefined> {
   const sql = await portalSql();
   const rows = await sql.query("select * from portal_customers where id = $1", [id]);
   const r = rows[0];
-  return r ? { ...rowToCustomer(r), password_cipher: String(r.password_cipher ?? "") } : undefined;
+  if (!r) return undefined;
+  const sites = await listSites(String(r.id));
+  const first = sites[0] ? await getSite(sites[0].id) : undefined;
+  const merged = mergeFirstSite(rowToCustomer(r), first, first?.password_cipher ?? String(r.password_cipher ?? ""));
+  return { ...merged, site_count: sites.length, sites };
 }
 
-export async function getCustomerByEmail(email: string): Promise<(CustomerPublic & { password_cipher: string }) | undefined> {
+export async function getCustomerByEmail(email: string): Promise<(CustomerPublic & { password_cipher: string; site_count: number; sites: SitePublic[] }) | undefined> {
   const sql = await portalSql();
   const rows = await sql.query("select * from portal_customers where email = $1", [normalizeEmail(email)]);
   const r = rows[0];
-  return r ? { ...rowToCustomer(r), password_cipher: String(r.password_cipher ?? "") } : undefined;
+  if (!r) return undefined;
+  return getCustomer(String(r.id));
 }
 
-export async function createCustomer(data: ReturnType<typeof parseCustomerInput> extends { ok: true; data: infer D } ? D : never, cipher: string): Promise<CustomerPublic> {
+export async function createCustomer(data: ParsedCustomer, cipher: string): Promise<CustomerPublic> {
   const sql = await portalSql();
   const id = newId(8);
   try {
@@ -229,12 +409,13 @@ export async function createCustomer(data: ReturnType<typeof parseCustomerInput>
     if (/unique|duplicate/i.test(msg)) throw new Error("A customer with that email already exists.");
     throw err;
   }
+  await insertSiteRow(id, data, cipher);
   const row = await getCustomer(id);
   if (!row) throw new Error("Could not create the customer.");
   return row;
 }
 
-export async function updateCustomer(id: string, data: ReturnType<typeof parseCustomerInput> extends { ok: true; data: infer D } ? D : never, cipher: string | undefined): Promise<CustomerPublic | undefined> {
+export async function updateCustomer(id: string, data: ParsedCustomer, cipher: string | undefined): Promise<CustomerPublic | undefined> {
   const sql = await portalSql();
   const existing = await getCustomer(id);
   if (!existing) return undefined;
@@ -248,6 +429,12 @@ export async function updateCustomer(id: string, data: ReturnType<typeof parseCu
     const msg = err instanceof Error ? err.message : "";
     if (/unique|duplicate/i.test(msg)) throw new Error("A customer with that email already exists.");
     throw err;
+  }
+  const first = await primarySite(id);
+  if (first) {
+    await updateSite(first.id, data, cipher);
+  } else {
+    await insertSiteRow(id, data, nextCipher);
   }
   return getCustomer(id);
 }
@@ -282,15 +469,16 @@ export async function updateCode(id: string, patch: { used_at?: string; attempts
   else if (patch.attempts !== undefined) await sql.query(`update portal_login_codes set attempts = $2 where id = $1`, [id, patch.attempts]);
 }
 
-export async function writeAudit(customerId: string, actor: "customer" | "admin" | "system", action: string, detail: string, ipHash = ""): Promise<void> {
+export async function writeAudit(customerId: string, actor: "customer" | "admin" | "system", action: string, detail: string, ipHash = "", siteId = ""): Promise<void> {
   const sql = await portalSql();
-  await sql.query(`insert into portal_audit (id, customer_id, actor, action, detail, ip_hash) values ($1,$2,$3,$4,$5,$6)`, [
+  await sql.query(`insert into portal_audit (id, customer_id, actor, action, detail, ip_hash, site_id) values ($1,$2,$3,$4,$5,$6,$7)`, [
     newId(8),
     customerId,
     actor,
     action.slice(0, 80),
     detail.slice(0, 400),
     ipHash,
+    siteId,
   ]);
 }
 
@@ -299,19 +487,22 @@ export async function listAudit(customerId: string, limit = 50) {
   return sql.query(`select id, customer_id, actor, action, detail, at from portal_audit where customer_id = $1 order by at desc limit $2`, [customerId, limit]);
 }
 
-export async function nextVersionN(customerId: string): Promise<number> {
+export async function nextVersionN(customerIdOrSiteId: string, siteId?: string): Promise<number> {
   const sql = await portalSql();
-  const rows = await sql.query<{ n: number }>(`select coalesce(max(n), 0) as n from portal_versions where customer_id = $1`, [customerId]);
+  const sid = siteId || customerIdOrSiteId;
+  const rows = await sql.query<{ n: number }>(`select coalesce(max(n), 0) as n from portal_versions where site_id = $1`, [sid]);
   return Number(rows[0]?.n ?? 0) + 1;
 }
 
-export async function saveVersion(customerId: string, kind: VersionKind, summary: string, files: PortalFile[], siteJson?: unknown): Promise<VersionPublic> {
+export async function saveVersion(customerId: string, kind: VersionKind, summary: string, files: PortalFile[], siteJson?: unknown, siteId?: string): Promise<VersionPublic> {
   const sql = await portalSql();
   const id = newId(8);
-  const n = await nextVersionN(customerId);
+  const site = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!site || site.customer_id !== customerId) throw new Error("That site is not on this account.");
+  const n = await nextVersionN(site.id);
   await sql.query(
-    `insert into portal_versions (id, customer_id, n, kind, summary, site_json) values ($1,$2,$3,$4,$5,$6)`,
-    [id, customerId, n, kind, summary.slice(0, 500), siteJson ? JSON.stringify(siteJson) : null],
+    `insert into portal_versions (id, customer_id, site_id, n, kind, summary, site_json) values ($1,$2,$3,$4,$5,$6,$7)`,
+    [id, customerId, site.id, n, kind, summary.slice(0, 500), siteJson ? JSON.stringify(siteJson) : null],
   );
   for (const f of files) {
     if (f.bytes.length > 6_000_000) continue;
@@ -320,7 +511,7 @@ export async function saveVersion(customerId: string, kind: VersionKind, summary
   return { id, n, kind, summary: summary.slice(0, 500), created_at: new Date().toISOString(), file_count: files.length };
 }
 
-export async function getVersion(id: string): Promise<(VersionPublic & { customer_id: string; site_json?: unknown }) | undefined> {
+export async function getVersion(id: string): Promise<(VersionPublic & { customer_id: string; site_id: string; site_json?: unknown }) | undefined> {
   const sql = await portalSql();
   const rows = await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where v.id = $1`, [id]);
   const r = rows[0];
@@ -328,6 +519,7 @@ export async function getVersion(id: string): Promise<(VersionPublic & { custome
   return {
     id: String(r.id),
     customer_id: String(r.customer_id),
+    site_id: String(r.site_id ?? ""),
     n: Number(r.n),
     kind: r.kind as VersionKind,
     summary: String(r.summary ?? ""),
@@ -337,19 +529,23 @@ export async function getVersion(id: string): Promise<(VersionPublic & { custome
   };
 }
 
-export async function latestVersion(customerId: string, kind?: VersionKind): Promise<VersionPublic | undefined> {
+export async function latestVersion(customerId: string, kind?: VersionKind, siteId?: string): Promise<VersionPublic | undefined> {
   const sql = await portalSql();
+  const scope = siteId ? `site_id = $1` : `customer_id = $1`;
+  const key = siteId || customerId;
   const rows = kind
-    ? await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where customer_id = $1 and kind = $2 order by n desc limit 1`, [customerId, kind])
-    : await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where customer_id = $1 order by n desc limit 1`, [customerId]);
+    ? await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where ${scope} and kind = $2 order by n desc limit 1`, [key, kind])
+    : await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where ${scope} order by n desc limit 1`, [key]);
   const r = rows[0];
   if (!r) return undefined;
   return { id: String(r.id), n: Number(r.n), kind: r.kind as VersionKind, summary: String(r.summary ?? ""), created_at: iso(r.created_at), file_count: Number(r.file_count ?? 0) };
 }
 
-export async function listVersions(customerId: string): Promise<VersionPublic[]> {
+export async function listVersions(customerId: string, siteId?: string): Promise<VersionPublic[]> {
   const sql = await portalSql();
-  const rows = await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where customer_id = $1 order by n desc`, [customerId]);
+  const rows = siteId
+    ? await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where site_id = $1 order by n desc`, [siteId])
+    : await sql.query(`select v.*, (select count(*) from portal_files f where f.version_id = v.id) as file_count from portal_versions v where customer_id = $1 order by n desc`, [customerId]);
   return rows.map((r) => ({ id: String(r.id), n: Number(r.n), kind: r.kind as VersionKind, summary: String(r.summary ?? ""), created_at: iso(r.created_at), file_count: Number(r.file_count ?? 0) }));
 }
 
@@ -366,14 +562,16 @@ export async function loadFile(versionId: string, path: string): Promise<PortalF
   return r ? { path: r.path, type: r.type, bytes: Buffer.from(r.data), sha256: r.sha256 } : undefined;
 }
 
-export async function saveRequest(customerId: string, text: string): Promise<ChangeRequestPublic> {
+export async function saveRequest(customerId: string, text: string, siteId?: string): Promise<ChangeRequestPublic> {
   const sql = await portalSql();
+  const site = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!site) throw new Error("That site is not on this account.");
   const id = newId(8);
-  await sql.query(`insert into portal_requests (id, customer_id, text, status) values ($1,$2,$3,'received')`, [id, customerId, text]);
+  await sql.query(`insert into portal_requests (id, customer_id, site_id, text, status) values ($1,$2,$3,$4,'received')`, [id, customerId, site.id, text]);
   return { id, text, status: "received", summary: "", preview_version_id: "", published_version_id: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
 }
 
-export async function getRequest(id: string): Promise<(ChangeRequestPublic & { customer_id: string }) | undefined> {
+export async function getRequest(id: string): Promise<(ChangeRequestPublic & { customer_id: string; site_id: string }) | undefined> {
   const sql = await portalSql();
   const rows = await sql.query(`select * from portal_requests where id = $1`, [id]);
   const r = rows[0];
@@ -381,6 +579,7 @@ export async function getRequest(id: string): Promise<(ChangeRequestPublic & { c
   return {
     id: String(r.id),
     customer_id: String(r.customer_id),
+    site_id: String(r.site_id ?? ""),
     text: String(r.text),
     status: r.status as RequestStatus,
     summary: String(r.summary ?? ""),
@@ -401,9 +600,11 @@ export async function updateRequest(id: string, patch: Partial<Pick<ChangeReques
   );
 }
 
-export async function listRequests(customerId: string): Promise<ChangeRequestPublic[]> {
+export async function listRequests(customerId: string, siteId?: string): Promise<(ChangeRequestPublic & { site_id?: string })[]> {
   const sql = await portalSql();
-  const rows = await sql.query(`select * from portal_requests where customer_id = $1 order by created_at desc`, [customerId]);
+  const rows = siteId
+    ? await sql.query(`select * from portal_requests where site_id = $1 order by created_at desc`, [siteId])
+    : await sql.query(`select * from portal_requests where customer_id = $1 order by created_at desc`, [customerId]);
   return rows.map((r) => ({
     id: String(r.id),
     text: String(r.text),
@@ -427,8 +628,10 @@ export async function loadRequestImages(requestId: string): Promise<{ name: stri
   return rows.map((r) => ({ name: r.name, type: r.type, bytes: Buffer.from(r.data) }));
 }
 
-export async function countRequestsSince(customerId: string, sinceIso: string): Promise<number> {
+export async function countRequestsSince(customerId: string, sinceIso: string, siteId?: string): Promise<number> {
   const sql = await portalSql();
-  const rows = await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where customer_id = $1 and created_at >= $2`, [customerId, sinceIso]);
+  const rows = siteId
+    ? await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where site_id = $1 and created_at >= $2`, [siteId, sinceIso])
+    : await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where customer_id = $1 and created_at >= $2`, [customerId, sinceIso]);
   return Number(rows[0]?.n ?? 0);
 }

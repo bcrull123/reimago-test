@@ -8,7 +8,7 @@ import { readAdjustments, readPhotoRequest } from "@/lib/preview/look-edit";
 import { cleanRequest } from "@/lib/preview/owner-request";
 import { REQUEST_MAX_CHARS, type PortalFile } from "./types.ts";
 import { exportStaticSite, changedPaths, summarizeDiff } from "./export.ts";
-import { latestVersion, loadFiles, saveVersion, updateRequest, getCustomer } from "./db.server.ts";
+import { latestVersion, loadFiles, saveVersion, updateRequest, primarySite, assertSiteOwner } from "./db.server.ts";
 import { readImage, readSite } from "@/lib/pages.server";
 
 export function clipRequest(text: string): string {
@@ -58,27 +58,29 @@ async function planWithAi(site: StoredSite, text: string): Promise<{ summary?: s
   }
 }
 
-export async function ensureBaseline(customerId: string): Promise<{ ok: true; versionId: string } | { ok: false; error: string }> {
-  const existing = await latestVersion(customerId);
+export async function ensureBaseline(customerId: string, siteId?: string): Promise<{ ok: true; versionId: string } | { ok: false; error: string }> {
+  const rec = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!rec || rec.customer_id !== customerId) return { ok: false, error: "That site is not on this account." };
+  const existing = await latestVersion(customerId, undefined, rec.id);
   if (existing) return { ok: true, versionId: existing.id };
-  const customer = await getCustomer(customerId);
-  if (!customer?.made_site_id) return { ok: false, error: "This customer has no made site to export yet. Link a made site id, or import files in a later round." };
-  const site = await readSite(customer.made_site_id);
+  if (!rec.made_site_id) return { ok: false, error: "This site has no made site to export yet. Link a made site id, or import files in a later round." };
+  const site = await readSite(rec.made_site_id);
   if (!site) return { ok: false, error: "The linked made site could not be found. Check the id." };
   const files = await exportStaticSite(site, (name) => readImage(site.id, name));
   if (!files.length) return { ok: false, error: "The site could not be exported (no finished pages)." };
-  const ver = await saveVersion(customerId, "baseline", "Initial export from the made site.", files, site);
+  const ver = await saveVersion(customerId, "baseline", "Initial export from the made site.", files, site, rec.id);
   return { ok: true, versionId: ver.id };
 }
 
-export async function applyChange(customerId: string, requestId: string, text: string): Promise<{ ok: true; summary: string; previewId: string } | { ok: false; error: string }> {
+export async function applyChange(customerId: string, requestId: string, text: string, siteId?: string): Promise<{ ok: true; summary: string; previewId: string } | { ok: false; error: string }> {
   const wish = clipRequest(text);
   if (!wish) return { ok: false, error: "Tell us what you would like to change." };
-  const base = await ensureBaseline(customerId);
+  const rec = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!rec || rec.customer_id !== customerId) return { ok: false, error: "That site is not on this account." };
+  const base = await ensureBaseline(customerId, rec.id);
   if (!base.ok) return base;
-  const customer = await getCustomer(customerId);
   const prevFiles = await loadFiles(base.versionId);
-  let site = customer?.made_site_id ? await readSite(customer.made_site_id) : undefined;
+  let site = rec.made_site_id ? await readSite(rec.made_site_id) : undefined;
   const notes: string[] = [];
   if (site) {
     const edits = applyTextEdits(site, wish);
@@ -113,7 +115,7 @@ export async function applyChange(customerId: string, requestId: string, text: s
   if (changedPaths(prevFiles, files).length) summaryParts.push(fileNote);
   else if (!notes.length) summaryParts.push("I could not apply a visible change automatically. The preview matches the current site — try a more specific request (exact words, hours, or a photo).");
   const summary = summaryParts.filter(Boolean).join("; ");
-  const ver = await saveVersion(customerId, "preview", summary, files, site);
+  const ver = await saveVersion(customerId, "preview", summary, files, site, rec.id);
   await updateRequest(requestId, { status: "preview", summary, preview_version_id: ver.id });
   return { ok: true, summary, previewId: ver.id };
 }

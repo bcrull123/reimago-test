@@ -8,11 +8,11 @@ import { credKeyFrom, encryptSecret } from "./crypto.ts";
 import { credKeyProblem, portalSessionProblem, providersStatus, requestLoginCode } from "./auth.server.ts";
 import { portalStoreProblem } from "./db.server.ts";
 import {
-  countRequestsSince, createCustomer, getCustomer, listAudit, listCustomers, listRequests, listVersions,
-  parseCustomerInput, updateCustomer, writeAudit,
+  assertSiteOwner, countRequestsSince, createCustomer, createSite, getCustomer, listAudit, listCustomers, listRequests, listSites, listVersions,
+  parseCustomerInput, parseSiteInput, updateCustomer, updateSite, writeAudit,
 } from "./db.server.ts";
 import { testCustomerConnection, importFromHost } from "./publish.server.ts";
-import type { CustomerPublic } from "./types.ts";
+import type { CustomerPublic, SitePublic } from "./types.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -89,6 +89,63 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
     }
   }
 
+  const siteRoute = /^customer\/([a-z0-9]{8,32})\/sites$/.exec(route);
+  if (siteRoute && method === "GET") {
+    const cid = siteRoute[1]!;
+    const row = await getCustomer(cid);
+    if (!row) return json({ error: "No such customer." }, 404);
+    return json({ sites: await listSites(cid) });
+  }
+  if (siteRoute && method === "POST") {
+    const cid = siteRoute[1]!;
+    const row = await getCustomer(cid);
+    if (!row) return json({ error: "No such customer." }, 404);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsed = parseSiteInput(body);
+    if (!parsed.ok) return json({ error: parsed.error }, 400);
+    const enc = encryptPassword(parsed.data.password);
+    if (!enc.ok) return json({ error: enc.error }, 503);
+    try {
+      const site = await createSite(cid, parsed.data, enc.cipher ?? "");
+      await writeAudit(cid, "admin", "site.create", site.live_domain || site.made_site_id || site.id, "", site.id);
+      return json({ ok: true, site });
+    } catch (err) {
+      return json({ error: err instanceof Error ? err.message : "Could not link the site." }, 400);
+    }
+  }
+
+  const oneSite = /^customer\/([a-z0-9]{8,32})\/site\/([a-z0-9]{8,32})(?:\/(test|import))?$/.exec(route);
+  if (oneSite) {
+    const customerId = oneSite[1]!;
+    const siteId = oneSite[2]!;
+    const siteAction = oneSite[3];
+    const site = await assertSiteOwner(siteId, customerId);
+    if (!site) return json({ error: "No such site." }, 404);
+    if (!siteAction && method === "GET") return json({ site });
+    if (!siteAction && method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const parsed = parseSiteInput(body);
+      if (!parsed.ok) return json({ error: parsed.error }, 400);
+      const enc = encryptPassword(parsed.data.password);
+      if (!enc.ok) return json({ error: enc.error }, 503);
+      const next = await updateSite(siteId, parsed.data, enc.cipher);
+      if (!next) return json({ error: "No such site." }, 404);
+      await writeAudit(customerId, "admin", "site.update", next.live_domain || next.id, "", siteId);
+      return json({ ok: true, site: next });
+    }
+    if (siteAction === "test" && method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { password?: string };
+      const override = typeof body.password === "string" && body.password ? body.password : undefined;
+      const result = await testCustomerConnection(customerId, override, siteId);
+      return result.ok ? json({ ok: true, entries: result.entries }) : json({ error: result.error }, 400);
+    }
+    if (siteAction === "import" && method === "POST") {
+      const result = await importFromHost(customerId, undefined, siteId);
+      return result.ok ? json({ ok: true, versionId: result.versionId, files: result.files }) : json({ error: result.error }, 400);
+    }
+    return json({ error: "Not found." }, 404);
+  }
+
   const one = /^customer\/([a-z0-9]{8,32})(?:\/(code|test|import|audit))?$/.exec(route);
   if (!one) return json({ error: "Not found." }, 404);
   const id = one[1]!;
@@ -99,7 +156,8 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
     if (!row) return json({ error: "No such customer." }, 404);
     const versions = await listVersions(id);
     const requests = await listRequests(id);
-    return json({ customer: await withUsage(row), versions, requests });
+    const sites = await listSites(id);
+    return json({ customer: { ...(await withUsage(row)), sites, site_count: sites.length }, versions, requests, sites });
   }
 
   if (!action && method === "POST") {

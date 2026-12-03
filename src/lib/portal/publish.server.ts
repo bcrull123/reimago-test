@@ -7,25 +7,25 @@ import { env } from "@/lib/env.server";
 import { changedPaths, filesByPath } from "./export.ts";
 import { backupBeforePublish, connectSftp, isForbiddenPath, memoryFs, planPublish, testConnection, uploadChanged, type HostingTarget, type RemoteFs } from "./sftp.ts";
 import { credKeyProblem } from "./auth.server.ts";
-import { getCustomer, getVersion, latestVersion, listVersions, loadFiles, saveVersion, updateRequest, writeAudit } from "./db.server.ts";
+import { assertSiteOwner, getVersion, latestVersion, listVersions, loadFiles, primarySite, saveVersion, updateRequest, writeAudit } from "./db.server.ts";
 import type { PortalFile } from "./types.ts";
 
-function hostingOf(customer: { host: string; port: number; username: string; web_root: string; password_cipher: string }, passwordOverride?: string): HostingTarget | { error: string } {
+function hostingOf(site: { host: string; port: number; username: string; web_root: string; password_cipher: string }, passwordOverride?: string): HostingTarget | { error: string } {
   const password = passwordOverride || (() => {
     const problem = credKeyProblem();
     if (problem) return "";
     const key = credKeyFrom(env("SITE_CRED_KEY"));
-    if (!key || !customer.password_cipher) return "";
-    return decryptSecret(customer.password_cipher, key) ?? "";
+    if (!key || !site.password_cipher) return "";
+    return decryptSecret(site.password_cipher, key) ?? "";
   })();
-  if (!customer.host || !customer.username || !password) return { error: "Hosting details are incomplete. Add the host, username and password in the admin Customers screen." };
-  return { host: customer.host, port: customer.port || 22, username: customer.username, password, webRoot: customer.web_root || "/public_html" };
+  if (!site.host || !site.username || !password) return { error: "Hosting details are incomplete. Add the host, username and password in the admin Customers screen." };
+  return { host: site.host, port: site.port || 22, username: site.username, password, webRoot: site.web_root || "/public_html" };
 }
 
-export async function testCustomerConnection(customerId: string, passwordOverride?: string): Promise<{ ok: true; entries: string[] } | { ok: false; error: string }> {
-  const customer = await getCustomer(customerId);
-  if (!customer) return { ok: false, error: "No such customer." };
-  const target = hostingOf(customer, passwordOverride);
+export async function testCustomerConnection(customerId: string, passwordOverride?: string, siteId?: string): Promise<{ ok: true; entries: string[] } | { ok: false; error: string }> {
+  const site = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!site || site.customer_id !== customerId) return { ok: false, error: "No such site." };
+  const target = hostingOf(site, passwordOverride);
   if ("error" in target) return { ok: false, error: target.error };
   return testConnection(target);
 }
@@ -34,18 +34,22 @@ export async function publishVersion(opts: {
   customerId: string;
   versionId: string;
   requestId?: string;
+  siteId?: string;
   fs?: RemoteFs; // tests inject a fake
   onlyChanged?: boolean;
 }): Promise<{ ok: true; uploaded: string[]; backupN: number; liveOk?: boolean } | { ok: false; error: string }> {
-  const customer = await getCustomer(opts.customerId);
-  if (!customer) return { ok: false, error: "No such customer." };
   const ver = await getVersion(opts.versionId);
   if (!ver || ver.customer_id !== opts.customerId) return { ok: false, error: "No such version." };
+  const siteId = opts.siteId || ver.site_id;
+  const site = siteId ? await assertSiteOwner(siteId, opts.customerId) : await primarySite(opts.customerId);
+  if (!site || site.customer_id !== opts.customerId) return { ok: false, error: "That site is not on this account." };
+  if (ver.site_id && ver.site_id !== site.id) return { ok: false, error: "No such version." };
+  if (site.preview_only && !opts.fs) return { ok: false, error: "This site is preview only until hosting details are added." };
   const files = await loadFiles(opts.versionId);
   if (!files.length) return { ok: false, error: "That version has no files." };
   let only: string[] | undefined;
   if (opts.onlyChanged !== false) {
-    const published = await latestVersion(opts.customerId, "published");
+    const published = await latestVersion(opts.customerId, "published", site.id);
     if (published) {
       const prev = await loadFiles(published.id);
       only = changedPaths(prev, files);
@@ -58,7 +62,7 @@ export async function publishVersion(opts: {
   let fs = opts.fs;
   let opened = false;
   if (!fs) {
-    const target = hostingOf(customer);
+    const target = hostingOf(site);
     if ("error" in target) return { ok: false, error: target.error };
     try {
       fs = await connectSftp(target);
@@ -68,19 +72,19 @@ export async function publishVersion(opts: {
     }
   }
   try {
-    const root = customer.web_root || "/public_html";
-    const versions = await listVersions(opts.customerId);
+    const root = site.web_root || "/public_html";
+    const versions = await listVersions(opts.customerId, site.id);
     const backupN = Math.max(0, ...versions.map((v) => v.n)) + 1;
     const backup = await backupBeforePublish(fs, root, plan.backup.map((b) => b.path), backupN);
-    if (backup.files.length) await saveVersion(opts.customerId, "backup", `Backup taken before publishing version ${ver.n}.`, backup.files);
+    if (backup.files.length) await saveVersion(opts.customerId, "backup", `Backup taken before publishing version ${ver.n}.`, backup.files, undefined, site.id);
     const { uploaded } = await uploadChanged(fs, root, plan.upload);
-    await saveVersion(opts.customerId, "published", ver.summary || `Published version ${ver.n}.`, files, ver.site_json);
+    await saveVersion(opts.customerId, "published", ver.summary || `Published version ${ver.n}.`, files, ver.site_json, site.id);
     if (opts.requestId) await updateRequest(opts.requestId, { status: "published", published_version_id: opts.versionId });
-    await writeAudit(opts.customerId, "customer", "publish", `v${ver.n} ${uploaded.length} files`);
+    await writeAudit(opts.customerId, "customer", "publish", `v${ver.n} ${uploaded.length} files`, "", site.id);
     let liveOk: boolean | undefined;
-    if (customer.live_domain) {
+    if (site.live_domain) {
       try {
-        const url = `https://${customer.live_domain.replace(/^https?:\/\//, "")}/`;
+        const url = `https://${site.live_domain.replace(/^https?:\/\//, "")}/`;
         const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15_000), redirect: "follow", headers: { "user-agent": "ReimagoPortal/1.0" } });
         liveOk = res.ok;
       } catch {
@@ -93,7 +97,7 @@ export async function publishVersion(opts: {
   }
 }
 
-export async function rollbackTo(opts: { customerId: string; versionId: string; fs?: RemoteFs }): Promise<{ ok: true; uploaded: string[]; backupN: number } | { ok: false; error: string }> {
+export async function rollbackTo(opts: { customerId: string; versionId: string; siteId?: string; fs?: RemoteFs }): Promise<{ ok: true; uploaded: string[]; backupN: number } | { ok: false; error: string }> {
   return publishVersion({ ...opts, onlyChanged: false });
 }
 
@@ -102,13 +106,13 @@ const IMPORT_MAX_BYTES = 8_000_000;
 const IMPORT_OK = /\.(html?|css|js|jpe?g|png|webp|gif|svg|ico|txt|xml|woff2?|ttf)$/i;
 
 /** Conservative SFTP import of the web root into a new version. Skips forbidden paths and caps size. */
-export async function importFromHost(customerId: string, fs?: RemoteFs): Promise<{ ok: true; versionId: string; files: number } | { ok: false; error: string }> {
-  const customer = await getCustomer(customerId);
-  if (!customer) return { ok: false, error: "No such customer." };
+export async function importFromHost(customerId: string, fs?: RemoteFs, siteId?: string): Promise<{ ok: true; versionId: string; files: number } | { ok: false; error: string }> {
+  const site = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
+  if (!site || site.customer_id !== customerId) return { ok: false, error: "No such site." };
   let remote = fs;
   let opened = false;
   if (!remote) {
-    const target = hostingOf(customer);
+    const target = hostingOf(site);
     if ("error" in target) return { ok: false, error: target.error };
     try {
       remote = await connectSftp(target);
@@ -118,7 +122,7 @@ export async function importFromHost(customerId: string, fs?: RemoteFs): Promise
     }
   }
   try {
-    const root = customer.web_root || "/public_html";
+    const root = site.web_root || "/public_html";
     const files: PortalFile[] = [];
     let total = 0;
     const walk = async (rel: string) => {
@@ -144,8 +148,8 @@ export async function importFromHost(customerId: string, fs?: RemoteFs): Promise
     };
     await walk("");
     if (!files.length) return { ok: false, error: "No safe files were found in the web root." };
-    const ver = await saveVersion(customerId, "import", `Imported ${files.length} files from the host.`, files);
-    await writeAudit(customerId, "admin", "import", `${files.length} files`);
+    const ver = await saveVersion(customerId, "import", `Imported ${files.length} files from the host.`, files, undefined, site.id);
+    await writeAudit(customerId, "admin", "import", `${files.length} files`, "", site.id);
     return { ok: true, versionId: ver.id, files: files.length };
   } finally {
     if (opened) await remote?.end?.().catch(() => undefined);

@@ -5,6 +5,7 @@ import { AdminUrlCard } from "@/components/admin/admin-url";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
 import { SitesPanel } from "@/components/admin/sites-panel";
 import { CustomersPanel } from "@/components/admin/customers-panel";
+import { MailingListPanel } from "@/components/admin/mailing-list-panel";
 
 /**
  * Round 12 — the back-end control panel (admin). Mounted only at the secret ADMIN_PATH; every request here goes to
@@ -107,6 +108,7 @@ const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "domains", label: "Domains", ready: false },
   { id: "sites", label: "Sites", ready: true },
   { id: "customers", label: "Customers", ready: true },
+  { id: "mailing", label: "Mailing list", ready: true },
   { id: "settings", label: "Settings", ready: true },
 ];
 
@@ -191,6 +193,8 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
           <SitesPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "customers" ? (
           <CustomersPanel call={call} onSignedOut={onSignedOut} />
+        ) : section === "mailing" ? (
+          <MailingListPanel call={call} onSignedOut={onSignedOut} cp={cp} />
         ) : (
         <>
         <div className="flex flex-wrap items-end justify-between gap-3">

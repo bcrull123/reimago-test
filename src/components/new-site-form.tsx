@@ -16,6 +16,7 @@ import { MoreDetails } from "@/components/more-details";
 import { logoFileStem, logoProblem, logoWord, LOGO_STATUS, type LogoBrief, type LogoOption } from "@/lib/preview/ai-logo";
 import { previewMakeLogos } from "@/lib/preview.functions";
 import { ProgressRing, RotatingStatus } from "@/components/progress-ring";
+import { MarketingConsent } from "@/components/marketing-consent";
 
 const fieldClass =
   "night-field mt-1.5 flex h-11 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70";
@@ -36,6 +37,8 @@ export function NewSiteForm(props: {
   setPhotos: (files: File[]) => void;
   email: string;
   setEmail: (value: string) => void;
+  marketingConsent: boolean;
+  setMarketingConsent: (value: boolean) => void;
   agreed: boolean;
   setAgreed: (value: boolean) => void;
   working: boolean;
@@ -105,6 +108,7 @@ export function NewSiteForm(props: {
         <span className="text-sm font-medium text-fg">Email</span>
         <input id="ns-email" name="email" value={props.email} onChange={(event) => props.setEmail(event.target.value)} type="email" autoComplete="email" placeholder="you@company.com" className={`${fieldClass} sm:max-w-sm`} />
       </label>
+      <MarketingConsent id="ns-marketing-consent" checked={props.marketingConsent} onChange={props.setMarketingConsent} />
       <label className="flex items-start gap-2.5 text-sm text-muted">
         <input type="checkbox" checked={props.agreed} onChange={(event) => props.setAgreed(event.target.checked)} className="mt-1 size-4 shrink-0 accent-fg" />
         <span>

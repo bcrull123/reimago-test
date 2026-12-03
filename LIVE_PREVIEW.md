@@ -1146,3 +1146,14 @@ Footer stamp `r20`. Screenshots: `/workspace/live-preview-shots/round20/`.
 ### Round 20a: portal "Bad request." on Send code
 
 The `/portal` sign-in POST was rejected with a generic 400 "Bad request." on the published app because the CSRF same-origin check compared `Origin` (https://reimago-test.grok.me) to the raw `Host` / `X-Forwarded-Host`, which Grok Build / Vercel rewrite to a `*.vercel.app` deployment URL (and may send as a list or with `:443`). The check now normalizes those headers and also accepts this app's public hostname. A missing secret is still a clear 503 that names the setting. The login card and its error banner are centered so the error no longer runs off the right edge. Footer stamp `r20a`.
+
+
+### Round 21: mailing list and several sites per customer
+
+Signup forms (Reimagine and Build a New Site) keep an optional, unchecked-by-default marketing consent line under the email field: “Email me tips and offers from Reimago. Unsubscribe anytime.” (reseller sites use the reseller's name). The form works without ticking it. Service email about the visitor's own preview or site is separate and always allowed. Consent yes/no, the time, and the exact text version (`v1`) are stored with the lead and tagged with the site when the form is on a reseller. Older leads are “unknown.”
+
+The secret admin path has a **Mailing list** screen: one row per unique lowercased email (first/last seen, lead count, form types, site tags, consent, verified once they entered a portal code). Filters (consent only, verified only), search, and a CSV download. Unsubscribe is a signed-token `/unsubscribe?t=…` page, plus an admin button; unsubscribed emails stay out of the consent-only export until they tick the box again. The list is never public. This round never sends marketing email from the app. Token signing uses the existing `PORTAL_SESSION_SECRET` or `ADMIN_SESSION_SECRET` — no new secrets.
+
+A customer (one email) can own several made sites / domains / hosting targets. Existing r20 single-site customers migrate into `portal_sites` with no data loss. Admin can **link another site** (hosting passwords still encrypted, never returned). The portal shows a site picker when there is more than one site; a single-site customer goes straight in. All portal actions are scoped to the chosen site, and a customer can only touch their own. A site with no hosting is preview only (read-only, no publish), so two previews under the same email work without SFTP details.
+
+The r20a CSRF fix is unchanged. Footer stamp `r21`. Screenshots: `/workspace/live-preview-shots/round21/`.

@@ -1,18 +1,23 @@
 import { useBrand } from "@/components/brand-context";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number };
+
 type Home = {
   customer: { id: string; name: string; email: string; phone: string; live_domain: string; daily_limit: number; monthly_limit: number };
+  site?: SiteOption;
+  sites?: SiteOption[];
+  pick?: boolean;
   used_today: number;
   used_month: number;
   providers: { email: boolean; sms: boolean };
-  baseline: { ok: boolean; versionId?: string; error?: string };
+  baseline?: { ok: boolean; versionId?: string; error?: string };
   latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
   versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
   requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; created_at: string; created_label?: string }[];
 };
 
-type View = "login" | "code" | "home" | "preview";
+type View = "login" | "code" | "picker" | "home" | "preview";
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<{ ok: boolean; status: number; data: T }> {
   const headers: Record<string, string> = { "x-rmg-portal": "1" };
@@ -52,9 +57,13 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [openId, setOpenId] = useState("");
+  const [siteId, setSiteId] = useState("");
+  const [sites, setSites] = useState<SiteOption[]>([]);
 
-  const load = useCallback(async () => {
-    const res = await call<Home & { error?: string }>("me");
+  const load = useCallback(async (chosen?: string) => {
+    const want = chosen ?? siteId;
+    const path = want ? `me?site=${encodeURIComponent(want)}` : "me";
+    const res = await call<Home & { error?: string }>(path);
     if (res.status === 401) {
       setView("login");
       setHome(null);
@@ -64,11 +73,20 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
       setError(res.data.error ?? "Could not load your site.");
       return;
     }
+    if (res.data.sites?.length) setSites(res.data.sites);
+    if (res.data.pick && !want) {
+      setHome(res.data);
+      setView("picker");
+      setError("");
+      return;
+    }
     setHome(res.data);
+    if (res.data.site?.id) setSiteId(res.data.site.id);
+    if (view !== "preview") setView("home");
     setError("");
-    const pending = res.data.requests.find((r) => r.status === "preview");
+    const pending = (res.data.requests ?? []).find((r) => r.status === "preview");
     if (pending && (view === "preview" || openId === pending.id)) setOpenId(pending.id);
-  }, [openId, view]);
+  }, [openId, view, siteId]);
 
   useEffect(() => {
     const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
@@ -134,6 +152,7 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
     setError("");
     const form = new FormData();
     form.set("text", text);
+    if (siteId) form.set("site", siteId);
     if (image) form.set("image", image);
     const res = await call<{ error?: string; request?: Home["requests"][number]; summary?: string; previewId?: string }>("request", { method: "POST", form });
     setBusy(false);
@@ -239,20 +258,54 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
           </div>
         ) : null}
 
+        {view === "picker" ? (
+          <div data-portal-picker className="mx-auto max-w-lg">
+            <h1 className="font-display text-3xl text-ink">Choose a site</h1>
+            <p className="mt-2 text-sm text-muted">This email has more than one site. Pick one to manage. You can switch later.</p>
+            <ul className="mt-5 space-y-2">
+              {(sites.length ? sites : home?.sites ?? []).map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="flex w-full items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 text-left hover:border-brand">
+                    <span>
+                      <span className="block font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
+                      <span className="block text-xs text-muted">{s.preview_only ? "Preview only — hosting has not been added yet" : s.host || "Ready to publish"}</span>
+                    </span>
+                    <span className="text-sm text-muted">Open →</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {view === "home" && home ? (
           <div data-portal-home>
             <div className="rounded-xl border border-border bg-surface p-5">
-              <p className="text-sm text-muted">Your live site</p>
-              <h1 className="font-display text-3xl text-ink">{home.customer.live_domain || home.customer.name}</h1>
-              {home.customer.live_domain ? (
-                <a href={`https://${home.customer.live_domain}`} target="_blank" rel="noreferrer" data-portal-live className="mt-1 inline-block text-sm font-medium text-brand-hover underline">
-                  https://{home.customer.live_domain}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm text-muted">{home.site?.preview_only ? "Preview only" : "Your live site"}</p>
+                  <h1 className="font-display text-3xl text-ink">{home.site?.live_domain || home.customer.live_domain || home.customer.name}</h1>
+                </div>
+                {sites.length > 1 ? (
+                  <button type="button" onClick={() => setView("picker")} data-portal-switch-site className="text-sm underline">
+                    Switch site
+                  </button>
+                ) : null}
+              </div>
+              {home.site?.preview_only ? (
+                <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-portal-preview-only>
+                  This site is preview only until hosting details are added. You can review previews here, but publishing and rollback are off.
+                </p>
+              ) : null}
+              {(home.site?.live_domain || home.customer.live_domain) ? (
+                <a href={`https://${home.site?.live_domain || home.customer.live_domain}`} target="_blank" rel="noreferrer" data-portal-live className="mt-1 inline-block text-sm font-medium text-brand-hover underline">
+                  https://{home.site?.live_domain || home.customer.live_domain}
                 </a>
               ) : null}
               <p className="mt-2 text-sm text-muted">
                 {home.latest ? `Latest version: ${home.latest.kind} #${home.latest.n}` : "No published version yet."}
                 {" · "}
-                {home.used_today}/{home.customer.daily_limit} changes today, {home.used_month}/{home.customer.monthly_limit} this month.
+                {home.used_today}/{home.site?.daily_limit || home.customer.daily_limit} changes today, {home.used_month}/{home.site?.monthly_limit || home.customer.monthly_limit} this month.
               </p>
               {home.latest ? (
                 <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
@@ -307,7 +360,7 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
                         #{v.n} · {v.kind} · {v.file_count} files
                         <span className="block text-xs text-muted">{v.summary}</span>
                       </p>
-                      {v.kind === "published" || v.kind === "baseline" || v.kind === "import" ? (
+                      {!home.site?.preview_only && (v.kind === "published" || v.kind === "baseline" || v.kind === "import") ? (
                         <button type="button" onClick={() => void rollback(v.id)} disabled={busy} className="text-sm underline disabled:opacity-40">
                           Roll back to this
                         </button>
@@ -336,9 +389,13 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
               </div>
             ) : null}
             <div className="mt-5 flex flex-wrap gap-3">
+              {home?.site?.preview_only ? (
+                <p className="text-sm text-muted" data-portal-preview-only>Preview only — publishing is off until hosting is added.</p>
+              ) : (
               <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy} data-portal-approve className="h-11 rounded-md bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
                 {busy ? "Publishing…" : "Approve and publish"}
               </button>
+              )}
               <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
                 Discard
               </button>

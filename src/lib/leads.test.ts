@@ -64,7 +64,7 @@ test("leadsToCsv has a header, one row per lead and Chicago dates", () => {
   const lead: Lead = {
     id: "a".repeat(24), created_at: "2026-11-20T18:05:00.000Z", updated_at: "2026-11-20T18:05:00.000Z", mode: "new_site", name: "Joe's", email: "j@x.com", phone: "555", source: "Joe's", what: "pizza, slices", location: "Austin", style: "",
     domain_choice: "get", chosen_domain: "joes.com", domain_status: "selected_not_registered", logo_source: "ai", logo_url: "", change_requests: ["bigger logo"], looks: [], picks: [pick("aaaaaaaaaaaaaaaa", "Dark")],
-    extras: { goal: "calls" }, attribution: { utm_source: "ads" }, user_agent: "", country: "US", formcarry_status: "sent 200", webhook_status: "sent 200", notify_status: "sent 200", lead_status: "new", notes: [{ at: "2026-11-20T19:00:00.000Z", text: "called" }],
+    extras: { goal: "calls" }, attribution: { utm_source: "ads" }, user_agent: "", country: "US", formcarry_status: "sent 200", webhook_status: "sent 200", notify_status: "sent 200", lead_status: "new", notes: [{ at: "2026-11-20T19:00:00.000Z", text: "called" }], marketing_consent: null, marketing_consent_at: "", marketing_consent_text: "", marketing_consent_version: "",
   };
   const csv = leadsToCsv([lead]);
   const lines = csv.replace(/^\uFEFF/, "").trim().split("\r\n");

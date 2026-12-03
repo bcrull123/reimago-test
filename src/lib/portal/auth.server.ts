@@ -268,6 +268,12 @@ export async function verifyLoginCode(opts: { email: string; code: string; ip: s
   await updateCode(matched.id, { used_at: new Date(matched.result.record.usedAt!).toISOString(), attempts: matched.result.record.attempts });
   const token = issueSession(customer.id);
   await writeAudit(customer.id, "customer", "login", "code", hashIp(opts.ip));
+  try {
+    const { markVerified } = await import("@/lib/mailing-list.server");
+    await markVerified(customer.email);
+  } catch {
+    /* mailing list is best-effort; sign-in must still succeed */
+  }
   return { ok: true, customerId: customer.id, cookie: sessionCookie(token, opts.secure) };
 }
 

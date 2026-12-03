@@ -17,6 +17,7 @@ import { submitLeadDelivery } from "@/lib/formcarry.functions";
 import { saveLead } from "@/lib/leads.functions";
 import { newLeadId } from "@/lib/leads";
 import { captureAttribution } from "@/lib/attribution";
+import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
 import { LivePreview } from "@/components/live-preview";
 import { CardEditBox, LooksPicker } from "@/components/looks-picker";
 import type { LookInfo, PreviewInfo, SiteFacts } from "@/lib/preview/types";
@@ -92,8 +93,8 @@ const CHOOSE_PROMPT = "Your looks are ready below. Choose the one you like and w
  * so a second "Choose this look" on a different look or variant is never silently dropped.
  */
 type PendingLead =
-  | { kind: "reimagine"; email: string; website: string; note: string; gotcha: string }
-  | { kind: "new_site"; email: string; gotcha: string; brief: NewSiteBrief; logo: File | null; logoUrl: string; logoSource: LogoSource; photos: File[]; photoUrls: string[] };
+  | { kind: "reimagine"; email: string; website: string; note: string; gotcha: string; marketing_consent: boolean; marketing_consent_text: string; marketing_consent_version: string }
+  | { kind: "new_site"; email: string; gotcha: string; brief: NewSiteBrief; logo: File | null; logoUrl: string; logoSource: LogoSource; photos: File[]; photoUrls: string[]; marketing_consent: boolean; marketing_consent_text: string; marketing_consent_version: string };
 
 /** The screenshot sent with the form as `picture` (plus `picture_url` when stored, or `picture_error`). */
 type PictureFields = { file?: File; url?: string; error?: string };
@@ -149,6 +150,8 @@ export function HomePage() {
 
   const [siteFocused, setSiteFocused] = useState(false);
   const [email, setEmail] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
+  const consentCopy = useConsentLabel();
   const [notes, setNotes] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [working, setWorking] = useState(false);
@@ -409,6 +412,9 @@ export function HomePage() {
           looks: (looks ?? []).map((l) => ({ look_id: l.id, name: `${l.name}${l.edit ? ` · ${l.edit.variant}` : ""}`, url: l.url })),
           extras,
           attribution: pending.attribution,
+          marketing_consent: form.marketing_consent,
+          marketing_consent_text: form.marketing_consent_text,
+          marketing_consent_version: form.marketing_consent_version,
           pick: { look_id: look.id, look: chosenLookName, preview_url: previewUrl, pages: previewPages },
         },
       }).catch(() => undefined);
@@ -576,7 +582,7 @@ export function HomePage() {
       showLooks(made.looks, [read.facts.note, made.note].filter(Boolean).join(" "));
       // Nothing is sent yet: the form goes to Formcarry once, when the visitor chooses a look.
       lead.current = {
-        form: { kind: "reimagine", email: email.trim(), website: site, note: [notes.trim(), aboutText && `About the business: ${aboutText}`].filter(Boolean).join(" · "), gotcha },
+        form: { kind: "reimagine", email: email.trim(), website: site, note: [notes.trim(), aboutText && `About the business: ${aboutText}`].filter(Boolean).join(" · "), gotcha, marketing_consent: marketingConsent, marketing_consent_text: consentCopy.text, marketing_consent_version: consentCopy.version },
         sent: false,
         sentIds: [],
         visitId: newLeadId(),
@@ -669,7 +675,7 @@ export function HomePage() {
       setFacts(start.facts);
       setVariation(0);
       // Looks were built: hold the brief until the visitor chooses one (sent with its picture).
-      lead.current = { form: { kind: "new_site", email: email.trim(), gotcha, brief, logo, logoUrl, logoSource, photos: newPhotos, photoUrls: photosStored }, sent: false, sentIds: [], visitId: newLeadId(), attribution: captureAttribution() };
+      lead.current = { form: { kind: "new_site", email: email.trim(), gotcha, brief, logo, logoUrl, logoSource, photos: newPhotos, photoUrls: photosStored, marketing_consent: marketingConsent, marketing_consent_text: consentCopy.text, marketing_consent_version: consentCopy.version }, sent: false, sentIds: [], visitId: newLeadId(), attribution: captureAttribution() };
       setMailed(CHOOSE_PROMPT);
       scrollOnResult.current = true;
       showLooks(made.looks, made.note);
@@ -922,6 +928,8 @@ export function HomePage() {
                       setPhotos={setNewPhotos}
                       email={email}
                       setEmail={setEmail}
+                      marketingConsent={marketingConsent}
+                      setMarketingConsent={setMarketingConsent}
                       agreed={agreed}
                       setAgreed={setAgreed}
                       working={working}
@@ -985,6 +993,7 @@ export function HomePage() {
                             className={fieldClass}
                           />
                         </label>
+                        <MarketingConsent id="re-marketing-consent" checked={marketingConsent} onChange={setMarketingConsent} />
                         <fieldset className="px-0.5 py-0.5">
                           <legend className="sr-only">Your domain</legend>
                           <DomainToggle

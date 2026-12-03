@@ -48,6 +48,10 @@ async function table() {
     )`);
     await sql.query("create index if not exists leads_created_idx on leads (created_at desc)");
     await sql.query("alter table leads add column if not exists notify_status text not null default ''");
+    await sql.query("alter table leads add column if not exists marketing_consent boolean");
+    await sql.query("alter table leads add column if not exists marketing_consent_at timestamptz");
+    await sql.query("alter table leads add column if not exists marketing_consent_text text not null default ''");
+    await sql.query("alter table leads add column if not exists marketing_consent_version text not null default ''");
   })().catch((error) => {
     ready = null;
     throw error;
@@ -99,7 +103,12 @@ function toLead(row: Record<string, unknown>): Lead {
     notify_status: s("notify_status"),
     lead_status: ((LEAD_STATUSES as readonly string[]).includes(s("lead_status")) ? s("lead_status") : "new") as LeadStatus,
     notes: json(row.notes, []),
+    marketing_consent: row.marketing_consent === true || row.marketing_consent === "t" || row.marketing_consent === "true" ? true : row.marketing_consent === false || row.marketing_consent === "f" || row.marketing_consent === "false" ? false : null,
+    marketing_consent_at: iso(row.marketing_consent_at),
+    marketing_consent_text: s("marketing_consent_text"),
+    marketing_consent_version: s("marketing_consent_version"),
   };
+
 }
 
 /** Save (or merge into) the lead for this visit. Returns the stored lead's id and its number of picks. */
@@ -143,6 +152,27 @@ export async function saveLead(input: LeadInput, ctx: { userAgent: string; count
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18::jsonb,$19::jsonb,$20,$21)`,
       [fields.id, merged.mode, merged.name, merged.email, merged.phone, merged.source, merged.what, merged.location, merged.style, merged.domain_choice, merged.chosen_domain, merged.domain_status, merged.logo_source, merged.logo_url, JSON.stringify(merged.change_requests), JSON.stringify(merged.looks), JSON.stringify(picks), JSON.stringify(merged.extras), JSON.stringify(merged.attribution), ctx.userAgent.slice(0, 300), ctx.country.slice(0, 2).toUpperCase()],
     );
+  }
+  if (!existing) {
+    const consented = Boolean(input.marketing_consent);
+    const at = new Date().toISOString();
+    await sql.query(
+      `update leads set marketing_consent=$2, marketing_consent_at=$3, marketing_consent_text=$4, marketing_consent_version=$5 where id=$1`,
+      [fields.id, consented, at, (input.marketing_consent_text ?? "").slice(0, 300), (input.marketing_consent_version ?? "").slice(0, 20)],
+    ).catch(() => undefined);
+  }
+  try {
+    const mailing = await import("./mailing-list.server");
+    const siteTag = typeof merged.attribution?.site_name === "string" ? merged.attribution.site_name : typeof merged.attribution?.site === "string" ? merged.attribution.site : "";
+    await mailing.upsertMailingList({
+      email: merged.email,
+      consented: existing ? undefined : Boolean(input.marketing_consent),
+      consentText: input.marketing_consent_text,
+      consentVersion: input.marketing_consent_version,
+      siteTag,
+    });
+  } catch (error) {
+    console.warn(`[lead] mailing list not updated: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
   }
   console.info(`[lead] saved ${fields.id} mode=${fields.mode} picks=${picks.length}${existing ? " (merged into the earlier lead from this visit)" : ""} store=${hasDurableStore() ? "postgres" : "memory"}`);
   return { id: fields.id, picks: picks.length, created: !existing };
