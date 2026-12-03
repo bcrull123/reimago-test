@@ -1,19 +1,25 @@
-# App data backup (r26a)
+# App data backup (r26b)
 
-The published admin has a read-only **Download backup** button on Settings. It is available only to a signed-in admin, on the same secret admin path as the rest of the control panel, and it writes an audit entry (filename, row count, and byte size only — never the file contents). Downloads are rate limited to 3 per 15 minutes per client.
+The published admin has a **Download backup** button on Settings. It is available only to a signed-in admin, on the same secret admin path as the rest of the control panel.
+
+The host (Vercel / Grok Build) caps a **non-streamed** function response at **4.5 MB**. Made-site images are stored as bytes in Postgres (each preview image can be up to 6 MB). The r26a single JSON file inlined those images as base64 in one response, which could exceed that cap; the browser then showed a failed download named `backup.txt` and "site wasn't available."
+
+r26b downloads the backup in **parts**, each planned to stay under **3 MB**. Large images are split across parts and reassembled in the browser. The Settings button (not a plain navigation link) fetches the parts, checks the totals, and saves one file named `reimago-backup-YYYY-MM-DD-HHMM.json` (America/Chicago). If a part fails, the page shows an error and does not save a partial file.
+
+The index request is rate limited to 3 starts per 15 minutes per client. Part fetches of an in-progress download are not counted as new starts. An audit entry is written for the start (filename, row count, part count, and estimated bytes only — never the file contents).
 
 ## The file
 
-The download is a single JSON file named like `reimago-backup-YYYY-MM-DD-HHMM.json` (America/Chicago wall time). Format: `reimago-backup-v1`.
-
-It contains:
+The saved file is still a single JSON document, format `reimago-backup-v1`, so the restore script is unchanged for the usual download. It contains:
 
 - A **manifest**: release stamp, export timestamp, each table with its row count, the list of redacted columns, image include/omit counts, and `needs_reentry` notes.
 - **Rows** from every app table discovered from the schema code (not guessed): `admin_settings`, `admin_audit`, `leads`, `mailing_list`, `preview_sites`, `preview_images`, `render_times`, `reseller_sites`, `reseller_usage`, `portal_customers`, `portal_sites`, `portal_accounts`, `portal_login_codes`, `portal_versions`, `portal_files`, `portal_requests`, `portal_request_images`, `portal_audit`, `portal_billing_consent`.
 
 The optional Better Auth schema under `migrations/auth/` and the `_migrations` tooling table are not included.
 
-Made-site images and portal file/request image bytes are embedded as base64 when each value is 8 MiB or smaller (preview images are already capped at 6 MB in the app). Larger binaries are left out of the file, with the byte count and a re-upload note in the manifest. The published download builds the JSON in one response with `Cache-Control: no-store`. For typical current data this stays well under common platform time and size limits; if a later database has many large portal files, export may need to be split or those files re-uploaded after restore.
+Made-site images and portal file/request image bytes are embedded as base64 when each value is 8 MiB or smaller (preview images are already capped at 6 MB in the app). Larger binaries are left out of the file, with the byte count and a re-upload note in the manifest.
+
+During the download, the admin first loads an index (`reimago-backup-v2-index`) that lists every part and the totals (rows, images, estimated bytes). You can confirm completeness from the success message on the Settings page, which repeats those totals after every part has been received.
 
 When the app is running **without** `DATABASE_URL`, some made-site records can also live in local files rather than Postgres. The published app (with `DATABASE_URL`) keeps them in these tables. The manifest notes that case when an export is taken without `DATABASE_URL`.
 
@@ -39,10 +45,16 @@ After restore you will need to: set the admin password (or use the env-override 
 
 Restore into an **empty** database that already has (or will receive) a matching schema. The script creates the app tables if they are missing, then inserts rows in parent-before-child order. It refuses to run if any of those tables already have rows, unless you pass `--force` (which deletes existing rows in those app tables first).
 
-From the repo root, with `DATABASE_URL` pointing at the target Postgres:
+From the repo root, with `DATABASE_URL` pointing at the target Postgres, pass the assembled file the admin saved:
 
 ```bash
 DATABASE_URL=postgres://USER:PASS@HOST/DB node scripts/restore-backup.mjs path/to/reimago-backup-YYYY-MM-DD-HHMM.json
+```
+
+If you have an index file plus part files instead of the assembled download, pass the index (and optionally the part paths). The script will look next to the index for parts and assemble them first:
+
+```bash
+DATABASE_URL=postgres://USER:PASS@HOST/DB node scripts/restore-backup.mjs path/to/reimago-backup-YYYY-MM-DD-HHMM-index.json
 ```
 
 Add `--force` only when you intend to replace the current rows in the app tables. A gzipped `.json.gz` file is also accepted. The script prints per-table row counts and the manifest's re-entry list. It never logs row contents.

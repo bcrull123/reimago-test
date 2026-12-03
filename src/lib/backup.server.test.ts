@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "@/lib/db";
-import { BACKUP_TABLES } from "./backup-catalog.ts";
-import { _resetBackupLimits, backupRateLimited, ensureBackupSchema, exportBackup, restoreBackup } from "./backup.server.ts";
+import { BACKUP_TABLES, MAX_PART_BYTES, VERCEL_BUFFERED_RESPONSE_LIMIT } from "./backup-catalog.ts";
+import { assembleBackupFromParts } from "./backup.ts";
+import { _resetBackupLimits, backupRateLimited, buildBackupIndex, ensureBackupSchema, exportBackup, exportBackupPartById, restoreBackup } from "./backup.server.ts";
 
 function sqlFromPglite(pg: PGlite): Sql {
   const run = async <T>(text: string, params: unknown[] = []) => {
@@ -144,6 +145,54 @@ test("export then restore on a throwaway store matches row counts and drops secr
   assert.equal(heroBuf.toString(), "tiny-hero-bytes");
 
   await assert.rejects(() => restoreBackup(dstSql, file), /already has/);
+  await src.close();
+  await dst.close();
+});
+
+
+test("a realistically large image set is split into parts under 3 MiB and restores with matching bytes", async () => {
+  const src = new PGlite();
+  const srcSql = sqlFromPglite(src);
+  await ensureBackupSchema(srcSql);
+  await srcSql.query(`insert into preview_sites (id, host, data) values ('site1', 'example.com', '{"name":"Cafe"}'::jsonb)`);
+  await srcSql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'a.jpg', 'image/jpeg', $1)`, [Buffer.alloc(1_600_000, 11)]);
+  await srcSql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'b.jpg', 'image/jpeg', $1)`, [Buffer.alloc(1_600_000, 12)]);
+  await srcSql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'c.jpg', 'image/jpeg', $1)`, [Buffer.alloc(1_600_000, 13)]);
+  await srcSql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'hero.jpg', 'image/jpeg', $1)`, [Buffer.alloc(6_000_000, 14)]);
+
+  const single = await exportBackup(srcSql, { release: "r26b" });
+  assert.ok(single.bytes > VERCEL_BUFFERED_RESPONSE_LIMIT, `expected the old single-file export to exceed 4.5 MB, got ${single.bytes}`);
+
+  const index = await buildBackupIndex(srcSql, { release: "r26b" });
+  assert.equal(index.format, "reimago-backup-v2-index");
+  assert.ok(index.parts.length >= 2);
+  assert.equal(index.totals.rows, 5); // 1 preview_sites + 4 images, other tables created empty
+  // empty tables still count 0 rows; preview_sites 1 + images 4 = 5, plus maybe 0 others
+  assert.equal(index.tables.find((t) => t.name === "preview_images")?.rows, 4);
+
+  const parts = [];
+  for (const plan of index.parts) {
+    const part = await exportBackupPartById(srcSql, plan.id, { release: "r26b" });
+    const bytes = Buffer.byteLength(JSON.stringify(part));
+    assert.ok(bytes <= MAX_PART_BYTES + 32 * 1024, `${plan.id} was ${bytes} bytes`);
+    parts.push(part);
+  }
+  const assembled = assembleBackupFromParts(index, parts);
+  assert.equal(assembled.ok, true);
+  if (!assembled.ok) return;
+  const body = JSON.stringify(assembled.file);
+  assert.equal(body.includes("SECRET_"), false);
+  assert.ok(Buffer.byteLength(body) > VERCEL_BUFFERED_RESPONSE_LIMIT);
+
+  const dst = new PGlite();
+  const dstSql = sqlFromPglite(dst);
+  const restored = await restoreBackup(dstSql, assembled.file);
+  assert.equal(restored.tables.find((t) => t.name === "preview_images")?.rows, 4);
+  const hero = await dstSql.query<{ data: Uint8Array }>("select data from preview_images where name = 'hero.jpg'");
+  assert.equal(Buffer.from(hero[0]?.data ?? []).length, 6_000_000);
+  assert.equal(Buffer.from(hero[0]?.data ?? [])[0], 14);
+  const a = await dstSql.query<{ data: Uint8Array }>("select data from preview_images where name = 'a.jpg'");
+  assert.equal(Buffer.from(a[0]?.data ?? []).length, 1_600_000);
   await src.close();
   await dst.close();
 });

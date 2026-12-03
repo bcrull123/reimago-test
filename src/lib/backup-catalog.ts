@@ -10,6 +10,10 @@
 export const BACKUP_FORMAT = "reimago-backup-v1";
 /** Per-row inline cap for bytea (preview images are already capped at 6 MB). */
 export const MAX_INLINE_BYTES = 8 * 1024 * 1024;
+/** Stay under Vercel's 4.5 MiB buffered-response cap. Each download part is planned to stay below this. */
+export const MAX_PART_BYTES = 3 * 1024 * 1024;
+/** Vercel non-streamed function response limit. A single r26a JSON with inlined images can exceed this. */
+export const VERCEL_BUFFERED_RESPONSE_LIMIT = Math.floor(4.5 * 1024 * 1024);
 
 export type BackupTable = {
   name: string;

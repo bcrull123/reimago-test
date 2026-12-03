@@ -63,8 +63,9 @@ try {
   const srcUrl = `postgres://box@127.0.0.1:${PORT}/reimago_backup_src`;
   const dstUrl = `postgres://box@127.0.0.1:${PORT}/reimago_backup_dst`;
 
-  const { createSqlFromUrl, ensureBackupSchema, exportBackup, restoreBackup } = await import("../src/lib/backup.server.ts");
-  const { BACKUP_TABLES } = await import("../src/lib/backup-catalog.ts");
+  const { createSqlFromUrl, ensureBackupSchema, exportBackup, exportBackupPartById, buildBackupIndex, restoreBackup } = await import("../src/lib/backup.server.ts");
+  const { BACKUP_TABLES, MAX_PART_BYTES, VERCEL_BUFFERED_RESPONSE_LIMIT } = await import("../src/lib/backup-catalog.ts");
+  const { assembleBackupFromParts } = await import("../src/lib/backup.ts");
 
   const src = await createSqlFromUrl(srcUrl);
   const dst = await createSqlFromUrl(dstUrl);
@@ -86,6 +87,9 @@ try {
   await sql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'hero.jpg', 'image/jpeg', $1)`, [
     Buffer.from("tiny-hero-bytes"),
   ]);
+  await sql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'a.jpg', 'image/jpeg', $1)`, [Buffer.alloc(1_600_000, 11)]);
+  await sql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'b.jpg', 'image/jpeg', $1)`, [Buffer.alloc(1_600_000, 12)]);
+  await sql.query(`insert into preview_images (site_id, name, type, data) values ('site1', 'wide.jpg', 'image/jpeg', $1)`, [Buffer.alloc(6_000_000, 14)]);
   await sql.query(`insert into render_times (kind, ms) values ('looks', 1200)`);
   await sql.query(
     `insert into reseller_sites (id, slug, name, domains, key_hash, key_hint) values ('rs1', 'acme', 'Acme', '["acme.test"]'::jsonb, $1, 'ab12')`,
@@ -122,8 +126,24 @@ try {
   await sql.query(`insert into portal_audit (id, customer_id, actor, action, detail, ip_hash, site_id) values ('pa1', 'c1', 'ada', 'login', 'ok', 'abcd', 'ps1')`);
   await sql.query(`insert into portal_billing_consent (account_id, renewal_terms, consented) values ('a1', 'v1 terms', true)`);
 
-  const { file, filename, bytes } = await exportBackup(src.sql, { release: "r26a" });
+  const single = await exportBackup(src.sql, { release: "r26b" });
+  if (single.bytes <= VERCEL_BUFFERED_RESPONSE_LIMIT) {
+    throw new Error(`Expected the combined export to exceed 4.5 MB (got ${single.bytes}) so the r26a failure mode is reproduced.`);
+  }
+  const index = await buildBackupIndex(src.sql, { release: "r26b" });
+  const parts = [];
+  for (const plan of index.parts) {
+    const part = await exportBackupPartById(src.sql, plan.id, { release: "r26b" });
+    const partBytes = Buffer.byteLength(`${JSON.stringify(part)}\n`);
+    if (partBytes > MAX_PART_BYTES + 32 * 1024) throw new Error(`Part ${plan.id} was ${partBytes} bytes, over the 3 MiB target`);
+    parts.push(part);
+  }
+  const assembled = assembleBackupFromParts(index, parts);
+  if (!assembled.ok) throw new Error(assembled.error);
+  const file = assembled.file;
+  const filename = index.filename;
   const body = `${JSON.stringify(file)}\n`;
+  const bytes = Buffer.byteLength(body);
   for (const secret of SECRETS) {
     if (body.includes(secret)) throw new Error(`Backup leaked ${secret}`);
   }
@@ -148,12 +168,16 @@ try {
   const hero = await dst.sql.query(`select data from preview_images where name = 'hero.jpg'`);
   const heroBuf = Buffer.from(hero[0]?.data ?? []);
   if (heroBuf.toString() !== "tiny-hero-bytes") mismatches.push("hero image bytes did not round-trip");
+  const wide = await dst.sql.query(`select data from preview_images where name = 'wide.jpg'`);
+  const wideBuf = Buffer.from(wide[0]?.data ?? []);
+  if (wideBuf.length !== 6_000_000 || wideBuf[0] !== 14) mismatches.push("6 MB image did not round-trip");
 
   await src.end();
   await dst.end();
 
   console.log(`Throwaway Postgres on 127.0.0.1:${PORT}`);
-  console.log(`Export file: ${filename} (${bytes} bytes)`);
+  console.log(`Assembled file: ${filename} (${bytes} bytes); single-file export would have been ${single.bytes} bytes (over the 4.5 MB Vercel cap).`);
+  console.log(`Parts: ${index.parts.length} (each under ${MAX_PART_BYTES} bytes)`);
   console.log("Row counts (export = restore = destination):");
   let total = 0;
   for (const table of BACKUP_TABLES) {

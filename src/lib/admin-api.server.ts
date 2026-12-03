@@ -86,22 +86,32 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
 
   if (route === "settings" && method === "GET") return json(settingsPayload(cfg, request));
 
-  if (route === "backup" && method === "GET") {
-    const { backupRateLimited, getBackupSql, backupDownloadResponse, recordBackupAudit } = await import("@/lib/backup.server");
-    if (backupRateLimited(clientKey(request))) {
-      const { writeAdminAudit } = await import("@/lib/admin-audit.server");
-      await writeAdminAudit("backup.rate", "too many backup downloads").catch(() => undefined);
-      return json({ error: "Too many backup downloads. Try again in a little while." }, 429);
-    }
+  if ((route === "backup" || route === "backup.json") && method === "GET") {
+    const { backupRateLimited, getBackupSql, backupIndexResponse, backupPartResponse, recordBackupAudit } = await import("@/lib/backup.server");
+    const url = new URL(request.url);
+    const part = (url.searchParams.get("part") ?? "").trim();
     try {
       const sql = await getBackupSql();
-      const { response, filename, rows, bytes } = await backupDownloadResponse(sql);
+      if (!part || part === "index") {
+        if (backupRateLimited(clientKey(request))) {
+          const { writeAdminAudit } = await import("@/lib/admin-audit.server");
+          await writeAdminAudit("backup.rate", "too many backup downloads").catch(() => undefined);
+          return json({ error: "Too many backup downloads. Try again in a little while." }, 429);
+        }
+        const { response, index, filename, bytes } = await backupIndexResponse(sql);
+        for (const [header, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(header, value);
+        await recordBackupAudit(`start file=${index.filename} rows=${index.totals.rows} parts=${index.totals.parts} estimated_bytes=${index.totals.estimated_bytes} index_bytes=${bytes}`);
+        console.info(`[admin] backup start: file=${index.filename} rows=${index.totals.rows} parts=${index.totals.parts} estimated_bytes=${index.totals.estimated_bytes}`);
+        return response;
+      }
+      const { response, part: payload, filename, bytes } = await backupPartResponse(sql, part);
       for (const [header, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(header, value);
-      await recordBackupAudit(`file=${filename} rows=${rows} bytes=${bytes}`);
-      console.info(`[admin] backup downloaded: rows=${rows} bytes=${bytes}`);
+      console.info(`[admin] backup part: ${payload.part} bytes=${bytes} file=${filename}`);
       return response;
     } catch (error) {
-      console.error(`[admin] backup failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);
+      const message = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+      console.error(`[admin] backup failed: ${message}`);
+      if (message.startsWith("Unknown backup part:")) return json({ error: "That backup part was not found. Start the download again." }, 404);
       return json({ error: "Could not build the backup. Try again." }, 500);
     }
   }
