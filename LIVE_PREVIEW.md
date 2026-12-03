@@ -1211,3 +1211,18 @@ Reseller (white-label) deployments now use neutral setting names, `WL_MASTER_URL
 
 The earlier names still work as a fallback: `REIMAGO_MASTER_URL` / `REIMAGO_SITE_KEY`, and the old `x-reimago-*` headers. When both a new and an old setting or header are present, the `WL_` / `x-wl-*` name wins. The current master should set neither pair. Site generation, looks, photo search and intake were not changed. The Reimago-branded house site (master home, footer, “Powered by Reimago”) is unchanged. Footer stamp `r26`.
 
+### Round 26a: admin data backup
+
+A signed-in admin can download a read-only JSON snapshot of the app database from Settings → **Download backup**. The file is named `reimago-backup-YYYY-MM-DD-HHMM.json` (America/Chicago), includes a manifest (release, timestamp, per-table row counts, redaction notes), and covers every app table from the schema code: leads, mailing list, made sites and images, white-label records, admin settings, portal data, and audit logs. Password hashes, session secrets, SITE_CRED_KEY-encrypted hosting passwords, white-label site-key hashes, and one-time login code hashes are cleared in the file and must be re-entered after a restore. API keys, tokens, and card data are not included (card numbers are never stored). The download uses the same secret admin path and session cookie as other admin actions, is rate limited, and is audit-logged by filename and size only. A restore script (`scripts/restore-backup.mjs`, see `BACKUP.md`) loads the file into an empty or matching Postgres database via `DATABASE_URL`. Site generation, looks, photo search and intake were not changed. Footer stamp `r26a`.
+
+
+### Round 26b: backup download within host size limits
+
+r26a built one JSON file with inlined images and only then set `Content-Disposition`. A non-streamed Vercel response cannot exceed 4.5 MB, and a single made-site image can already be 6 MB (≈8 MB as base64). When that cap is hit, the connection drops before a usable filename is applied, and Chrome saves a failed `backup.txt` with "site wasn't available."
+
+The Settings **Download backup** button now fetches a small index (totals and part list) plus parts each kept under 3 MB, splits large images across parts, assembles one `reimago-backup-YYYY-MM-DD-HHMM.json` in the browser, and shows a clear error if any part fails. The success message repeats row, image, and part totals so you can confirm the file is complete. The restore script still loads that assembled file (and can assemble an index plus part files). Site generation, looks, photo search and intake were not changed. Footer stamp `r26b`.
+
+
+
+
+

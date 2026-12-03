@@ -6,6 +6,7 @@ import { MIN_PASSWORD } from "@/lib/admin-constants";
 import { SitesPanel } from "@/components/admin/sites-panel";
 import { CustomersPanel } from "@/components/admin/customers-panel";
 import { MailingListPanel } from "@/components/admin/mailing-list-panel";
+import { assembleBackupFromParts, parseBackupIndex, parseBackupPart, type BackupIndex, type BackupPartFile } from "@/lib/backup";
 
 /**
  * Round 12 — the back-end control panel (admin). Mounted only at the secret ADMIN_PATH; every request here goes to
@@ -47,6 +48,82 @@ const queryString = (f: Filters) => {
   for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
   return p.toString();
 };
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function saveJsonFile(filename: string, text: string) {
+  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function readJsonResponse(res: Response): Promise<unknown> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("The server sent a response that was not JSON. Try again.");
+  }
+}
+
+async function downloadAdminBackup(base: string, onProgress: (message: string) => void): Promise<{ filename: string; rows: number; parts: number; bytes: number; images: number }> {
+  onProgress("Preparing the backup list…");
+  const indexRes = await fetch(`${base}/backup.json`, { method: "GET", credentials: "same-origin", headers: { "x-rmg-admin": "1", accept: "application/json" } });
+  if (indexRes.status === 401) throw new Error("Your sign-in expired. Sign in again, then retry the download.");
+  if (indexRes.status === 429) {
+    const body = (await readJsonResponse(indexRes).catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || "Too many backup downloads. Try again in a little while.");
+  }
+  if (!indexRes.ok) {
+    const body = (await readJsonResponse(indexRes).catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `Could not start the backup (HTTP ${indexRes.status}). Try again.`);
+  }
+  const indexParsed = parseBackupIndex(await readJsonResponse(indexRes));
+  if (!indexParsed.ok) throw new Error(indexParsed.error);
+  const index: BackupIndex = indexParsed.index;
+  const totals = index.totals;
+  onProgress(`Downloading ${totals.parts} part${totals.parts === 1 ? "" : "s"} (${totals.rows} rows, ${formatBytes(totals.estimated_bytes)})…`);
+
+  const parts: BackupPartFile[] = [];
+  for (let i = 0; i < index.parts.length; i += 1) {
+    const plan = index.parts[i]!;
+    onProgress(`Downloading part ${i + 1} of ${index.parts.length} (${plan.id}, about ${formatBytes(plan.estimated_bytes)})…`);
+    const partRes = await fetch(`${base}/backup.json?part=${encodeURIComponent(plan.id)}`, { method: "GET", credentials: "same-origin", headers: { "x-rmg-admin": "1", accept: "application/json" } });
+    if (partRes.status === 401) throw new Error("Your sign-in expired while the backup was downloading. Sign in again, then retry.");
+    if (!partRes.ok) {
+      const body = (await readJsonResponse(partRes).catch(() => ({}))) as { error?: string };
+      throw new Error(body.error || `Part ${i + 1} of ${index.parts.length} failed (HTTP ${partRes.status}). Nothing was saved. Try again.`);
+    }
+    const partParsed = parseBackupPart(await readJsonResponse(partRes));
+    if (!partParsed.ok) throw new Error(`Part ${i + 1} of ${index.parts.length} was not a valid backup part. Nothing was saved. Try again.`);
+    parts.push(partParsed.part);
+  }
+
+  onProgress("Assembling the backup file…");
+  const assembled = assembleBackupFromParts(index, parts);
+  if (!assembled.ok) throw new Error(`${assembled.error} Nothing was saved. Try again.`);
+  const text = `${JSON.stringify(assembled.file)}
+`;
+  saveJsonFile(index.filename, text);
+  return {
+    filename: index.filename,
+    rows: totals.rows,
+    parts: totals.parts,
+    bytes: text.length,
+    images: index.images.included,
+  };
+}
 
 export function AdminApp({ cp, authed: startAuthed }: { cp: string; authed: boolean }) {
   const [authed, setAuthed] = useState(startAuthed);
@@ -713,8 +790,12 @@ type SettingsInfo = {
 
 function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
   const { call } = useApi(cp);
+  const base = `/${cp}/api`;
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [error, setError] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupProgress, setBackupProgress] = useState("");
+  const [backupDone, setBackupDone] = useState("");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -844,6 +925,49 @@ function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => voi
         ) : (
           <p className="mt-3 text-sm text-muted">The password is set by <span className="font-mono">ADMIN_PASSWORD</span> in the server environment, so it cannot be changed here.</p>
         )}
+      </section>
+
+      <section className="mt-6 max-w-xl rounded-xl border border-border bg-bg p-5" data-admin-backup-section>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">Backup</h2>
+        <p className="mt-2 text-sm text-muted">
+          Download a JSON copy of the app database: leads, customers, made sites and their images, the mailing list, white-label records, settings, portal data, and audit logs. The admin fetches the data in small parts (each under 3 MB) and saves one file, so the download stays within the host's size limits. Password hashes, session secrets, encrypted hosting passwords, white-label site-key hashes, and one-time login codes are cleared in the file and have to be re-entered after a restore. Card data is never stored and is not in the file. A few downloads are allowed every 15 minutes.
+        </p>
+        <button
+          type="button"
+          disabled={backupBusy}
+          data-admin-backup
+          onClick={() => {
+            setBackupBusy(true);
+            setError("");
+            setBackupDone("");
+            setBackupProgress("Starting…");
+            void downloadAdminBackup(base, setBackupProgress)
+              .then((result) => {
+                setBackupDone(`Saved ${result.filename}. ${result.rows} rows, ${result.images} image${result.images === 1 ? "" : "s"}, ${result.parts} part${result.parts === 1 ? "" : "s"}, ${formatBytes(result.bytes)}. All parts were received.`);
+                setBackupProgress("");
+              })
+              .catch((err) => {
+                setBackupProgress("");
+                const message = err instanceof Error ? err.message : "The download failed. Try again.";
+                if (message.includes("sign-in expired")) onSignedOut();
+                setError(message.startsWith("The download") || message.includes("failed") || message.includes("expired") || message.includes("Too many") || message.includes("Nothing was saved") || message.includes("incomplete") || message.includes("not JSON") ? message : `${message} If the browser offered a file named backup.txt, ignore it — that was a failed transfer, not the backup.`);
+              })
+              .finally(() => setBackupBusy(false));
+          }}
+          className="mt-4 inline-flex h-11 items-center rounded-md bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40"
+        >
+          {backupBusy ? "Downloading…" : "Download backup"}
+        </button>
+        {backupProgress ? (
+          <p role="status" data-admin-backup-progress className="mt-3 text-sm text-muted">
+            {backupProgress}
+          </p>
+        ) : null}
+        {backupDone ? (
+          <p role="status" data-admin-backup-done className="mt-3 text-sm text-emerald-800">
+            {backupDone}
+          </p>
+        ) : null}
       </section>
 
       {error ? (
