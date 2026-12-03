@@ -86,6 +86,26 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
 
   if (route === "settings" && method === "GET") return json(settingsPayload(cfg, request));
 
+  if (route === "backup" && method === "GET") {
+    const { backupRateLimited, getBackupSql, backupDownloadResponse, recordBackupAudit } = await import("@/lib/backup.server");
+    if (backupRateLimited(clientKey(request))) {
+      const { writeAdminAudit } = await import("@/lib/admin-audit.server");
+      await writeAdminAudit("backup.rate", "too many backup downloads").catch(() => undefined);
+      return json({ error: "Too many backup downloads. Try again in a little while." }, 429);
+    }
+    try {
+      const sql = await getBackupSql();
+      const { response, filename, rows, bytes } = await backupDownloadResponse(sql);
+      for (const [header, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(header, value);
+      await recordBackupAudit(`file=${filename} rows=${rows} bytes=${bytes}`);
+      console.info(`[admin] backup downloaded: rows=${rows} bytes=${bytes}`);
+      return response;
+    } catch (error) {
+      console.error(`[admin] backup failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);
+      return json({ error: "Could not build the backup. Try again." }, 500);
+    }
+  }
+
   if (route === "settings/password" && method === "POST") {
     if (cfg.source !== "db") return json({ error: "Sign-in is using ADMIN_PASSWORD from the server environment, which takes priority. Remove it to use the in-app password." }, 400);
     const body = (await request.json().catch(() => ({}))) as { current?: unknown; next?: unknown; confirm?: unknown };

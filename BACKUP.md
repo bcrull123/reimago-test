@@ -1,0 +1,50 @@
+# App data backup (r26a)
+
+The published admin has a read-only **Download backup** button on Settings. It is available only to a signed-in admin, on the same secret admin path as the rest of the control panel, and it writes an audit entry (filename, row count, and byte size only — never the file contents). Downloads are rate limited to 3 per 15 minutes per client.
+
+## The file
+
+The download is a single JSON file named like `reimago-backup-YYYY-MM-DD-HHMM.json` (America/Chicago wall time). Format: `reimago-backup-v1`.
+
+It contains:
+
+- A **manifest**: release stamp, export timestamp, each table with its row count, the list of redacted columns, image include/omit counts, and `needs_reentry` notes.
+- **Rows** from every app table discovered from the schema code (not guessed): `admin_settings`, `admin_audit`, `leads`, `mailing_list`, `preview_sites`, `preview_images`, `render_times`, `reseller_sites`, `reseller_usage`, `portal_customers`, `portal_sites`, `portal_accounts`, `portal_login_codes`, `portal_versions`, `portal_files`, `portal_requests`, `portal_request_images`, `portal_audit`, `portal_billing_consent`.
+
+The optional Better Auth schema under `migrations/auth/` and the `_migrations` tooling table are not included.
+
+Made-site images and portal file/request image bytes are embedded as base64 when each value is 8 MiB or smaller (preview images are already capped at 6 MB in the app). Larger binaries are left out of the file, with the byte count and a re-upload note in the manifest. The published download builds the JSON in one response with `Cache-Control: no-store`. For typical current data this stays well under common platform time and size limits; if a later database has many large portal files, export may need to be split or those files re-uploaded after restore.
+
+When the app is running **without** `DATABASE_URL`, some made-site records can also live in local files rather than Postgres. The published app (with `DATABASE_URL`) keeps them in these tables. The manifest notes that case when an export is taken without `DATABASE_URL`.
+
+## What is redacted (must be re-entered after restore)
+
+Secret values are never written to the file. The columns below are exported as empty strings. A restore will load the rows, but those fields will not work until you set them again in the admin or portal:
+
+| Table | Column | Why it was cleared |
+| --- | --- | --- |
+| `admin_settings` | `password_hash` | Admin password hash |
+| `admin_settings` | `session_secret` | Admin session secret |
+| `portal_accounts` | `password_hash` | Portal account password hash |
+| `portal_customers` | `password_cipher` | SITE_CRED_KEY-encrypted hosting (SFTP) password |
+| `portal_sites` | `password_cipher` | SITE_CRED_KEY-encrypted hosting (SFTP) password |
+| `reseller_sites` | `key_hash` | White-label site-key hash (issue a new site code) |
+| `portal_login_codes` | `code_hash` | One-time login code hash (issue a new code) |
+
+The file does **not** include API keys, session cookies, environment secrets, or card data. This app never stores card numbers; `portal_billing_consent` holds only terms text and a consent flag. Mailing-list unsubscribe links are signed with a server secret and are not stored as raw tokens. `portal_audit.ip_hash` is already a hash and is kept.
+
+After restore you will need to: set the admin password (or use the env-override recovery path), re-enter hosting passwords on each customer site, set portal account passwords (or send new login codes), and issue new white-label site keys for resellers.
+
+## Restore
+
+Restore into an **empty** database that already has (or will receive) a matching schema. The script creates the app tables if they are missing, then inserts rows in parent-before-child order. It refuses to run if any of those tables already have rows, unless you pass `--force` (which deletes existing rows in those app tables first).
+
+From the repo root, with `DATABASE_URL` pointing at the target Postgres:
+
+```bash
+DATABASE_URL=postgres://USER:PASS@HOST/DB node scripts/restore-backup.mjs path/to/reimago-backup-YYYY-MM-DD-HHMM.json
+```
+
+Add `--force` only when you intend to replace the current rows in the app tables. A gzipped `.json.gz` file is also accepted. The script prints per-table row counts and the manifest's re-entry list. It never logs row contents.
+
+Do not point this at the live production database unless you mean to replace its data.

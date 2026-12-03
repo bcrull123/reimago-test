@@ -713,6 +713,7 @@ type SettingsInfo = {
 
 function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
   const { call } = useApi(cp);
+  const base = `/${cp}/api`;
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [error, setError] = useState("");
   const [current, setCurrent] = useState("");
@@ -844,6 +845,16 @@ function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => voi
         ) : (
           <p className="mt-3 text-sm text-muted">The password is set by <span className="font-mono">ADMIN_PASSWORD</span> in the server environment, so it cannot be changed here.</p>
         )}
+      </section>
+
+      <section className="mt-6 max-w-xl rounded-xl border border-border bg-bg p-5" data-admin-backup-section>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">Backup</h2>
+        <p className="mt-2 text-sm text-muted">
+          Download a JSON copy of the app database: leads, customers, made sites and their images, the mailing list, white-label records, settings, portal data, and audit logs. Password hashes, session secrets, encrypted hosting passwords, white-label site-key hashes, and one-time login codes are cleared in the file and have to be re-entered after a restore. Card data is never stored and is not in the file. A few downloads are allowed every 15 minutes.
+        </p>
+        <a href={`${base}/backup`} download data-admin-backup className="mt-4 inline-flex h-11 items-center rounded-md bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-hover">
+          Download backup
+        </a>
       </section>
 
       {error ? (
