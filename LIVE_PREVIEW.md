@@ -1238,3 +1238,11 @@ The start audit is now written first, and the index records a cutoff timestamp p
 - **Backup catalog.** `reseller_sites.look` is included.
 - Full notes: `HANDOFF-neutral-master.md`.
 
+### Round 28: ONEsite logo and a daylight home page
+
+- **Logo.** `src/components/onesite-logo.tsx` is the ONEsite wordmark (the 1 in the O, colored dot on the i) redrawn as vector outlines. On the `onesite` look it replaces the initial-and-name mark in the header and footer unless `HOUSE_LOGO_URL` is set. `public/onesite-icon.svg` is the browser tab icon for that look.
+- **Daylight.** On the `onesite` look the home page is light: the night theme's tokens are re-pointed in `src/styles.css` under `.theme-night[data-look="onesite"]`. Reimago and plain storefronts are unchanged.
+- **One orange button.** The main call to action on the `onesite` look is orange (`--onesite-cta`); everything else is ink, white and the brand blue.
+- **Headline.** "AI is here to stay. Start your web design business today."
+- To see it, set `HOUSE_LOOK=onesite` on the master. That changes every address the master answers on, including reimago-test.grok.me.
+

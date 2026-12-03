@@ -70,7 +70,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v: string | undefined, max: number) => (v ?? "").replace(/[\u0000-\u001f<>]+/g, " ").trim().slice(0, max);
 
 /** Defaults for the master when HOUSE_LOOK=onesite and nothing else is set. */
-export const ONESITE_DEFAULTS = { name: "ONEsite", color: "#2563eb" } as const;
+export const ONESITE_DEFAULTS = { name: "ONEsite", color: "#1a5fe8" } as const;
 
 /**
  * The master's own brand, from settings. Unset (or HOUSE_LOOK=reimago) returns HOUSE_BRAND untouched.

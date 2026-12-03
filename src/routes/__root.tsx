@@ -27,7 +27,7 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#ffffff" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "icon", type: "image/svg+xml", href: loaderData && isPitchLook(loaderData) ? "/onesite-icon.svg" : "/favicon.svg" },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

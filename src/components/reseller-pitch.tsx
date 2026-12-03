@@ -13,8 +13,8 @@ import { useBrand } from "@/components/brand-context";
  *   - Written for a person starting out, not for an agency.
  */
 export const PITCH_HERO = {
-  title: "Start a web design business. AI does the building.",
-  lede: "Run a real website through it right now. If you like what comes back, offer the same thing to customers under your own name.",
+  title: "AI is here to stay. Start your web design business today.",
+  lede: "Type in any business website and get three new designs in about two minutes. Like them? Sell them under your own name.",
 } as const;
 
 const PATH = [
@@ -84,7 +84,7 @@ export function ResellerPitch() {
               Try it on a real site
             </Link>
             {ask ? (
-              <a href={ask} className="inline-flex h-11 items-center justify-center rounded-lg border border-white/25 px-5 text-sm font-medium text-white hover:bg-white/5" data-pitch-ask>
+              <a href={ask} className="inline-flex h-11 items-center justify-center rounded-lg border border-border px-5 text-sm font-medium text-ink hover:bg-surface-2" data-pitch-ask>
                 Ask about reselling
               </a>
             ) : null}

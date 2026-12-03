@@ -254,3 +254,82 @@
 .theme-night .text-emerald-600 { color: rgb(52 211 153); }
 .theme-night .text-amber-900,
 .theme-night .text-amber-800 { color: rgb(253 230 138); }
+
+/*
+ * The ONEsite look (data-look="onesite", set by SiteShell): the same home page in daylight. The night theme's
+ * tokens are re-pointed at light values, and the few places that hard-code white text or frosted glass are
+ * brought along. Reimago and plain storefronts are untouched. The main button is the one orange thing on the page.
+ */
+.theme-night[data-look="onesite"] {
+  --color-bg: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef0f4;
+  --color-fg: #1b1e26;
+  --color-ink: #14161b;
+  --color-muted: #505663;
+  --color-faint: #6b7280;
+  --color-border: #d9dce3;
+  --color-primary: #1a5fe8;
+  --color-primary-fg: #ffffff;
+  --color-ring: #1a5fe8;
+  --color-danger: #b42318;
+  --brand-dark: color-mix(in srgb, var(--brand) 80%, #000000);
+  --brand-light: color-mix(in srgb, var(--brand) 14%, #ffffff);
+  --brand-hover: color-mix(in srgb, var(--brand) 22%, #ffffff);
+  --brand-wash: color-mix(in srgb, var(--brand) 8%, #ffffff);
+  --brand-glow: color-mix(in srgb, var(--brand) 25%, transparent);
+  --brand-shadow: color-mix(in srgb, var(--brand) 35%, #000000);
+  --night-glow: color-mix(in srgb, var(--brand) 14%, transparent);
+  --onesite-cta: #ff7a1a;
+  color-scheme: light;
+}
+
+/* White text was written for the dark page. Keep it only where it sits on a dark or colored chip. */
+.theme-night[data-look="onesite"] .text-white:not(.bg-accent):not(.bg-amber-900):not(.cta-primary):not([data-mode-choices] *) {
+  color: var(--color-ink);
+}
+.theme-night[data-look="onesite"] [class*="text-white/"]:not([data-mode-choices] *) {
+  color: var(--color-muted);
+}
+.theme-night[data-look="onesite"] [class*="hover:text-white"]:not([data-mode-choices] *):hover {
+  color: var(--color-ink);
+}
+.theme-night[data-look="onesite"] [class*="var(--brand)_70%,white"],
+.theme-night[data-look="onesite"] [class*="var(--brand)_75%,white"] {
+  color: var(--brand);
+}
+
+.theme-night[data-look="onesite"] .night-glass {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 18px 40px -28px rgb(20 22 27 / 0.35);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.theme-night[data-look="onesite"] .night-field {
+  background-color: #ffffff;
+  border-color: var(--color-border);
+}
+.theme-night[data-look="onesite"] input[type="radio"]:not(:checked),
+.theme-night[data-look="onesite"] input[type="checkbox"]:not(:checked) {
+  border-color: #8a91a0;
+  background-color: #ffffff;
+}
+
+.theme-night[data-look="onesite"] .cta-primary {
+  background-image: none;
+  background-color: var(--onesite-cta);
+  color: #14161b;
+  box-shadow: 0 10px 24px -14px rgb(255 122 26 / 0.9);
+}
+.theme-night[data-look="onesite"] .cta-primary:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+/* The dark notice tints the night page uses read wrong on white: go back to the stock light ones. */
+.theme-night[data-look="onesite"] .bg-emerald-50 { background-color: #ecfdf5; }
+.theme-night[data-look="onesite"] .bg-amber-50 { background-color: #fffbeb; }
+.theme-night[data-look="onesite"] .text-emerald-900 { color: #064e3b; }
+.theme-night[data-look="onesite"] .text-emerald-600 { color: #059669; }
+.theme-night[data-look="onesite"] .text-amber-900,
+.theme-night[data-look="onesite"] .text-amber-800 { color: #78350f; }

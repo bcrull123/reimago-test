@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useBrand } from "@/components/brand-context";
 import { isPitchLook, isReimagoLook, type SiteBrand } from "@/lib/site-brand";
+import { OnesiteLogo } from "@/components/onesite-logo";
 
 export function Wordmark({ className = "size-[250px]" }: { className?: string }) {
   return (
@@ -79,8 +80,17 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
       <header className={night ? "relative z-30 text-white" : "bg-[#171c26] text-white"}>
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
           <Link to="/" className="inline-flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-white" data-site-header-brand>
-            <BrandMark />
-            <span className="truncate" data-site-name>{name}</span>
+            {pitch && !brand.logoUrl ? (
+              <>
+                <OnesiteLogo className="h-9 w-auto" />
+                <span className="sr-only" data-site-name>{name}</span>
+              </>
+            ) : (
+              <>
+                <BrandMark />
+                <span className="truncate" data-site-name>{name}</span>
+              </>
+            )}
           </Link>
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             <Link to="/" hash="how-it-works" className={linkClass}>
@@ -195,8 +205,14 @@ function ResellerFooter() {
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-3">
           <p className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-fg">
-            <BrandMark />
-            {brand.name}
+            {isPitchLook(brand) && !brand.logoUrl ? (
+              <OnesiteLogo className="h-9 w-auto" />
+            ) : (
+              <>
+                <BrandMark />
+                {brand.name}
+              </>
+            )}
           </p>
           {brand.tagline ? <p className="max-w-sm text-sm text-muted">{brand.tagline}</p> : null}
         </div>

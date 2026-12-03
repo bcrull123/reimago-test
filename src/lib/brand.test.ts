@@ -29,7 +29,7 @@ describe("looks: the master's brand comes from settings, and the look is separat
     assert.equal(b.look, "onesite");
     assert.equal(b.name, "ONEsite");
     assert.equal(b.legalName, "ONEsite");
-    assert.equal(b.color, "#2563eb");
+    assert.equal(b.color, "#1a5fe8");
     assert.equal(b.contactEmail, "");
     assert.equal(isPitchLook(b), true);
     assert.equal(isReimagoLook(b), false);
@@ -50,7 +50,7 @@ describe("looks: the master's brand comes from settings, and the look is separat
     assert.equal(b.contactEmail, "partners@onesite.com");
     assert.equal(b.legalName, "ONEsite, Inc.");
     assert.equal(b.tagline, "The platform behind your brand.");
-    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_COLOR: "blue", HOUSE_CONTACT_EMAIL: "nope" }).color, "#2563eb");
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_COLOR: "blue", HOUSE_CONTACT_EMAIL: "nope" }).color, "#1a5fe8");
     assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_CONTACT_EMAIL: "nope" }).contactEmail, "");
     assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain" }).name, "Website Redesign");
   });
