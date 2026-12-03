@@ -3,7 +3,7 @@ import { chicagoShort } from "@/lib/leads";
 import type { SiteRecord, SiteUsage } from "@/lib/reseller/sites";
 
 /**
- * Round 18 — admin → Sites: create a keyless reseller site, show its site code ONCE, edit branding, pause, revoke,
+ * Round 18 — admin → White-label (reseller sites): create a keyless reseller site, show its site code ONCE, edit branding, pause, revoke,
  * or make a new code. Usage is this month (America/Chicago). The reseller deployment needs only REIMAGO_MASTER_URL
  * (shown here) and REIMAGO_SITE_KEY (the code).
  */
@@ -114,8 +114,8 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
     <div data-admin-sites>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl text-ink sm:text-3xl">Sites</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">Reseller sites run with no API keys of their own: this site does the work with its keys. Each one needs only two settings.</p>
+          <h1 className="font-display text-2xl text-ink sm:text-3xl">White-label</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted">White-label (reseller) sites run with no API keys of their own: this site does the work with its keys. Each one needs only two settings.</p>
         </div>
         <button type="button" onClick={() => open("new")} disabled={busy} data-site-new className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
           New site

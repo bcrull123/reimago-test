@@ -660,6 +660,7 @@ create index if not exists portal_accounts_customer on portal_accounts (customer
 /** r22: registered portal accounts are separate from customers. No auto-link, no data loss. */
 export async function migrateAccounts(sql: Sql): Promise<void> {
   for (const stmt of ACCOUNTS_DDL.split(";").map((s) => s.trim()).filter(Boolean)) await sql.query(stmt);
+  await sql.query(`alter table portal_accounts add column if not exists phone text not null default ''`);
 }
 
 function rowToAccount(r: Record<string, unknown>): AccountPublic {
@@ -668,6 +669,7 @@ function rowToAccount(r: Record<string, unknown>): AccountPublic {
     id: String(r.id),
     name: String(r.name ?? ""),
     email: String(r.email ?? ""),
+    phone: String(r.phone ?? ""),
     customer_id,
     linked: Boolean(customer_id),
     disabled: Boolean(r.disabled_at),
@@ -786,4 +788,24 @@ export async function deleteAccount(accountId: string): Promise<boolean> {
   if (!account) return false;
   await sql.query(`delete from portal_accounts where id=$1`, [accountId]);
   return true;
+}
+
+export async function updateAccountProfile(id: string, patch: { name?: string; email?: string; phone?: string }): Promise<AccountPublic | undefined> {
+  const current = await getAccount(id);
+  if (!current) return undefined;
+  const sql = await portalSql();
+  const name = patch.name !== undefined ? patch.name.trim().slice(0, 80) : current.name;
+  const email = patch.email !== undefined ? normalizeEmail(patch.email) : current.email;
+  const phone = patch.phone !== undefined ? normalizePhone(String(patch.phone)) : (current.phone || "");
+  if (patch.email !== undefined && !EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  if (patch.phone !== undefined && String(patch.phone).trim() && !phone) throw new Error("Enter a valid phone number, or leave it blank.");
+  if (email !== current.email) {
+    const taken = await getAccountByEmail(email);
+    if (taken && taken.id !== id) throw new Error("That email already has an account.");
+  }
+  await sql.query(`update portal_accounts set name=$2, email=$3, phone=$4 where id=$1`, [id, name, email, phone]);
+  const row = await getAccount(id);
+  if (!row) return undefined;
+  const { password_hash: _drop, ...pub } = row;
+  return pub;
 }

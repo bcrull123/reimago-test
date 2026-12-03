@@ -153,7 +153,8 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   if (route === "logout" && method === "POST") {
     const session = sessionFromRequest(request);
     if (session.ok) await writeAudit(session.customerId || "", "customer", "logout", "").catch(() => undefined);
-    return json({ ok: true }, 200, [clearedSessionCookie(requestSecure(request))]);
+    const { clearedStepupCookie } = await import("@/portal-shell/stepup.ts");
+    return json({ ok: true }, 200, [clearedSessionCookie(requestSecure(request)), clearedStepupCookie(requestSecure(request))]);
   }
 
   const session = sessionFromRequest(request);
@@ -162,6 +163,15 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
 
   const actor = await resolveActor(session);
   if (!actor || actor.disabled) return json({ error: "Sign in required." }, 401, [clearedSessionCookie(requestSecure(request))]);
+
+  const { isPortalShellRoute, handlePortalShellApi } = await import("@/portal-shell/api.server.ts");
+  if (isPortalShellRoute(route)) {
+    const allowedWhileMustChange = route === "account/password" || (route === "account" && method === "GET");
+    if (actor.mustChange && !allowedWhileMustChange) {
+      return json({ error: "Please choose a new password before continuing.", must_change_password: true }, 403);
+    }
+    return handlePortalShellApi(request, route, method, actor);
+  }
 
   if (route === "password" && method === "POST") {
     if (!actor.accountId) return json({ error: "Password changes are for registered accounts." }, 400);

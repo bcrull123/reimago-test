@@ -1,5 +1,8 @@
 import { useBrand } from "@/components/brand-context";
 import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
+import { AccountPage } from "@/components/portal-shell/account-page";
+import { DnsPage } from "@/components/portal-shell/dns-page";
+import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number };
@@ -71,6 +74,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
   const [regConsent, setRegConsent] = useState(false);
+  const [page, setPage] = useState<ShellPage>("sites");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
   const [nextConfirm, setNextConfirm] = useState("");
@@ -174,6 +178,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     await call("logout", { method: "POST" }).catch(() => undefined);
     setHome(null);
     setView("login");
+    setPage("sites");
     setCode("");
     setMessage("");
   }
@@ -271,31 +276,12 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const openPath = (previewPage || open?.preview_path || "index.html").replace(/^\/+/, "");
   const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/${openPath}` : "";
 
-  return (
-    <div className="min-h-screen min-w-0 overflow-x-hidden bg-bg text-fg" data-portal-root data-portal-view={view}>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <p className="text-base font-semibold tracking-tight">
-            {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="mr-2 inline h-7 w-auto align-middle" /> : null}
-            {product}
-            <span className="block text-xs font-normal text-muted">Site management</span>
-          </p>
-          {view !== "login" && view !== "code" ? (
-            <div className="flex items-center gap-3">
-              {view !== "password" ? (
-                <button type="button" onClick={() => { setView("password"); setError(""); }} data-portal-change-password className="text-sm text-muted hover:text-fg">
-                  Change password
-                </button>
-              ) : null}
-              <button type="button" onClick={() => void signOut()} data-portal-signout className="text-sm text-muted hover:text-fg">
-                Sign out
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </header>
+  const signedIn = view !== "login" && view !== "code";
+  const forceSites = view === "password" || Boolean(home?.must_change_password);
+  const showSiteMain = !signedIn || page === "sites" || forceSites;
 
-      <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-8">
+  const main = (
+      <main className={`mx-auto w-full min-w-0 max-w-4xl px-4 py-8 ${signedIn && !showSiteMain ? "hidden" : ""}`}>
         {view === "login" || view === "code" ? (
           <div className="mx-auto w-full min-w-0 max-w-md space-y-6">
           {loginMode === "password" && view !== "code" ? (
@@ -598,6 +584,42 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {house ? <p className="mt-10 text-center text-xs text-muted">Powered by Reimago</p> : null}
       </main>
+  );
+
+  return (
+    <div className="min-h-screen min-w-0 overflow-x-hidden bg-bg text-fg" data-portal-root data-portal-view={view} data-portal-page={page}>
+      {signedIn ? (
+        <PortalShell
+          product={product}
+          logoUrl={brand.logoUrl}
+          page={forceSites ? "sites" : page}
+          onPage={(next) => {
+            setPage(next);
+            setError("");
+            if (next !== "sites" && view === "password" && !home?.must_change_password) setView("home");
+          }}
+          onChangePassword={() => { setPage("sites"); setView("password"); setError(""); }}
+          onSignOut={() => void signOut()}
+          hideNav={Boolean(home?.must_change_password)}
+        >
+          {page === "account" && !forceSites ? <AccountPage call={call} onUnauthorized={() => void signOut()} /> : null}
+          {page === "dns" && !forceSites ? <DnsPage call={call} onUnauthorized={() => void signOut()} /> : null}
+          {main}
+        </PortalShell>
+      ) : (
+        <>
+          <header className="border-b border-border bg-surface">
+            <div className="mx-auto flex w-full min-w-0 max-w-4xl items-center justify-between gap-3 px-4 py-3">
+              <p className="text-base font-semibold tracking-tight">
+                {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="mr-2 inline h-7 w-auto align-middle" /> : null}
+                {product}
+                <span className="block text-xs font-normal text-muted">Site management</span>
+              </p>
+            </div>
+          </header>
+          {main}
+        </>
+      )}
     </div>
   );
 }

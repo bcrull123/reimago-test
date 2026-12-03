@@ -7,14 +7,14 @@
  * The table is created on first use (same pattern as preview_sites / render_times). No other service, no new secret.
  */
 import { env } from "@/lib/env.server";
-import { cleanFilters, mergePicks, type Lead, type LeadFilters, type LeadInput, type LeadMode, type LeadNote, type LeadPick, type LeadStatus, LEAD_STATUSES } from "@/lib/leads";
+import { cleanFilters, idsToRemoveAsDuplicates, mergePicks, type Lead, type LeadFilters, type LeadInput, type LeadMode, type LeadNote, type LeadPick, type LeadStatus, LEAD_STATUSES } from "@/lib/leads";
 
 export const hasDurableStore = () => Boolean(env("DATABASE_URL"));
 
 let ready: Promise<void> | null = null;
 async function table() {
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
+  const { appOrTestSql } = await import("@/lib/test-sql.server");
+  const sql = await appOrTestSql();
   ready ??= (async () => {
     await sql.query(`create table if not exists leads (
       id text primary key,
@@ -240,4 +240,70 @@ export async function countLeads(): Promise<number> {
   const sql = await table();
   const rows = await sql.query<{ n: number }>("select count(*) as n from leads");
   return Number(rows[0]?.n ?? 0);
+}
+
+
+/** Delete one lead. Does not touch customers, portal accounts, or sites. */
+export async function deleteLead(id: string): Promise<Lead | undefined> {
+  const lead = await getLead(id);
+  if (!lead) return undefined;
+  const sql = await table();
+  await sql.query("delete from leads where id = $1", [id]);
+  console.info(`[admin] lead ${id} deleted (email suppressed separately)`);
+  return lead;
+}
+
+export type DedupePlan = { keep: number; remove: number; ids: string[] };
+
+export async function planDuplicateRemovals(): Promise<DedupePlan> {
+  const leads = await listLeads({ limit: 5000 });
+  const ids = idsToRemoveAsDuplicates(leads);
+  return { keep: leads.length - ids.length, remove: ids.length, ids };
+}
+
+/** Delete older duplicates only. Does not unsubscribe anyone (the kept lead remains). */
+export async function removeDuplicateLeads(): Promise<DedupePlan & { deleted: number }> {
+  const plan = await planDuplicateRemovals();
+  if (!plan.ids.length) return { ...plan, deleted: 0 };
+  const sql = await table();
+  // Chunk in case of a long list.
+  let deleted = 0;
+  for (let i = 0; i < plan.ids.length; i += 100) {
+    const chunk = plan.ids.slice(i, i + 100);
+    const marks = chunk.map((_, n) => `$${n + 1}`).join(",");
+    await sql.query(`delete from leads where id in (${marks})`, chunk);
+    deleted += chunk.length;
+  }
+  console.info(`[admin] removed ${deleted} duplicate lead(s)`);
+  return { ...plan, deleted };
+}
+
+
+/** Sidecar screenshots only (ADMIN_DEMO_SEED=1). Mock data, never used in production. */
+export async function seedDemoLeads(): Promise<number> {
+  const { cleanLeadInput, newLeadId } = await import("@/lib/leads");
+  const blankPick = { look_id: "", look: "", preview_url: "", pages: [] as string[], picked_at: "", formcarry_status: "", webhook_status: "", notify_status: "" };
+  const rows: { email: string; mode: string; source: string; name: string; at: string }[] = [
+    { email: "ada@example.com", mode: "reimagine", source: "Cafe 510", name: "Ada", at: "2026-11-01T10:00:00.000Z" },
+    { email: "ADA@example.com", mode: "reimagine", source: "Cafe 510", name: "Ada later", at: "2026-11-20T10:00:00.000Z" },
+    { email: "ada@example.com", mode: "reimagine", source: "Cafe 510", name: "Ada oldest", at: "2026-10-01T10:00:00.000Z" },
+    { email: "bob@example.com", mode: "new_site", source: "Riverside Plumbing", name: "Bob", at: "2026-11-15T10:00:00.000Z" },
+    { email: "other@example.com", mode: "reimagine", source: "Cafe 510", name: "Other", at: "2026-11-16T10:00:00.000Z" },
+  ];
+  const sql = await table();
+  let n = 0;
+  for (const row of rows) {
+    const input = cleanLeadInput({
+      id: newLeadId(),
+      mode: row.mode,
+      name: row.name,
+      email: row.email,
+      source: row.source,
+      pick: blankPick,
+    });
+    await saveLead(input, { userAgent: "demo", country: "US" });
+    await sql.query("update leads set created_at=$2, updated_at=$2 where id=$1", [input.id, row.at]);
+    n += 1;
+  }
+  return n;
 }

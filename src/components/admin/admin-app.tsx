@@ -106,7 +106,7 @@ const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "leads", label: "Leads", ready: true },
   { id: "orders", label: "Orders", ready: false },
   { id: "domains", label: "Domains", ready: false },
-  { id: "sites", label: "Sites", ready: true },
+  { id: "sites", label: "White-label", ready: true },
   { id: "customers", label: "Customers", ready: true },
   { id: "mailing", label: "Mailing list", ready: true },
   { id: "settings", label: "Settings", ready: true },
@@ -121,6 +121,10 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState("");
   const [section, setSection] = useState("leads");
+  const [dedupe, setDedupe] = useState<{ phase: "ask" | "done"; remove?: number; kept?: number; removed?: number } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Lead | null>(null);
+  const [actionMsg, setActionMsg] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const load = useCallback(
@@ -154,6 +158,57 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
   async function signOut() {
     await call("logout", { method: "POST" }).catch(() => undefined);
     onSignedOut();
+  }
+
+  async function askDedupe() {
+    setActionBusy(true);
+    setActionMsg("");
+    try {
+      const res = await call<{ remove?: number; keep?: number; error?: string }>("leads/duplicates");
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Could not check for duplicates.");
+      setDedupe({ phase: "ask", remove: res.data.remove ?? 0, kept: res.data.keep ?? 0 });
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : "Could not check for duplicates.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function runDedupe() {
+    setActionBusy(true);
+    try {
+      const res = await call<{ removed?: number; kept?: number; error?: string }>("leads/dedupe", { method: "POST", body: {} });
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Could not remove duplicates.");
+      setDedupe({ phase: "done", removed: res.data.removed ?? 0, kept: res.data.kept ?? 0 });
+      setActionMsg(`Removed ${res.data.removed ?? 0} duplicate lead${(res.data.removed ?? 0) === 1 ? "" : "s"}.`);
+      await load(filters);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : "Could not remove duplicates.");
+      setDedupe(null);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function runDelete() {
+    const lead = pendingDelete;
+    if (!lead) return;
+    setActionBusy(true);
+    try {
+      const res = await call<{ ok?: boolean; error?: string }>(`lead/${lead.id}`, { method: "DELETE" });
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Could not delete that lead.");
+      setPendingDelete(null);
+      setOpenId((id) => (id === lead.id ? "" : id));
+      setActionMsg(`Deleted the lead for ${lead.email || lead.id}. That email is unsubscribed and will stay suppressed unless they re-consent.`);
+      await load(filters);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : "Could not delete that lead.");
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   return (
@@ -204,9 +259,12 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
               {loading && !meta ? "Loading…" : `${leads.length}${filtered ? " matching" : ""} of ${meta?.total ?? leads.length} lead${(meta?.total ?? leads.length) === 1 ? "" : "s"} · times are America/Chicago`}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void load(filters)} className="h-10 rounded-md border border-border bg-bg px-4 text-sm font-medium text-fg hover:bg-surface">
               Refresh
+            </button>
+            <button type="button" onClick={() => void askDedupe()} disabled={actionBusy} data-admin-dedupe className="h-10 rounded-md border border-border bg-bg px-4 text-sm font-medium text-fg hover:bg-surface disabled:opacity-40">
+              Remove duplicates
             </button>
             <a href={`${base}/leads.csv?${queryString(filters)}`} download data-admin-csv className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-hover">
               Export CSV
@@ -266,12 +324,17 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
             {error}
           </p>
         ) : null}
+        {actionMsg ? (
+          <p role="status" data-admin-lead-result className="mt-4 rounded-md border border-border bg-bg px-3 py-2 text-sm text-ink">
+            {actionMsg}
+          </p>
+        ) : null}
 
         <div className="mt-4 hidden overflow-x-auto rounded-xl border border-border bg-bg md:block">
           <table className="w-full min-w-[820px] text-left text-sm" data-leads-table>
             <thead className="border-b border-border bg-surface/60 text-xs uppercase tracking-wide text-faint">
               <tr>
-                {["Date", "Name", "Email", "Mode", "Site / business", "Picked look(s)", "Domain", "Reply email", "Status"].map((h) => (
+                {["Date", "Name", "Email", "Mode", "Site / business", "Picked look(s)", "Domain", "Reply email", "Status", ""].map((h) => (
                   <th key={h} scope="col" className="px-3 py-2.5 font-medium">
                     {h}
                   </th>
@@ -299,6 +362,11 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
                   <td className="px-3 py-2.5">
                     <StatusPill status={lead.lead_status} />
                   </td>
+                  <td className="px-3 py-2.5 text-right">
+                    <button type="button" data-lead-delete={lead.id} onClick={(e) => { e.stopPropagation(); setPendingDelete(lead); }} className="text-sm text-red-800 underline-offset-2 hover:underline">
+                      Delete
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -324,6 +392,9 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
                 </span>
                 <span className="mt-1.5 flex items-center gap-1.5 text-xs text-faint">Reply email <ReplyBadge status={lead.webhook_status} /></span>
               </button>
+              <button type="button" data-lead-delete={lead.id} onClick={() => setPendingDelete(lead)} className="mt-1 w-full rounded-md px-3 py-2 text-right text-sm text-red-800 underline">
+                Delete
+              </button>
             </li>
           ))}
           {!leads.length ? <li><Empty loading={loading} filtered={filtered} /></li> : null}
@@ -333,6 +404,38 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
       </main>
 
       {open && section === "leads" ? <Drawer cp={cp} lead={open} onClose={() => setOpenId("")} onChanged={(next) => setLeads((all) => all.map((l) => (l.id === next.id ? next : l)))} /> : null}
+
+      {dedupe?.phase === "ask" ? (
+        <ConfirmBox
+          title="Remove duplicates?"
+          body={dedupe.remove ? `This will delete ${dedupe.remove} older duplicate lead${dedupe.remove === 1 ? "" : "s"} and keep the most recent of each email, mode, and business/site name. ${dedupe.kept ?? 0} lead${(dedupe.kept ?? 0) === 1 ? "" : "s"} will remain.` : "There are no duplicate leads to remove."}
+          confirmLabel={dedupe.remove ? "Remove duplicates" : ""}
+          busy={actionBusy}
+          onCancel={() => setDedupe(null)}
+          onConfirm={dedupe.remove ? () => void runDedupe() : undefined}
+          testId="admin-dedupe-confirm"
+        />
+      ) : null}
+      {dedupe?.phase === "done" ? (
+        <ConfirmBox
+          title="Duplicates removed"
+          body={`Removed ${dedupe.removed ?? 0} duplicate lead${(dedupe.removed ?? 0) === 1 ? "" : "s"}. ${dedupe.kept ?? 0} lead${(dedupe.kept ?? 0) === 1 ? "" : "s"} kept.`}
+          onCancel={() => setDedupe(null)}
+          testId="admin-dedupe-result"
+        />
+      ) : null}
+      {pendingDelete ? (
+        <ConfirmBox
+          title="Delete this lead?"
+          body={`Delete the lead for ${pendingDelete.email || pendingDelete.name || pendingDelete.id}? That email will be unsubscribed and stay suppressed (it will not be mailed, and submitting the form again will not resubscribe marketing unless they re-consent). Customers, portal accounts and sites are not deleted.`}
+          confirmLabel="Delete lead"
+          busy={actionBusy}
+          danger
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => void runDelete()}
+          testId="admin-lead-delete-confirm"
+        />
+      ) : null}
     </div>
   );
 }
@@ -748,6 +851,48 @@ function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => voi
           {error}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+
+function ConfirmBox({
+  title,
+  body,
+  confirmLabel,
+  busy,
+  danger,
+  onCancel,
+  onConfirm,
+  testId,
+}: {
+  title: string;
+  body: string;
+  confirmLabel?: string;
+  busy?: boolean;
+  danger?: boolean;
+  onCancel: () => void;
+  onConfirm?: () => void;
+  testId: string;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby={`${testId}-title`} data-dialog={testId}>
+      <div className="w-full max-w-md rounded-xl border border-border bg-bg p-5 shadow-lg">
+        <h2 id={`${testId}-title`} className="font-display text-xl text-ink">
+          {title}
+        </h2>
+        <p className="mt-2 text-sm text-fg">{body}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} data-dialog-cancel className="h-10 rounded-md border border-border px-4 text-sm">
+            {confirmLabel ? "Cancel" : "OK"}
+          </button>
+          {confirmLabel ? (
+            <button type="button" onClick={onConfirm} disabled={busy} data-dialog-confirm className={`h-10 rounded-md px-4 text-sm font-semibold text-white disabled:opacity-40 ${danger ? "bg-red-800 hover:bg-red-900" : "bg-ink hover:bg-black"}`}>
+              {busy ? "Working…" : confirmLabel}
+            </button>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

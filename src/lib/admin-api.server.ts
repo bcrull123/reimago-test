@@ -57,7 +57,7 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
   const key = clientKey(request);
   const https = requestIsHttps(request);
 
-  if (method === "POST" && request.headers.get("x-rmg-admin") !== "1") return json({ error: "Bad request." }, 400);
+  if ((method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE") && request.headers.get("x-rmg-admin") !== "1") return json({ error: "Bad request." }, 400);
 
   if (route === "login" && method === "POST") {
     const wait = loginWait(key);
@@ -227,6 +227,21 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
       const stamp = new Date().toISOString().slice(0, 10);
       return new Response(leadsToCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="reimago-leads-${stamp}.csv"`, ...ADMIN_HEADERS } });
     }
+    if (route === "leads/duplicates" && method === "GET") {
+      const plan = await leads.planDuplicateRemovals();
+      return json({ remove: plan.remove, keep: plan.keep });
+    }
+    if (route === "leads/dedupe" && method === "POST") {
+      const plan = await leads.removeDuplicateLeads();
+      const { writeAdminAudit } = await import("@/lib/admin-audit.server");
+      await writeAdminAudit("leads.dedupe", `removed ${plan.deleted} duplicate lead(s), kept ${plan.keep}`);
+      return json({ ok: true, removed: plan.deleted, kept: plan.keep });
+    }
+    if (route === "leads/demo-seed" && method === "POST") {
+      if (env("ADMIN_DEMO_SEED") !== "1") return json({ error: "Not found." }, 404);
+      const n = await leads.seedDemoLeads();
+      return json({ ok: true, seeded: n });
+    }
     const one = /^lead\/([a-f0-9]{24})$/.exec(route);
     if (one) {
       const id = one[1]!;
@@ -238,6 +253,17 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
         const body = (await request.json().catch(() => ({}))) as { status?: unknown; note?: unknown };
         const lead = await leads.updateLead(id, { status: typeof body.status === "string" ? body.status : undefined, note: typeof body.note === "string" ? body.note : undefined });
         return lead ? json({ lead }) : json({ error: "No such lead." }, 404);
+      }
+      if (method === "DELETE") {
+        const lead = await leads.deleteLead(id);
+        if (!lead) return json({ error: "No such lead." }, 404);
+        const { writeAdminAudit } = await import("@/lib/admin-audit.server");
+        if (lead.email) {
+          const mailing = await import("@/lib/mailing-list.server");
+          await mailing.markUnsubscribed(lead.email, "admin");
+        }
+        await writeAdminAudit("leads.delete", `deleted lead ${id}; mailing suppressed for the same email`);
+        return json({ ok: true, id, unsubscribed: Boolean(lead.email) });
       }
     }
   } catch (error) {

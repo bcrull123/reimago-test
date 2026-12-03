@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chicagoTime, cleanFilters, cleanLeadInput, csvCell, leadsToCsv, mergePicks, newLeadId, pickNames, type Lead, type LeadPick } from "./leads.ts";
+import { chicagoTime, cleanFilters, cleanLeadInput, csvCell, idsToRemoveAsDuplicates, leadDuplicateKey, leadsToCsv, mergePicks, newLeadId, pickNames, type Lead, type LeadPick } from "./leads.ts";
 
 const pick = (id: string, look: string): LeadPick => ({ look_id: id, look, preview_url: `https://x.test/made/${id}`, pages: [], picked_at: "2026-11-20T15:00:00.000Z", formcarry_status: "", webhook_status: "", notify_status: "" });
 
@@ -73,4 +73,26 @@ test("leadsToCsv has a header, one row per lead and Chicago dates", () => {
   assert.match(lines[1]!, /2026-11-20 12:05,new_site,new,Joe's,j@x.com/);
   assert.match(lines[1]!, /"pizza, slices"/);
   assert.match(lines[1]!, /joes\.com,selected_not_registered/);
+});
+
+test("duplicate key is email + mode + site/business name, case-insensitive", () => {
+  const a = leadDuplicateKey({ email: " Bob@Example.com ", mode: "reimagine", source: "Cafe 510" });
+  const b = leadDuplicateKey({ email: "bob@example.com", mode: "reimagine", source: "cafe 510" });
+  const c = leadDuplicateKey({ email: "bob@example.com", mode: "new_site", source: "Cafe 510" });
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.equal(leadDuplicateKey({ email: "  ", mode: "reimagine", source: "x" }), undefined);
+});
+
+test("idsToRemoveAsDuplicates keeps the most recent of each group", () => {
+  const rows = [
+    { id: "a".repeat(24), email: "bob@example.com", mode: "reimagine", source: "cafe510.com", created_at: "2026-12-01T10:00:00.000Z" },
+    { id: "b".repeat(24), email: "BOB@example.com", mode: "reimagine", source: "Cafe510.com", created_at: "2026-12-03T10:00:00.000Z" },
+    { id: "c".repeat(24), email: "bob@example.com", mode: "reimagine", source: "cafe510.com", created_at: "2026-12-02T10:00:00.000Z" },
+    { id: "d".repeat(24), email: "other@example.com", mode: "reimagine", source: "cafe510.com", created_at: "2026-12-03T11:00:00.000Z" },
+  ];
+  const gone = idsToRemoveAsDuplicates(rows);
+  assert.deepEqual(new Set(gone), new Set(["a".repeat(24), "c".repeat(24)]));
+  assert.equal(gone.includes("b".repeat(24)), false);
+  assert.equal(gone.includes("d".repeat(24)), false);
 });

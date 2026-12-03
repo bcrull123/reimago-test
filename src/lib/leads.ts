@@ -231,3 +231,34 @@ export function leadsToCsv(leads: Lead[]): string {
   ]);
   return "\uFEFF" + [CSV_COLUMNS.join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n") + "\r\n";
 }
+
+/** Same email (case-insensitive) + mode + business/site name (`source`). Empty emails are never grouped. */
+export function leadDuplicateKey(lead: { email: string; mode: string; source: string }): string | undefined {
+  const email = lead.email.trim().toLowerCase();
+  if (!email) return undefined;
+  return `${email}\0${lead.mode}\0${lead.source.trim().toLowerCase()}`;
+}
+
+/**
+ * Ids to delete when removing duplicates: every lead in a group except the most recent
+ * (`created_at`, then `id`). The kept lead is not returned.
+ */
+export function idsToRemoveAsDuplicates(
+  leads: { id: string; email: string; mode: string; source: string; created_at: string }[],
+): string[] {
+  const groups = new Map<string, typeof leads>();
+  for (const lead of leads) {
+    const key = leadDuplicateKey(lead);
+    if (!key) continue;
+    const list = groups.get(key) ?? [];
+    list.push(lead);
+    groups.set(key, list);
+  }
+  const remove: string[] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    for (const extra of group.slice(1)) remove.push(extra.id);
+  }
+  return remove;
+}

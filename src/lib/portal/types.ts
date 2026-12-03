@@ -23,6 +23,7 @@ export type AccountPublic = {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   customer_id: string;
   linked: boolean;
   disabled: boolean;
