@@ -1,4 +1,5 @@
 import { useBrand } from "@/components/brand-context";
+import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number };
@@ -15,9 +16,12 @@ type Home = {
   latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
   versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
   requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; created_at: string; created_label?: string }[];
+  empty?: boolean;
+  must_change_password?: boolean;
+  account?: { name: string; email: string };
 };
 
-type View = "login" | "code" | "picker" | "home" | "preview";
+type View = "login" | "code" | "picker" | "home" | "preview" | "empty" | "password";
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<{ ok: boolean; status: number; data: T }> {
   const headers: Record<string, string> = { "x-rmg-portal": "1" };
@@ -41,7 +45,7 @@ function statusLabel(s: string) {
   return s;
 }
 
-export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
+export function PortalApp({ authed: startAuthed, loginMode: startMode = "password" }: { authed: boolean; loginMode?: "password" | "code" }) {
   const brand = useBrand();
   const house = !brand.reseller;
   const product = brand.name || (house ? "Reimago" : "your site");
@@ -59,6 +63,18 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
   const [openId, setOpenId] = useState("");
   const [siteId, setSiteId] = useState("");
   const [sites, setSites] = useState<SiteOption[]>([]);
+  const [loginMode, setLoginMode] = useState<"password" | "code">(startMode);
+  const [password, setPassword] = useState("");
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regConfirm, setRegConfirm] = useState("");
+  const [regConsent, setRegConsent] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
+  const [nextConfirm, setNextConfirm] = useState("");
+  const consentCopy = useConsentLabel();
+  const field = "mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm";
 
   const load = useCallback(async (chosen?: string) => {
     const want = chosen ?? siteId;
@@ -74,13 +90,22 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
       return;
     }
     if (res.data.sites?.length) setSites(res.data.sites);
+    setHome(res.data);
+    if (res.data.must_change_password) {
+      setView("password");
+      setError("");
+      return;
+    }
+    if (res.data.empty) {
+      setView("empty");
+      setError("");
+      return;
+    }
     if (res.data.pick && !want) {
-      setHome(res.data);
       setView("picker");
       setError("");
       return;
     }
-    setHome(res.data);
     if (res.data.site?.id) setSiteId(res.data.site.id);
     if (view !== "preview") setView("home");
     setError("");
@@ -89,6 +114,9 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
   }, [openId, view, siteId]);
 
   useEffect(() => {
+    void call<{ login_mode?: "password" | "code" }>("config").then((res) => {
+      if (res.ok && (res.data.login_mode === "code" || res.data.login_mode === "password")) setLoginMode(res.data.login_mode);
+    });
     const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
     const e = params.get("e");
     const c = params.get("c");
@@ -146,6 +174,53 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
     setMessage("");
   }
 
+  async function signInPassword(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string; must_change_password?: boolean }>("password-login", { method: "POST", body: { email, password } });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Email or password is wrong.");
+    setPassword("");
+    await load();
+  }
+
+  async function register(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string }>("register", {
+      method: "POST",
+      body: {
+        name: regName,
+        email: regEmail,
+        password: regPassword,
+        confirm: regConfirm,
+        marketing_consent: regConsent,
+        marketing_consent_text: consentCopy.text,
+        marketing_consent_version: consentCopy.version,
+      },
+    });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Could not create the account.");
+    setRegPassword("");
+    setRegConfirm("");
+    await load();
+  }
+
+  async function saveNewPassword(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string }>("password", { method: "POST", body: { current: currentPassword, next: nextPassword, confirm: nextConfirm } });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Could not change the password.");
+    setCurrentPassword("");
+    setNextPassword("");
+    setNextConfirm("");
+    await load();
+  }
+
   async function submitChange(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -200,61 +275,155 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
             <span className="block text-xs font-normal text-muted">Site management</span>
           </p>
           {view !== "login" && view !== "code" ? (
-            <button type="button" onClick={() => void signOut()} data-portal-signout className="text-sm text-muted hover:text-fg">
-              Sign out
-            </button>
+            <div className="flex items-center gap-3">
+              {view !== "password" ? (
+                <button type="button" onClick={() => { setView("password"); setError(""); }} data-portal-change-password className="text-sm text-muted hover:text-fg">
+                  Change password
+                </button>
+              ) : null}
+              <button type="button" onClick={() => void signOut()} data-portal-signout className="text-sm text-muted hover:text-fg">
+                Sign out
+              </button>
+            </div>
           ) : null}
         </div>
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-8">
         {view === "login" || view === "code" ? (
-          <div className="mx-auto w-full min-w-0 max-w-md">
-          <div className="rounded-xl border border-border bg-surface p-6" data-portal-login>
-            <h1 className="font-display text-2xl text-ink">Sign in to manage your site</h1>
-            <p className="mt-2 text-sm text-muted">We will send a one-time 6-digit code. No password.</p>
-            {view === "login" ? (
-              <form onSubmit={(e) => void sendCode(e)} className="mt-5 space-y-3">
-                <label className="block text-sm font-medium">
-                  Email
-                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-portal-email className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" autoComplete="email" />
-                </label>
-                {smsAvailable ? (
-                  <fieldset className="text-sm">
-                    <legend className="font-medium">Send the code by</legend>
-                    <label className="mt-2 mr-4 inline-flex items-center gap-2">
-                      <input type="radio" name="channel" checked={channel === "email"} onChange={() => setChannel("email")} /> Email
-                    </label>
-                    <label className="mt-2 inline-flex items-center gap-2">
-                      <input type="radio" name="channel" checked={channel === "sms"} onChange={() => setChannel("sms")} /> Text message
-                    </label>
-                  </fieldset>
-                ) : null}
-                <button type="submit" disabled={busy || !email} data-portal-send className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
-                  {busy ? "Sending…" : "Send code"}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void verify(e)} className="mt-5 space-y-3">
-                {message ? <p className="text-sm text-muted" data-portal-sent>{message}</p> : null}
-                <label className="block text-sm font-medium">
-                  6-digit code
-                  <input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} data-portal-code className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-center text-lg tracking-[0.4em]" autoComplete="one-time-code" />
-                </label>
-                <button type="submit" disabled={busy || code.length !== 6} data-portal-verify className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
-                  {busy ? "Signing in…" : "Sign in"}
-                </button>
-                <button type="button" onClick={() => { setView("login"); setError(""); }} className="w-full text-sm text-muted hover:text-fg">
-                  Use a different email
-                </button>
-              </form>
-            )}
-          </div>
+          <div className="mx-auto w-full min-w-0 max-w-md space-y-6">
+          {loginMode === "password" && view !== "code" ? (
+            <>
+              <div className="rounded-xl border border-border bg-surface p-6" data-portal-login>
+                <h1 className="font-display text-2xl text-ink">Sign in</h1>
+                <p className="mt-2 text-sm text-muted">Use the email and password for your account.</p>
+                <form onSubmit={(e) => void signInPassword(e)} className="mt-5 space-y-3">
+                  <label className="block text-sm font-medium">
+                    Email
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-portal-email className={field} autoComplete="email" />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Password
+                    <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} data-portal-password className={field} autoComplete="current-password" />
+                  </label>
+                  <button type="submit" disabled={busy || !email || !password} data-portal-signin className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                    {busy ? "Signing in…" : "Sign in"}
+                  </button>
+                </form>
+              </div>
+              <div className="rounded-xl border border-border bg-surface p-6" data-portal-register>
+                <h2 className="font-display text-2xl text-ink">Create account</h2>
+                <p className="mt-2 text-sm text-muted">Creating an account does not connect any sites. Your account manager will do that.</p>
+                <form onSubmit={(e) => void register(e)} className="mt-5 space-y-3">
+                  <label className="block text-sm font-medium">
+                    Name <span className="font-normal text-faint">(optional)</span>
+                    <input type="text" value={regName} onChange={(e) => setRegName(e.target.value)} data-portal-register-name className={field} autoComplete="name" maxLength={80} />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Email
+                    <input type="email" required value={regEmail} onChange={(e) => setRegEmail(e.target.value)} data-portal-register-email className={field} autoComplete="email" />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Password
+                    <input type="password" required minLength={10} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} data-portal-register-password className={field} autoComplete="new-password" />
+                    <span className="mt-1 block text-xs font-normal text-muted">At least 10 characters.</span>
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Confirm password
+                    <input type="password" required minLength={10} value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} data-portal-register-confirm className={field} autoComplete="new-password" />
+                  </label>
+                  <MarketingConsent id="portal-marketing-consent" checked={regConsent} onChange={setRegConsent} />
+                  <button type="submit" disabled={busy || !regEmail || !regPassword} data-portal-register-submit className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                    {busy ? "Creating…" : "Create account"}
+                  </button>
+                </form>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-border bg-surface p-6" data-portal-login>
+              <h1 className="font-display text-2xl text-ink">Sign in to manage your site</h1>
+              <p className="mt-2 text-sm text-muted">We will send a one-time 6-digit code. No password.</p>
+              {view === "login" ? (
+                <form onSubmit={(e) => void sendCode(e)} className="mt-5 space-y-3">
+                  <label className="block text-sm font-medium">
+                    Email
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-portal-email className={field} autoComplete="email" />
+                  </label>
+                  {smsAvailable ? (
+                    <fieldset className="text-sm">
+                      <legend className="font-medium">Send the code by</legend>
+                      <label className="mt-2 mr-4 inline-flex items-center gap-2">
+                        <input type="radio" name="channel" checked={channel === "email"} onChange={() => setChannel("email")} /> Email
+                      </label>
+                      <label className="mt-2 inline-flex items-center gap-2">
+                        <input type="radio" name="channel" checked={channel === "sms"} onChange={() => setChannel("sms")} /> Text message
+                      </label>
+                    </fieldset>
+                  ) : null}
+                  <button type="submit" disabled={busy || !email} data-portal-send className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                    {busy ? "Sending…" : "Send code"}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={(e) => void verify(e)} className="mt-5 space-y-3">
+                  {message ? <p className="text-sm text-muted" data-portal-sent>{message}</p> : null}
+                  <label className="block text-sm font-medium">
+                    6-digit code
+                    <input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} data-portal-code className={`${field} text-center text-lg tracking-[0.4em]`} autoComplete="one-time-code" />
+                  </label>
+                  <button type="submit" disabled={busy || code.length !== 6} data-portal-verify className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                    {busy ? "Signing in…" : "Sign in"}
+                  </button>
+                  <button type="button" onClick={() => { setView("login"); setError(""); }} className="w-full text-sm text-muted hover:text-fg">
+                    Use a different email
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
           {error ? (
             <p role="alert" data-portal-error className="mt-4 break-words rounded-md border border-danger/40 bg-red-50 px-3 py-2 text-sm text-red-900">
               {error}
             </p>
           ) : null}
+          </div>
+        ) : null}
+
+        {view === "empty" ? (
+          <div className="mx-auto max-w-lg rounded-xl border border-border bg-surface p-6" data-portal-empty>
+            <h1 className="font-display text-3xl text-ink">No sites yet</h1>
+            <p className="mt-3 text-sm text-muted">Your account manager will connect your site. Creating an account does not automatically give access to previews or live sites, even if they were started with this email.</p>
+            {home?.account?.email ? <p className="mt-2 text-sm text-muted">Signed in as {home.account.email}.</p> : null}
+          </div>
+        ) : null}
+
+        {view === "password" ? (
+          <div className="mx-auto max-w-md rounded-xl border border-border bg-surface p-6" data-portal-password-form>
+            <h1 className="font-display text-2xl text-ink">Change password</h1>
+            <p className="mt-2 text-sm text-muted">{home?.must_change_password ? "Please choose a new password before continuing." : "Choose a new password for this account."}</p>
+            <form onSubmit={(e) => void saveNewPassword(e)} className="mt-5 space-y-3">
+              <label className="block text-sm font-medium">
+                Current password
+                <input type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} data-portal-password-current className={field} autoComplete="current-password" />
+              </label>
+              <label className="block text-sm font-medium">
+                New password
+                <input type="password" required minLength={10} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} data-portal-password-next className={field} autoComplete="new-password" />
+                <span className="mt-1 block text-xs font-normal text-muted">At least 10 characters.</span>
+              </label>
+              <label className="block text-sm font-medium">
+                Confirm new password
+                <input type="password" required minLength={10} value={nextConfirm} onChange={(e) => setNextConfirm(e.target.value)} data-portal-password-confirm className={field} autoComplete="new-password" />
+              </label>
+              <button type="submit" disabled={busy || !currentPassword || !nextPassword} data-portal-password-save className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                {busy ? "Saving…" : "Save password"}
+              </button>
+              {!home?.must_change_password ? (
+                <button type="button" onClick={() => void load()} className="w-full text-sm text-muted hover:text-fg">
+                  Cancel
+                </button>
+              ) : null}
+            </form>
           </div>
         ) : null}
 

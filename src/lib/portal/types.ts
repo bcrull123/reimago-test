@@ -16,6 +16,21 @@ export const DEFAULT_DAILY_LIMIT = 10;
 export const DEFAULT_MONTHLY_LIMIT = 50;
 export const FORBIDDEN_REMOTE = [".htaccess", "cgi-bin", ".htpasswd"];
 
+/** "password" (default, r22) or "code" to re-enable the r20 email/SMS one-time code UI. */
+export type PortalLoginMode = "password" | "code";
+
+export type AccountPublic = {
+  id: string;
+  name: string;
+  email: string;
+  customer_id: string;
+  linked: boolean;
+  disabled: boolean;
+  must_change_password: boolean;
+  created_at: string;
+  last_login_at: string;
+};
+
 export type PortalChannel = "email" | "sms" | "admin";
 export type RequestStatus = "received" | "preview" | "approved" | "published" | "discarded" | "failed";
 export type VersionKind = "baseline" | "preview" | "published" | "backup" | "import";

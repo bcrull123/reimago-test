@@ -162,7 +162,7 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
   }
 
   // Round 20: customer portal records (hosting passwords encrypted, never returned).
-  if (route === "customers" || route.startsWith("customer/")) {
+  if (route === "customers" || route.startsWith("customer/") || route === "accounts" || route.startsWith("account/")) {
     const { handleCustomersAdmin } = await import("@/lib/portal/admin-api.server");
     try {
       return await handleCustomersAdmin(request, route, method);

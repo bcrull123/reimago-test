@@ -5,7 +5,7 @@
  */
 import type { Sql } from "@/lib/db";
 import { env } from "@/lib/env.server";
-import type { ChangeRequestPublic, CustomerPublic, PortalFile, RequestStatus, SitePublic, VersionKind, VersionPublic } from "./types.ts";
+import type { AccountPublic, ChangeRequestPublic, CustomerPublic, PortalFile, RequestStatus, SitePublic, VersionKind, VersionPublic } from "./types.ts";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, sitePreviewOnly } from "./types.ts";
 import { fileSha256, newId, normalizeEmail, normalizePhone, EMAIL_RE } from "./crypto.ts";
 
@@ -128,6 +128,7 @@ export async function portalSql(): Promise<Sql> {
       await sql.query(stmt);
     }
     await migrateToSites(sql);
+    await migrateAccounts(sql);
     return sql;
   })().catch((err) => {
     ready = null;
@@ -634,4 +635,151 @@ export async function countRequestsSince(customerId: string, sinceIso: string, s
     ? await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where site_id = $1 and created_at >= $2`, [siteId, sinceIso])
     : await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where customer_id = $1 and created_at >= $2`, [customerId, sinceIso]);
   return Number(rows[0]?.n ?? 0);
+}
+
+const ACCOUNTS_DDL = `
+create table if not exists portal_accounts (
+  id text primary key,
+  name text not null default '',
+  email text not null unique,
+  password_hash text not null,
+  customer_id text,
+  disabled_at timestamptz,
+  must_change_password boolean not null default false,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
+);
+create index if not exists portal_accounts_email on portal_accounts (email);
+create index if not exists portal_accounts_customer on portal_accounts (customer_id);
+`;
+
+/** r22: registered portal accounts are separate from customers. No auto-link, no data loss. */
+export async function migrateAccounts(sql: Sql): Promise<void> {
+  for (const stmt of ACCOUNTS_DDL.split(";").map((s) => s.trim()).filter(Boolean)) await sql.query(stmt);
+}
+
+function rowToAccount(r: Record<string, unknown>): AccountPublic {
+  const customer_id = String(r.customer_id ?? "");
+  return {
+    id: String(r.id),
+    name: String(r.name ?? ""),
+    email: String(r.email ?? ""),
+    customer_id,
+    linked: Boolean(customer_id),
+    disabled: Boolean(r.disabled_at),
+    must_change_password: r.must_change_password === true || r.must_change_password === "t" || r.must_change_password === "true",
+    created_at: iso(r.created_at),
+    last_login_at: iso(r.last_login_at),
+  };
+}
+
+export async function listAccounts(): Promise<AccountPublic[]> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_accounts order by created_at desc");
+  return rows.map(rowToAccount);
+}
+
+export async function getAccount(id: string): Promise<(AccountPublic & { password_hash: string }) | undefined> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_accounts where id = $1", [id]);
+  const r = rows[0];
+  return r ? { ...rowToAccount(r), password_hash: String(r.password_hash ?? "") } : undefined;
+}
+
+export async function getAccountByEmail(email: string): Promise<(AccountPublic & { password_hash: string }) | undefined> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_accounts where email = $1", [normalizeEmail(email)]);
+  const r = rows[0];
+  return r ? { ...rowToAccount(r), password_hash: String(r.password_hash ?? "") } : undefined;
+}
+
+export async function getAccountByCustomer(customerId: string): Promise<AccountPublic | undefined> {
+  const sql = await portalSql();
+  const rows = await sql.query("select * from portal_accounts where customer_id = $1", [customerId]);
+  const r = rows[0];
+  return r ? rowToAccount(r) : undefined;
+}
+
+export async function createAccount(opts: { name: string; email: string; passwordHash: string }): Promise<AccountPublic> {
+  const sql = await portalSql();
+  const email = normalizeEmail(opts.email);
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  const id = newId(8);
+  try {
+    await sql.query(
+      `insert into portal_accounts (id, name, email, password_hash) values ($1,$2,$3,$4)`,
+      [id, opts.name.trim().slice(0, 80), email, opts.passwordHash],
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/unique|duplicate/i.test(msg)) throw new Error("That email already has an account, sign in instead.");
+    throw err;
+  }
+  const row = await getAccount(id);
+  if (!row) throw new Error("Could not create the account.");
+  const { password_hash: _drop, ...pub } = row;
+  return pub;
+}
+
+export async function updateAccountPassword(id: string, passwordHash: string, clearMustChange = true): Promise<void> {
+  const sql = await portalSql();
+  await sql.query(
+    `update portal_accounts set password_hash=$2, must_change_password=$3 where id=$1`,
+    [id, passwordHash, !clearMustChange],
+  );
+}
+
+export async function setAccountMustChange(id: string, must: boolean): Promise<void> {
+  const sql = await portalSql();
+  await sql.query(`update portal_accounts set must_change_password=$2 where id=$1`, [id, must]);
+}
+
+export async function touchAccountLogin(id: string, at = new Date()): Promise<void> {
+  const sql = await portalSql();
+  await sql.query(`update portal_accounts set last_login_at=$2 where id=$1`, [id, at.toISOString()]);
+}
+
+export async function linkAccount(accountId: string, customerId: string): Promise<AccountPublic | undefined> {
+  const sql = await portalSql();
+  const account = await getAccount(accountId);
+  if (!account) return undefined;
+  const customer = await getCustomer(customerId);
+  if (!customer) throw new Error("No such customer.");
+  const taken = await getAccountByCustomer(customerId);
+  if (taken && taken.id !== accountId) throw new Error("That customer is already linked to another account. Unlink it first.");
+  await sql.query(`update portal_accounts set customer_id=$2 where id=$1`, [accountId, customerId]);
+  const next = await getAccount(accountId);
+  if (!next) return undefined;
+  const { password_hash: _drop, ...pub } = next;
+  return pub;
+}
+
+export async function unlinkAccount(accountId: string): Promise<AccountPublic | undefined> {
+  const sql = await portalSql();
+  const account = await getAccount(accountId);
+  if (!account) return undefined;
+  await sql.query(`update portal_accounts set customer_id=null where id=$1`, [accountId]);
+  const next = await getAccount(accountId);
+  if (!next) return undefined;
+  const { password_hash: _drop, ...pub } = next;
+  return pub;
+}
+
+export async function setAccountDisabled(accountId: string, disabled: boolean): Promise<AccountPublic | undefined> {
+  const sql = await portalSql();
+  const account = await getAccount(accountId);
+  if (!account) return undefined;
+  await sql.query(`update portal_accounts set disabled_at=$2::timestamptz where id=$1`, [accountId, disabled ? new Date().toISOString() : null]);
+  const next = await getAccount(accountId);
+  if (!next) return undefined;
+  const { password_hash: _drop, ...pub } = next;
+  return pub;
+}
+
+export async function deleteAccount(accountId: string): Promise<boolean> {
+  const sql = await portalSql();
+  const account = await getAccount(accountId);
+  if (!account) return false;
+  await sql.query(`delete from portal_accounts where id=$1`, [accountId]);
+  return true;
 }

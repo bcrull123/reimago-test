@@ -6,10 +6,10 @@
 import { env } from "@/lib/env.server";
 import { defaultPublicOriginFrom, isVercelSystemHost } from "@/lib/public-base";
 import { requestIsHttps } from "@/lib/admin-setup.server";
-import { PORTAL_COOKIE, PORTAL_PATH, SESSION_DAYS, type PortalChannel } from "./types.ts";
+import { PORTAL_COOKIE, PORTAL_PATH, SESSION_DAYS, type PortalChannel, type PortalLoginMode } from "./types.ts";
 import { equalSecret, hashCode, hashIp, hmacCheck, hmacSign, newId } from "./crypto.ts";
 import { LOGIN_GENERIC, RATE_GENERIC, VERIFY_GENERIC, issueCode, redeemCode, type IssuedCode } from "./codes.ts";
-import { getCustomer, getCustomerByEmail, loadOpenCodes, saveCode, updateCode, writeAudit } from "./db.server.ts";
+import { createAccount, getAccount, getAccountByEmail, getCustomer, getCustomerByEmail, loadOpenCodes, saveCode, touchAccountLogin, updateAccountPassword, updateCode, writeAudit } from "./db.server.ts";
 import { mailProvider, loginCodeEmail, resendConfigured } from "./mail.ts";
 import { smsProvider, loginCodeSms, twilioConfigured } from "./sms.ts";
 
@@ -25,20 +25,26 @@ export function portalSessionSecret(): string {
   return s;
 }
 
+export function portalLoginMode(): PortalLoginMode {
+  return env("PORTAL_LOGIN_MODE") === "code" ? "code" : "password";
+}
+
 export function credKeyProblem(): string | null {
   const s = env("SITE_CRED_KEY");
   if (!s || s.length < 16) return "Hosting passwords need SITE_CRED_KEY (16+ characters). Add it in the published environment and republish.";
   return null;
 }
 
-type SessionPayload = { k: "portal"; sub: string; exp: number; v: 1 };
+type SessionPayload = { k: "portal"; sub: string; typ?: "account" | "customer"; exp: number; v: 1 | 2 };
 
-export function issueSession(customerId: string, now = Date.now()): string {
-  const payload = Buffer.from(JSON.stringify({ k: "portal", sub: customerId, exp: now + SESSION_DAYS * 86_400_000, v: 1 } satisfies SessionPayload)).toString("base64url");
+export type PortalSession = { ok: true; typ: "account" | "customer"; subjectId: string; accountId?: string; customerId?: string };
+
+export function issueSession(subjectId: string, now = Date.now(), typ: "account" | "customer" = "customer"): string {
+  const payload = Buffer.from(JSON.stringify({ k: "portal", sub: subjectId, typ, exp: now + SESSION_DAYS * 86_400_000, v: 2 } satisfies SessionPayload)).toString("base64url");
   return `${payload}.${hmacSign(portalSessionSecret(), payload)}`;
 }
 
-export function verifySession(token: string | undefined, now = Date.now()): { ok: true; customerId: string } | { ok: false } {
+export function verifySession(token: string | undefined, now = Date.now()): PortalSession | { ok: false } {
   if (!token || portalSessionProblem()) return { ok: false };
   const [payload, sig, extra] = token.split(".");
   if (!payload || !sig || extra !== undefined) return { ok: false };
@@ -46,7 +52,10 @@ export function verifySession(token: string | undefined, now = Date.now()): { ok
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as SessionPayload;
     if (data.k !== "portal" || typeof data.sub !== "string" || typeof data.exp !== "number" || data.exp <= now) return { ok: false };
-    return { ok: true, customerId: data.sub };
+    const typ: "account" | "customer" = data.typ === "account" ? "account" : "customer";
+    return typ === "account"
+      ? { ok: true, typ, subjectId: data.sub, accountId: data.sub }
+      : { ok: true, typ, subjectId: data.sub, customerId: data.sub };
   } catch {
     return { ok: false };
   }
@@ -60,7 +69,7 @@ export function readCookie(header: string | null | undefined, name: string): str
   return undefined;
 }
 
-export function sessionFromRequest(request: Request): { ok: true; customerId: string } | { ok: false } {
+export function sessionFromRequest(request: Request): PortalSession | { ok: false } {
   return verifySession(readCookie(request.headers.get("cookie"), PORTAL_COOKIE));
 }
 
@@ -277,12 +286,147 @@ export async function verifyLoginCode(opts: { email: string; code: string; ip: s
   return { ok: true, customerId: customer.id, cookie: sessionCookie(token, opts.secure) };
 }
 
+export async function resolveActor(session: PortalSession): Promise<{ accountId?: string; customerId?: string; mustChange: boolean; disabled: boolean; email: string; name: string } | undefined> {
+  if (session.typ === "account" && session.accountId) {
+    const acc = await getAccount(session.accountId);
+    if (!acc) return undefined;
+    return {
+      accountId: acc.id,
+      customerId: acc.customer_id || undefined,
+      mustChange: acc.must_change_password,
+      disabled: acc.disabled,
+      email: acc.email,
+      name: acc.name,
+    };
+  }
+  if (session.customerId) {
+    const row = await getCustomer(session.customerId);
+    if (!row) return undefined;
+    return { customerId: row.id, mustChange: false, disabled: false, email: row.email, name: row.name };
+  }
+  return undefined;
+}
+
 export async function assertCustomer(request: Request, customerId: string): Promise<boolean> {
   const session = sessionFromRequest(request);
   if (!session.ok) return false;
-  if (!equalSecret(session.customerId, customerId)) return false;
+  const actor = await resolveActor(session);
+  if (!actor || actor.disabled || !actor.customerId) return false;
+  if (!equalSecret(actor.customerId, customerId)) return false;
   const row = await getCustomer(customerId);
   return Boolean(row);
+}
+
+export type PasswordLoginResult = { ok: true; accountId: string; cookie: string; mustChange: boolean } | { ok: false; error: string; status: number };
+
+/** A dummy verify so a missing account takes about as long as a real one. */
+let dummyHash: string | undefined;
+async function burnPasswordCheck(password: string): Promise<void> {
+  const { hashPassword, verifyPassword } = await import("@/lib/admin-password");
+  dummyHash ??= await hashPassword("not-used-dummy-password-xx");
+  await verifyPassword(password || "x", dummyHash);
+}
+
+export async function registerAccount(opts: {
+  name: string;
+  email: string;
+  password: string;
+  confirm: string;
+  marketingConsent: boolean;
+  marketingConsentText: string;
+  marketingConsentVersion: string;
+  ip: string;
+  secure: boolean;
+}): Promise<PasswordLoginResult> {
+  const { passwordProblem, passwordsMatch, REGISTER_DUP, PASSWORD_LOGIN_GENERIC } = await import("./password.ts");
+  void PASSWORD_LOGIN_GENERIC;
+  const problem = portalSessionProblem();
+  if (problem) return { ok: false, error: problem, status: 503 };
+  if (hit(`register-ip:${hashIp(opts.ip)}`, 10, HOUR) || hit(`register-email:${normalizeEmailSafe(opts.email)}`, 5, HOUR)) {
+    return { ok: false, error: RATE_GENERIC, status: 429 };
+  }
+  const { EMAIL_RE, normalizeEmail } = await import("./crypto.ts");
+  const email = normalizeEmail(opts.email);
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter a valid email address.", status: 400 };
+  if (!passwordsMatch(opts.password, opts.confirm)) return { ok: false, error: "The two passwords do not match.", status: 400 };
+  const pw = passwordProblem(opts.password);
+  if (pw) return { ok: false, error: pw, status: 400 };
+  const existing = await getAccountByEmail(email);
+  if (existing) return { ok: false, error: REGISTER_DUP, status: 409 };
+  const { hashPassword } = await import("@/lib/admin-password");
+  const passwordHash = await hashPassword(opts.password);
+  let account;
+  try {
+    account = await createAccount({ name: opts.name, email, passwordHash });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Could not create the account.";
+    if (/already has an account/i.test(msg)) return { ok: false, error: REGISTER_DUP, status: 409 };
+    return { ok: false, error: msg, status: 400 };
+  }
+  try {
+    const mailing = await import("@/lib/mailing-list.server");
+    await mailing.upsertMailingList({
+      email,
+      consented: opts.marketingConsent,
+      consentText: opts.marketingConsentText,
+      consentVersion: opts.marketingConsentVersion,
+    });
+    // Registered emails appear on the mailing list as verified=NO — they have not proven the inbox.
+  } catch {
+    /* best-effort */
+  }
+  await writeAudit(account.customer_id || "", "customer", "account.register", account.id, hashIp(opts.ip));
+  await touchAccountLogin(account.id);
+  const token = issueSession(account.id, Date.now(), "account");
+  return { ok: true, accountId: account.id, cookie: sessionCookie(token, opts.secure), mustChange: false };
+}
+
+export async function passwordLogin(opts: { email: string; password: string; ip: string; secure: boolean }): Promise<PasswordLoginResult> {
+  const { PASSWORD_LOGIN_GENERIC, ACCOUNT_DISABLED } = await import("./password.ts");
+  const problem = portalSessionProblem();
+  if (problem) return { ok: false, error: problem, status: 503 };
+  if (hit(`login-ip:${hashIp(opts.ip)}`, 20, HOUR) || hit(`login-email:${normalizeEmailSafe(opts.email)}`, 10, HOUR)) {
+    return { ok: false, error: RATE_GENERIC, status: 429 };
+  }
+  const { verifyPassword } = await import("@/lib/admin-password");
+  const account = await getAccountByEmail(opts.email);
+  if (!account) {
+    await burnPasswordCheck(opts.password);
+    return { ok: false, error: PASSWORD_LOGIN_GENERIC, status: 401 };
+  }
+  const ok = await verifyPassword(opts.password, account.password_hash);
+  if (!ok) return { ok: false, error: PASSWORD_LOGIN_GENERIC, status: 401 };
+  if (account.disabled) return { ok: false, error: ACCOUNT_DISABLED, status: 403 };
+  await touchAccountLogin(account.id);
+  await writeAudit(account.customer_id || "", "customer", "login", "password", hashIp(opts.ip), account.customer_id || "");
+  const token = issueSession(account.id, Date.now(), "account");
+  return { ok: true, accountId: account.id, cookie: sessionCookie(token, opts.secure), mustChange: account.must_change_password };
+}
+
+export async function changePassword(opts: {
+  accountId: string;
+  current: string;
+  next: string;
+  confirm: string;
+}): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  const { passwordProblem, passwordsMatch } = await import("./password.ts");
+  const account = await getAccount(opts.accountId);
+  if (!account) return { ok: false, error: "Sign in required.", status: 401 };
+  if (account.disabled) return { ok: false, error: "This account is disabled.", status: 403 };
+  const { verifyPassword, hashPassword } = await import("@/lib/admin-password");
+  const ok = await verifyPassword(opts.current, account.password_hash);
+  if (!ok) return { ok: false, error: "The current password is wrong.", status: 401 };
+  if (!passwordsMatch(opts.next, opts.confirm)) return { ok: false, error: "The two passwords do not match.", status: 400 };
+  const pw = passwordProblem(opts.next);
+  if (pw) return { ok: false, error: pw, status: 400 };
+  if (opts.next === opts.current) return { ok: false, error: "Choose a new password that is different from the current one.", status: 400 };
+  await updateAccountPassword(account.id, await hashPassword(opts.next), true);
+  await writeAudit(account.customer_id || "", "customer", "account.password", account.id);
+  return { ok: true };
+}
+
+function normalizeEmailSafe(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 export function providersStatus() {

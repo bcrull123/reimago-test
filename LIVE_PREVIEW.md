@@ -1157,3 +1157,12 @@ The secret admin path has a **Mailing list** screen: one row per unique lowercas
 A customer (one email) can own several made sites / domains / hosting targets. Existing r20 single-site customers migrate into `portal_sites` with no data loss. Admin can **link another site** (hosting passwords still encrypted, never returned). The portal shows a site picker when there is more than one site; a single-site customer goes straight in. All portal actions are scoped to the chosen site, and a customer can only touch their own. A site with no hosting is preview only (read-only, no publish), so two previews under the same email work without SFTP details.
 
 The r20a CSRF fix is unchanged. Footer stamp `r21`. Screenshots: `/workspace/live-preview-shots/round21/`.
+
+
+### Round 22: email-and-password portal accounts
+
+For the testing period, `/portal` uses a traditional email and password instead of a one-time code as the default. The page shows a **Sign in** card first (email + password) and a **Create account** card directly below it; both are always visible, with no tabs. Registration asks for an optional name, email, password and confirm (at least 10 characters, plus a basic common-password check), and the same optional unchecked marketing-consent box as the home-page forms.
+
+Creating an account never grants access to any site, even if a customer or preview was already created with that email — the email is not verified. A new account sees “No sites yet. Your account manager will connect your site.” until an admin links the account to a customer. Admin Customers lists registered accounts and can link or unlink them, issue a one-time temporary password (shown once, must be changed at the next sign-in), disable, or delete the account (the customer and sites stay). Registered emails appear on the mailing list as verified=NO, with consent from the checkbox.
+
+Passwords are hashed with scrypt (same helper as admin passwords) and never logged. The session cookie is still `rmg_portal` (httpOnly, signed with `PORTAL_SESSION_SECRET`). The r20a CSRF check is unchanged. `PORTAL_LOGIN_MODE=code` turns the old code-login UI back on; the endpoints stay in the code. No new secrets. Footer stamp `r22`. Screenshots: `/workspace/live-preview-shots/round22/`.

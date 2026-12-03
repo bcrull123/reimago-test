@@ -24,6 +24,18 @@ type Customer = {
   sites?: SiteRow[];
 };
 
+type Account = {
+  id: string;
+  name: string;
+  email: string;
+  customer_id: string | null;
+  linked: boolean;
+  disabled: boolean;
+  must_change_password: boolean;
+  created_at: string;
+  last_login_at: string | null;
+};
+
 type SiteRow = {
   id: string;
   customer_id: string;
@@ -137,14 +149,18 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
   const [linkOpen, setLinkOpen] = useState(false);
   const [siteForm, setSiteForm] = useState<SiteForm>(BLANK_SITE);
   const [editingSite, setEditingSite] = useState("");
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [linkFor, setLinkFor] = useState<Record<string, string>>({});
+  const [tempPassword, setTempPassword] = useState<{ email: string; password: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await call<{ customers: Customer[]; error?: string; store_problem?: string | null; session_problem?: string | null; cred_problem?: string | null; providers?: { email: boolean; sms: boolean; session: boolean; creds: boolean } }>("customers");
+      const res = await call<{ customers: Customer[]; accounts?: Account[]; error?: string; store_problem?: string | null; session_problem?: string | null; cred_problem?: string | null; providers?: { email: boolean; sms: boolean; session: boolean; creds: boolean } }>("customers");
       if (res.status === 401) return onSignedOut();
       if (!res.ok) throw new Error((res.data as { error?: string }).error ?? "Could not load customers.");
       setRows(res.data.customers ?? []);
+      setAccounts(res.data.accounts ?? []);
       setProblems({ store: res.data.store_problem, session: res.data.session_problem, cred: res.data.cred_problem, providers: res.data.providers });
       setError("");
     } catch (err) {
@@ -297,6 +313,31 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
     }
   }
 
+  async function accountAction(id: string, action: "link" | "unlink" | "reset" | "disable" | "enable" | "delete", body?: unknown) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await call<{ error?: string; temporary_password?: string; message?: string; account?: Account }>(`account/${id}/${action}`, { method: "POST", body });
+      if (res.status === 401) return onSignedOut();
+      if (!res.ok) throw new Error(res.data.error ?? "Could not update the account.");
+      if (action === "reset" && res.data.temporary_password) {
+        setTempPassword({ email: accounts.find((a) => a.id === id)?.email ?? "", password: res.data.temporary_password });
+        setNotice(res.data.message ?? "Temporary password issued. It will not be shown again.");
+      } else {
+        setTempPassword(null);
+        setNotice(action === "delete" ? "Account deleted." : "Account updated.");
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the account.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const when = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString() : "—");
+
   const field = (k: keyof Form, label: string, hint = "", type = "text") => (
     <label className="block text-sm font-medium text-ink">
       {label}
@@ -310,7 +351,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl text-ink sm:text-3xl">Customers</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">People who bought a domain and hosting. They sign in at /portal with a one-time code and manage their live site.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">People who bought a domain and hosting. They sign in at /portal with email and password. Creating an account does not connect a site until you link it here.</p>
         </div>
         <button type="button" onClick={() => open("new")} disabled={busy} data-customer-new className="h-10 rounded-md bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
           New customer
@@ -479,6 +520,92 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-10" data-admin-accounts>
+        <h2 className="font-display text-xl text-ink">Registered accounts</h2>
+        <p className="mt-1 max-w-2xl text-sm text-muted">People who created a portal account. Link an account to a customer to grant access to that customer’s sites. Reset password shows a one-time temporary password here only — the account must change it at the next sign-in.</p>
+        {tempPassword ? (
+          <div className="mt-4 rounded-md border border-brand/40 bg-surface px-4 py-3" data-account-temp-password>
+            <p className="text-sm font-medium">Temporary password for {tempPassword.email}</p>
+            <p className="mt-1 break-all font-mono text-lg" data-account-temp-password-value>{tempPassword.password}</p>
+            <p className="mt-2 text-xs text-muted">Copy it now — it will not be shown again. The account must change this password at the next sign-in.</p>
+            <button type="button" onClick={() => void copy(tempPassword.password, "password")} className="mt-2 text-sm underline">{copied === "password" ? "Copied" : "Copy password"}</button>
+          </div>
+        ) : null}
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[40rem] text-left text-sm">
+            <thead className="bg-surface text-xs uppercase tracking-wide text-muted">
+              <tr>
+                <th className="px-3 py-2 font-medium">Email</th>
+                <th className="px-3 py-2 font-medium">Created</th>
+                <th className="px-3 py-2 font-medium">Last login</th>
+                <th className="px-3 py-2 font-medium">Linked</th>
+                <th className="px-3 py-2 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts.length === 0 ? (
+                <tr><td colSpan={5} className="px-3 py-6 text-muted">No registered accounts yet.</td></tr>
+              ) : accounts.map((a) => {
+                const linkedTo = rows.find((c) => c.id === a.customer_id);
+                return (
+                  <tr key={a.id} className="border-t border-border align-top" data-admin-account={a.id} data-account-email={a.email}>
+                    <td className="px-3 py-3">
+                      <span className="font-medium">{a.email}</span>
+                      {a.name ? <span className="block text-xs text-muted">{a.name}</span> : null}
+                      {a.disabled ? <span className="mt-1 inline-block text-xs font-medium text-red-800">Disabled</span> : null}
+                      {a.must_change_password ? <span className="mt-1 block text-xs text-muted">Must change password</span> : null}
+                    </td>
+                    <td className="px-3 py-3 text-xs">{when(a.created_at)}</td>
+                    <td className="px-3 py-3 text-xs">{when(a.last_login_at)}</td>
+                    <td className="px-3 py-3 text-xs">
+                      {a.linked && linkedTo ? (
+                        <span>Yes — {linkedTo.name || linkedTo.email}</span>
+                      ) : a.linked ? (
+                        <span>Yes</span>
+                      ) : (
+                        <span>No</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <div className="flex flex-col items-end gap-1">
+                        {a.linked ? (
+                          <button type="button" disabled={busy} data-account-unlink={a.id} onClick={() => void accountAction(a.id, "unlink")} className="text-sm underline disabled:opacity-40">Unlink</button>
+                        ) : (
+                          <span className="flex flex-wrap items-center justify-end gap-1">
+                            <select value={linkFor[a.id] ?? ""} onChange={(e) => setLinkFor((m) => ({ ...m, [a.id]: e.target.value }))} data-account-link-customer={a.id} className="h-8 max-w-[10rem] rounded-md border border-border bg-bg px-2 text-xs">
+                              <option value="">Customer…</option>
+                              {rows.map((c) => (
+                                <option key={c.id} value={c.id}>{c.name || c.email}</option>
+                              ))}
+                            </select>
+                            <button type="button" disabled={busy || !linkFor[a.id]} data-account-link={a.id} onClick={() => void accountAction(a.id, "link", { customer_id: linkFor[a.id] })} className="text-sm underline disabled:opacity-40">Link</button>
+                          </span>
+                        )}
+                        <button type="button" disabled={busy} data-account-reset={a.id} onClick={() => void accountAction(a.id, "reset")} className="text-sm underline disabled:opacity-40">Reset password</button>
+                        {a.disabled ? (
+                          <button type="button" disabled={busy} data-account-enable={a.id} onClick={() => void accountAction(a.id, "enable")} className="text-sm underline disabled:opacity-40">Enable</button>
+                        ) : (
+                          <button type="button" disabled={busy} data-account-disable={a.id} onClick={() => void accountAction(a.id, "disable")} className="text-sm underline disabled:opacity-40">Disable</button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-account-delete={a.id}
+                          onClick={() => { if (window.confirm(`Delete the account for ${a.email}? Sites and the customer row are not deleted.`)) void accountAction(a.id, "delete"); }}
+                          className="text-sm underline disabled:opacity-40"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

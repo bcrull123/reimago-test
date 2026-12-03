@@ -4,8 +4,8 @@
  */
 import { chicagoShort } from "@/lib/leads";
 import {
-  clearedSessionCookie, clientIp, csrfOk, portalSessionProblem, providersStatus, requestLoginCode,
-  requestSecure, sessionFromRequest, verifyLoginCode,
+  changePassword, clearedSessionCookie, clientIp, csrfOk, passwordLogin, portalLoginMode, portalSessionProblem,
+  providersStatus, registerAccount, requestLoginCode, requestSecure, resolveActor, sessionFromRequest, verifyLoginCode,
 } from "./auth.server.ts";
 import { portalStoreProblem } from "./db.server.ts";
 import {
@@ -112,9 +112,46 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true }, 200, [result.cookie]);
   }
 
+  if (route === "config" && method === "GET") {
+    return json({ login_mode: portalLoginMode(), session: !sessionProblem, store: !store });
+  }
+
+  if (route === "register" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const result = await registerAccount({
+      name: typeof body.name === "string" ? body.name : "",
+      email: typeof body.email === "string" ? body.email : "",
+      password: typeof body.password === "string" ? body.password : "",
+      confirm: typeof body.confirm === "string" ? body.confirm : "",
+      marketingConsent: body.marketing_consent === true || body.marketing_consent === "true",
+      marketingConsentText: typeof body.marketing_consent_text === "string" ? body.marketing_consent_text : "",
+      marketingConsentVersion: typeof body.marketing_consent_version === "string" ? body.marketing_consent_version : "",
+      ip: clientIp(request),
+      secure: requestSecure(request),
+    });
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ ok: true, must_change_password: result.mustChange }, 200, [result.cookie]);
+  }
+
+  if (route === "password-login" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as { email?: unknown; password?: unknown };
+    const result = await passwordLogin({
+      email: typeof body.email === "string" ? body.email : "",
+      password: typeof body.password === "string" ? body.password : "",
+      ip: clientIp(request),
+      secure: requestSecure(request),
+    });
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ ok: true, must_change_password: result.mustChange }, 200, [result.cookie]);
+  }
+
   if (route === "logout" && method === "POST") {
     const session = sessionFromRequest(request);
-    if (session.ok) await writeAudit(session.customerId, "customer", "logout", "").catch(() => undefined);
+    if (session.ok) await writeAudit(session.customerId || "", "customer", "logout", "").catch(() => undefined);
     return json({ ok: true }, 200, [clearedSessionCookie(requestSecure(request))]);
   }
 
@@ -122,8 +159,44 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   if (!session.ok) return json({ error: "Sign in required." }, 401);
   if (store) return json({ error: store }, 503);
 
-  const customer = await getCustomer(session.customerId);
-  if (!customer) return json({ error: "Sign in required." }, 401, [clearedSessionCookie(requestSecure(request))]);
+  const actor = await resolveActor(session);
+  if (!actor || actor.disabled) return json({ error: "Sign in required." }, 401, [clearedSessionCookie(requestSecure(request))]);
+
+  if (route === "password" && method === "POST") {
+    if (!actor.accountId) return json({ error: "Password changes are for registered accounts." }, 400);
+    const body = (await request.json().catch(() => ({}))) as { current?: unknown; next?: unknown; confirm?: unknown };
+    const result = await changePassword({
+      accountId: actor.accountId,
+      current: typeof body.current === "string" ? body.current : "",
+      next: typeof body.next === "string" ? body.next : "",
+      confirm: typeof body.confirm === "string" ? body.confirm : "",
+    });
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ ok: true });
+  }
+
+  if (actor.mustChange && route !== "me" && route !== "") {
+    return json({ error: "Please choose a new password before continuing.", must_change_password: true }, 403);
+  }
+
+  const customer = actor.customerId ? await getCustomer(actor.customerId) : undefined;
+
+  if ((route === "me" || route === "") && method === "GET" && !customer) {
+    return json({
+      empty: true,
+      must_change_password: actor.mustChange,
+      account: { name: actor.name, email: actor.email },
+      customer: { id: "", name: actor.name, email: actor.email, phone: "", live_domain: "", daily_limit: DEFAULT_DAILY_LIMIT, monthly_limit: DEFAULT_MONTHLY_LIMIT },
+      sites: [],
+      used_today: 0,
+      used_month: 0,
+      versions: [],
+      requests: [],
+      providers: { email: providersStatus().email, sms: providersStatus().sms },
+    });
+  }
+
+  if (!customer) return json({ error: "No sites yet. Your account manager will connect your site." }, 403);
 
   const sites = await listSites(customer.id);
 
@@ -133,13 +206,15 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (qSite) {
       const site = await assertSiteOwner(qSite, customer.id);
       if (!site) return json({ error: "That site is not on this account." }, 404);
-      return json(await siteHome(customer, site));
+      return json({ ...(await siteHome(customer, site)), empty: false, must_change_password: actor.mustChange });
     }
-    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: sites.map(publicSite) });
+    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: sites.map(publicSite), empty: false, must_change_password: actor.mustChange });
     return json({
       customer: homeCustomer(customer),
       sites: sites.map(publicSite),
       pick: sites.length > 1,
+      empty: false,
+      must_change_password: actor.mustChange,
       used_today: 0,
       used_month: 0,
       versions: [],
@@ -152,7 +227,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   if (siteRoute && method === "GET") {
     const site = await assertSiteOwner(siteRoute[1]!, customer.id);
     if (!site) return json({ error: "That site is not on this account." }, 404);
-    return json(await siteHome(customer, site));
+    return json({ ...(await siteHome(customer, site)), empty: false, must_change_password: actor.mustChange });
   }
 
   async function readSiteId(request: Request, extra?: Record<string, unknown>): Promise<string> {
@@ -257,7 +332,8 @@ export async function handlePortalPreview(request: Request, versionId: string, r
   if (store) return new Response(store, { status: 503 });
   const { getVersion } = await import("./db.server.ts");
   const ver = await getVersion(versionId);
-  if (!ver || ver.customer_id !== session.customerId) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
+  const actor = await resolveActor(session);
+  if (!ver || !actor || actor.disabled || actor.customerId !== ver.customer_id) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
   const path = (rel || "index.html").replace(/^\/+/, "");
   if (path.includes("..")) return new Response("Not found.", { status: 404 });
   const file = await loadFile(versionId, path) || (!path.endsWith(".html") ? await loadFile(versionId, `${path.replace(/\/$/, "")}/index.html`) : undefined);
