@@ -4,7 +4,7 @@ import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncre
 import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
 import { isPitchLook, isReimagoLook } from "@/lib/site-brand";
-import { PITCH_HERO, ResellerPitch } from "@/components/reseller-pitch";
+import { PITCH_HERO } from "@/components/reseller-pitch";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
 import { DomainToggle, ModeChoices, NewSiteForm, REIMAGINE_DOMAIN_OPTIONS, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
 import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
@@ -1285,8 +1285,9 @@ export function HomePage() {
           </ol>
         </section>
 
-        {pitch ? <ResellerPitch /> : null}
-
+        {/* r28a (Bob): on the ONEsite look the page ends after the three steps. The reseller pitch
+            (reseller-pitch.tsx) and the "Four Things" section are parked until the design pass. */}
+        {pitch ? <div className="h-16" aria-hidden /> : (
         <section id="rebuild" className="relative scroll-mt-20" data-rebuild>
           <div className={`mx-auto grid max-w-6xl gap-8 px-4 pt-10 sm:px-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-10 lg:pb-28 ${plain ? "pb-16" : "pb-36"}`}>
             <h2 className="text-[2rem] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[2.4rem] lg:pt-3">
@@ -1308,6 +1309,7 @@ export function HomePage() {
           </div>
           {plain ? null : <CraftBadge />}
         </section>
+        )}
 
         {plain ? null : (
         <section id="legacy" className="scroll-mt-20" data-legacy>

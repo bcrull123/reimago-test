@@ -1246,3 +1246,7 @@ The start audit is now written first, and the index records a cutoff timestamp p
 - **Headline.** "AI is here to stay. Start your web design business today."
 - To see it, set `HOUSE_LOOK=onesite` on the master. That changes every address the master answers on, including reimago-test.grok.me.
 
+### Round 28a: ONEsite home ends after the three steps
+
+On the `onesite` look the home page now stops after the three steps under the form. The reseller pitch section and "Four Things We Rebuild" are not shown, and their header links are gone. The form layout is unchanged. `reseller-pitch.tsx` stays in the tree for the later design pass.
+

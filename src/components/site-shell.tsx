@@ -96,17 +96,14 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
             <Link to="/" hash="how-it-works" className={linkClass}>
               How it works
             </Link>
-            <Link to="/" hash="rebuild" className={linkClass}>
-              What we rebuild
-            </Link>
+            {pitch ? null : (
+              <Link to="/" hash="rebuild" className={linkClass}>
+                What we rebuild
+              </Link>
+            )}
             {reimago ? (
               <Link to="/" hash="legacy" className={linkClass}>
                 20-Year Legacy
-              </Link>
-            ) : null}
-            {pitch ? (
-              <Link to="/" hash="resell" className={linkClass} data-nav-resell>
-                Become a reseller
               </Link>
             ) : null}
             {contact ? (
