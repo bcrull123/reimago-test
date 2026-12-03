@@ -4,6 +4,7 @@
  * is a clear error — the rest of the app still starts.
  */
 import { env } from "@/lib/env.server";
+import { defaultPublicOriginFrom, isVercelSystemHost } from "@/lib/public-base";
 import { requestIsHttps } from "@/lib/admin-setup.server";
 import { PORTAL_COOKIE, PORTAL_PATH, SESSION_DAYS, type PortalChannel } from "./types.ts";
 import { equalSecret, hashCode, hashIp, hmacCheck, hmacSign, newId } from "./crypto.ts";
@@ -79,25 +80,88 @@ export function clientIp(request: Request): string {
   return (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || request.headers.get("x-real-ip") || "anonymous";
 }
 
+/**
+ * Normalize a Host / X-Forwarded-Host / Origin host: first entry if
+ * comma-separated, lowercase, default :80/:443 stripped. On Grok Build / Vercel
+ * the Host is often rewritten to a *.vercel.app deployment URL, and
+ * X-Forwarded-Host may be a list or include :443 — a raw string compare against
+ * Origin ("https://reimago-test.grok.me") was rejecting real same-origin posts
+ * with a generic "Bad request."
+ */
+export function normalizeHost(raw: string): string {
+  const first = raw.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (!first) return "";
+  try {
+    const u = new URL(first.includes("://") ? first : `http://${first}`);
+    const host = u.hostname.toLowerCase();
+    const port = u.port;
+    if (port && port !== "80" && port !== "443") return `${host}:${port}`;
+    return host;
+  } catch {
+    return first.replace(/:(80|443)$/, "");
+  }
+}
+
+export function requestHosts(request: Request): Set<string> {
+  const out = new Set<string>();
+  const add = (raw: string | null | undefined) => {
+    if (!raw) return;
+    for (const part of raw.split(",")) {
+      const h = normalizeHost(part);
+      if (h) out.add(h);
+    }
+  };
+  add(request.headers.get("x-forwarded-host"));
+  add(request.headers.get("host"));
+  try {
+    add(new URL(request.url).host);
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+/** Public hosts this app is known by (env, plus the call-time default origin). */
+export function configuredPublicHosts(): Set<string> {
+  const out = new Set<string>();
+  for (const raw of [env("PUBLIC_ORIGIN"), env("PUBLIC_BASE_URL"), env("VITE_PUBLIC_HOSTNAME"), env("PUBLIC_HOSTNAME")]) {
+    if (!raw) continue;
+    const h = normalizeHost(raw);
+    if (h && !isVercelSystemHost(h)) out.add(h);
+  }
+  try {
+    const fallback = normalizeHost(new URL(defaultPublicOriginFrom({
+      PUBLIC_ORIGIN: env("PUBLIC_ORIGIN"),
+      PUBLIC_BASE_URL: env("PUBLIC_BASE_URL"),
+      VITE_PUBLIC_HOSTNAME: env("VITE_PUBLIC_HOSTNAME"),
+    })).host);
+    if (fallback && !isVercelSystemHost(fallback)) out.add(fallback);
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
 /** CSRF: mutating portal API needs this header plus a same-origin check. */
 export function csrfOk(request: Request): boolean {
   if (request.headers.get("x-rmg-portal") !== "1") return false;
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
-  if (!origin) {
-    // same-origin fetch on some browsers omits Origin; require a same-host Referer then
-    const ref = request.headers.get("referer") || "";
-    try {
-      return !ref || new URL(ref).host === host;
-    } catch {
-      return false;
-    }
+  const source = request.headers.get("origin") || request.headers.get("referer") || "";
+  if (!source) {
+    // Some same-origin fetches omit both; the custom header is the CSRF token.
+    return true;
   }
+  let from: string;
   try {
-    return new URL(origin).host === host;
+    from = normalizeHost(new URL(source).host);
   } catch {
     return false;
   }
+  if (!from) return false;
+  if (requestHosts(request).has(from)) return true;
+  // Host rewritten to *.vercel.app (documented Grok Build / Vercel behavior):
+  // still accept the browser Origin if it is this app's public hostname.
+  if (configuredPublicHosts().has(from)) return true;
+  return false;
 }
 
 // ------- rate limits (in-memory per instance; enough for v1 + tests) -------

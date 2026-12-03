@@ -50,6 +50,35 @@ test("CSRF requires the portal header and a same-origin check", () => {
   assert.equal(csrfOk(cross), false);
 });
 
+test("CSRF accepts a grok.me Origin when Host is rewritten behind a Vercel/Grok proxy", () => {
+  const header = { "x-rmg-portal": "1", origin: "https://reimago-test.grok.me" };
+  // Exact bug Bob hit: browser Origin is the public grok.me host; the function
+  // sees a *.vercel.app Host (and sometimes a comma list or :443).
+  const rewritten = new Request("https://app-xxx.vercel.app/portal/api/login", {
+    method: "POST",
+    headers: { ...header, host: "app-xxx.vercel.app", "x-forwarded-host": "app-xxx.vercel.app" },
+  });
+  assert.equal(csrfOk(rewritten), true, "Origin grok.me vs Host vercel.app");
+
+  const listed = new Request("https://app-xxx.vercel.app/portal/api/login", {
+    method: "POST",
+    headers: { ...header, host: "app-xxx.vercel.app", "x-forwarded-host": "reimago-test.grok.me, app-xxx.vercel.app" },
+  });
+  assert.equal(csrfOk(listed), true, "comma-separated X-Forwarded-Host");
+
+  const ported = new Request("https://reimago-test.grok.me/portal/api/login", {
+    method: "POST",
+    headers: { ...header, host: "reimago-test.grok.me:443", "x-forwarded-host": "reimago-test.grok.me:443" },
+  });
+  assert.equal(csrfOk(ported), true, "default port on forwarded host");
+
+  const evil = new Request("https://app-xxx.vercel.app/portal/api/login", {
+    method: "POST",
+    headers: { "x-rmg-portal": "1", origin: "https://evil.example", host: "app-xxx.vercel.app", "x-forwarded-host": "app-xxx.vercel.app" },
+  });
+  assert.equal(csrfOk(evil), false, "cross-site Origin is still rejected");
+});
+
 test("login codes: unknown emails use the generic message; a real code works once, then fails; expired and wrong attempts fail generically", async () => {
   _resetRateLimits();
   await portalSql();
@@ -82,6 +111,56 @@ test("login codes: unknown emails use the generic message; a real code works onc
   const reuse = await verifyLoginCode({ email: customer.email, code, ip: "10.0.0.2", secure: false });
   assert.equal(reuse.ok, false);
   if (!reuse.ok) assert.equal(reuse.error, VERIFY_GENERIC);
+});
+
+test("POST /portal/api/login with bob@crull.com behind a fake grok.me/Vercel proxy is not a 400, and an unknown email gets the generic message", async () => {
+  _resetRateLimits();
+  const { handlePortalApi } = await import("./api.server.ts");
+  const { LOGIN_GENERIC } = await import("./codes.ts");
+  const request = new Request("https://app-xxx.vercel.app/portal/api/login", {
+    method: "POST",
+    headers: {
+      "x-rmg-portal": "1",
+      origin: "https://reimago-test.grok.me",
+      host: "app-xxx.vercel.app",
+      "x-forwarded-host": "app-xxx.vercel.app",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ email: "bob@crull.com" }),
+  });
+  const res = await handlePortalApi(request, "login");
+  assert.notEqual(res.status, 400, await res.clone().text());
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+  assert.equal(body.ok, true);
+  assert.equal(body.message, LOGIN_GENERIC);
+  assert.equal(JSON.stringify(body).toLowerCase().includes("no customer"), false);
+});
+
+test("a missing PORTAL_SESSION_SECRET on login is a clear 503, not a Bad request 400", async () => {
+  _resetRateLimits();
+  const prev = process.env.PORTAL_SESSION_SECRET;
+  delete process.env.PORTAL_SESSION_SECRET;
+  try {
+    const { handlePortalApi } = await import("./api.server.ts");
+    const request = new Request("https://reimago-test.grok.me/portal/api/login", {
+      method: "POST",
+      headers: {
+        "x-rmg-portal": "1",
+        origin: "https://reimago-test.grok.me",
+        host: "reimago-test.grok.me",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email: "bob@crull.com" }),
+    });
+    const res = await handlePortalApi(request, "login");
+    assert.equal(res.status, 503);
+    const body = (await res.json()) as { error?: string };
+    assert.match(body.error ?? "", /PORTAL_SESSION_SECRET/);
+    assert.equal((body.error ?? "").includes("Bad request"), false);
+  } finally {
+    if (prev !== undefined) process.env.PORTAL_SESSION_SECRET = prev;
+  }
 });
 
 test("hosting password is stored encrypted and never returned on the public customer record", async () => {

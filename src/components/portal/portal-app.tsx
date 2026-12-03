@@ -172,9 +172,9 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
   const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/index.html` : "";
 
   return (
-    <div className="min-h-screen bg-bg text-fg" data-portal-root data-portal-view={view}>
+    <div className="min-h-screen min-w-0 overflow-x-hidden bg-bg text-fg" data-portal-root data-portal-view={view}>
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex w-full min-w-0 max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <p className="text-base font-semibold tracking-tight">
             {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="mr-2 inline h-7 w-auto align-middle" /> : null}
             {product}
@@ -188,9 +188,10 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-8">
+      <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-8">
         {view === "login" || view === "code" ? (
-          <div className="mx-auto max-w-md rounded-xl border border-border bg-surface p-6" data-portal-login>
+          <div className="mx-auto w-full min-w-0 max-w-md">
+          <div className="rounded-xl border border-border bg-surface p-6" data-portal-login>
             <h1 className="font-display text-2xl text-ink">Sign in to manage your site</h1>
             <p className="mt-2 text-sm text-muted">We will send a one-time 6-digit code. No password.</p>
             {view === "login" ? (
@@ -229,6 +230,12 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
                 </button>
               </form>
             )}
+          </div>
+          {error ? (
+            <p role="alert" data-portal-error className="mt-4 break-words rounded-md border border-danger/40 bg-red-50 px-3 py-2 text-sm text-red-900">
+              {error}
+            </p>
+          ) : null}
           </div>
         ) : null}
 
@@ -342,8 +349,8 @@ export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
           </div>
         ) : null}
 
-        {error ? (
-          <p role="alert" data-portal-error className="mt-6 rounded-md border border-danger/40 bg-red-50 px-3 py-2 text-sm text-red-900">
+        {error && view !== "login" && view !== "code" ? (
+          <p role="alert" data-portal-error className="mt-6 max-w-full break-words rounded-md border border-danger/40 bg-red-50 px-3 py-2 text-sm text-red-900">
             {error}
           </p>
         ) : null}

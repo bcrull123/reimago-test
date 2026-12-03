@@ -1141,3 +1141,8 @@ A login-protected portal at `/portal` lets a customer who bought a domain and ho
 Change flow: request → a preview of the edited static export (not live) with a summary of what changed → Approve (publish over SFTP) or Discard / ask again. Publish backs up replaced files first (numbered versions under `.reimago-backup/`), uploads only changed files, never deletes remote files, never touches `.htaccess` / cgi-bin / mail, and puts media under `/media/` (hosts may block `/img/`). One-click rollback re-uploads an earlier version. Audit log of logins, requests, publishes and rollbacks. Customers only ever see their own site. CSRF (`x-rmg-portal`) on mutating routes. On a reseller, the portal uses that site's brand and omits the "Powered by Reimago" line.
 
 Footer stamp `r20`. Screenshots: `/workspace/live-preview-shots/round20/`.
+
+
+### Round 20a: portal "Bad request." on Send code
+
+The `/portal` sign-in POST was rejected with a generic 400 "Bad request." on the published app because the CSRF same-origin check compared `Origin` (https://reimago-test.grok.me) to the raw `Host` / `X-Forwarded-Host`, which Grok Build / Vercel rewrite to a `*.vercel.app` deployment URL (and may send as a list or with `:443`). The check now normalizes those headers and also accepts this app's public hostname. A missing secret is still a clear 503 that names the setting. The login card and its error banner are centered so the error no longer runs off the right edge. Footer stamp `r20a`.
