@@ -1,0 +1,202 @@
+/**
+ * Customer portal HTTP API at /portal/api/*. Sessions are cookie-based.
+ * Mutating routes require the x-rmg-portal: 1 header and a same-origin check.
+ */
+import { chicagoShort } from "@/lib/leads";
+import {
+  clearedSessionCookie, clientIp, csrfOk, portalSessionProblem, providersStatus, requestLoginCode,
+  requestSecure, sessionFromRequest, verifyLoginCode,
+} from "./auth.server.ts";
+import { portalStoreProblem } from "./db.server.ts";
+import {
+  countRequestsSince, getCustomer, getRequest, listRequests, listVersions, loadFile, saveRequest,
+  saveRequestImage, updateRequest, writeAudit,
+} from "./db.server.ts";
+import { applyChange, clipRequest, ensureBaseline } from "./edit.server.ts";
+import { publishVersion, rollbackTo } from "./publish.server.ts";
+import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, PORTAL_PATH, REQUEST_MAX_IMAGE_BYTES, type CustomerPublic } from "./types.ts";
+
+const json = (body: unknown, status = 200, cookies: string[] = []) => {
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "x-robots-tag": "noindex, nofollow" });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(JSON.stringify(body), { status, headers });
+};
+
+function chicagoStart(now: Date, kind: "day" | "month"): string {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
+  const [y, m, d] = fmt.format(now).split("-").map(Number);
+  const day = kind === "month" ? 1 : d!;
+  for (let h = 5; h <= 8; h++) {
+    const cand = new Date(Date.UTC(y!, m! - 1, day, h, 0, 0));
+    const want = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (fmt.format(cand) === want && fmt.format(new Date(cand.getTime() - 3_600_000)) !== want) return cand.toISOString();
+  }
+  return new Date(Date.UTC(y!, m! - 1, day, 6)).toISOString();
+}
+
+function homeCustomer(c: CustomerPublic) {
+  return {
+    id: c.id,
+    name: c.name,
+    email: c.email,
+    phone: c.phone,
+    live_domain: c.live_domain,
+    daily_limit: c.daily_limit || DEFAULT_DAILY_LIMIT,
+    monthly_limit: c.monthly_limit || DEFAULT_MONTHLY_LIMIT,
+  };
+}
+
+export async function handlePortalApi(request: Request, splat: string): Promise<Response> {
+  const method = request.method.toUpperCase();
+  const route = splat.replace(/^\/+|\/+$/g, "");
+  const store = portalStoreProblem();
+  const sessionProblem = portalSessionProblem();
+
+  if (method !== "GET" && method !== "HEAD" && !csrfOk(request)) return json({ error: "Bad request." }, 400);
+
+  if (route === "login" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as { email?: unknown; channel?: unknown };
+    const email = typeof body.email === "string" ? body.email : "";
+    const channel = body.channel === "sms" ? "sms" : "email";
+    const result = await requestLoginCode({ email, channel, ip: clientIp(request), origin: new URL(request.url).origin });
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ ok: true, message: result.message, channel: result.channel, sms_available: providersStatus().sms });
+  }
+
+  if (route === "verify" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as { email?: unknown; code?: unknown };
+    const result = await verifyLoginCode({
+      email: typeof body.email === "string" ? body.email : "",
+      code: typeof body.code === "string" ? body.code : "",
+      ip: clientIp(request),
+      secure: requestSecure(request),
+    });
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ ok: true }, 200, [result.cookie]);
+  }
+
+  if (route === "logout" && method === "POST") {
+    const session = sessionFromRequest(request);
+    if (session.ok) await writeAudit(session.customerId, "customer", "logout", "").catch(() => undefined);
+    return json({ ok: true }, 200, [clearedSessionCookie(requestSecure(request))]);
+  }
+
+  const session = sessionFromRequest(request);
+  if (!session.ok) return json({ error: "Sign in required." }, 401);
+  if (store) return json({ error: store }, 503);
+
+  const customer = await getCustomer(session.customerId);
+  if (!customer) return json({ error: "Sign in required." }, 401, [clearedSessionCookie(requestSecure(request))]);
+
+  if ((route === "me" || route === "") && method === "GET") {
+    const now = new Date();
+    const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"));
+    const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"));
+    const baseline = await ensureBaseline(customer.id).catch((err) => ({ ok: false as const, error: err instanceof Error ? err.message : "export failed" }));
+    const versions = await listVersions(customer.id);
+    const requests = await listRequests(customer.id);
+    const latest = versions.find((v) => v.kind === "published") || versions.find((v) => v.kind === "baseline") || versions[0];
+    return json({
+      customer: homeCustomer(customer),
+      used_today,
+      used_month,
+      providers: { email: providersStatus().email, sms: providersStatus().sms && Boolean(customer.phone) },
+      baseline: baseline.ok ? { ok: true, versionId: baseline.versionId } : { ok: false, error: baseline.error },
+      latest,
+      versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
+      requests: requests.map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
+    });
+  }
+
+  if (route === "request" && method === "POST") {
+    const ctype = request.headers.get("content-type") || "";
+    let text = "";
+    let image: { name: string; type: string; bytes: Buffer } | undefined;
+    if (ctype.includes("multipart/form-data")) {
+      const form = await request.formData();
+      text = String(form.get("text") ?? "");
+      const file = form.get("image");
+      if (file && typeof file === "object" && "arrayBuffer" in file) {
+        const buf = Buffer.from(await (file as File).arrayBuffer());
+        if (buf.length > REQUEST_MAX_IMAGE_BYTES) return json({ error: "That image is too large (3.5 MB max)." }, 400);
+        if (buf.length) image = { name: ((file as File).name || "upload").slice(0, 40), type: (file as File).type || "application/octet-stream", bytes: buf };
+      }
+    } else {
+      const body = (await request.json().catch(() => ({}))) as { text?: unknown };
+      text = typeof body.text === "string" ? body.text : "";
+    }
+    const wish = clipRequest(text);
+    if (!wish) return json({ error: "Tell us what you would like to change." }, 400);
+    const now = new Date();
+    const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"));
+    const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"));
+    if (used_today >= (customer.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: "You have reached today's change limit. Try again tomorrow." }, 429);
+    if (used_month >= (customer.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
+    const rec = await saveRequest(customer.id, wish);
+    if (image) await saveRequestImage(rec.id, image.name, image.type, image.bytes);
+    await writeAudit(customer.id, "customer", "request", rec.id, "");
+    const result = await applyChange(customer.id, rec.id, wish);
+    if (!result.ok) {
+      await updateRequest(rec.id, { status: "failed", summary: result.error });
+      return json({ error: result.error, request: { ...rec, status: "failed", summary: result.error } }, 400);
+    }
+    const updated = await getRequest(rec.id);
+    if (updated && updated.customer_id !== customer.id) return json({ error: "Not found." }, 404);
+    return json({ ok: true, request: updated, summary: result.summary, previewId: result.previewId });
+  }
+
+  const one = /^(request|rollback|preview)\/([a-z0-9]{8,32})(?:\/(approve|discard))?$/.exec(route);
+  if (one) {
+    const kind = one[1]!;
+    const id = one[2]!;
+    const action = one[3];
+    if (kind === "request") {
+      const rec = await getRequest(id);
+      if (!rec || rec.customer_id !== customer.id) return json({ error: "No such request." }, 404);
+      if (action === "approve" && method === "POST") {
+        if (!rec.preview_version_id) return json({ error: "This request has no preview to publish yet." }, 400);
+        const result = await publishVersion({ customerId: customer.id, versionId: rec.preview_version_id, requestId: rec.id });
+        if (!result.ok) return json({ error: result.error }, 400);
+        await writeAudit(customer.id, "customer", "publish.approve", rec.id);
+        return json({ ok: true, uploaded: result.uploaded.length, liveOk: result.liveOk, backupN: result.backupN });
+      }
+      if (action === "discard" && method === "POST") {
+        await updateRequest(rec.id, { status: "discarded" });
+        await writeAudit(customer.id, "customer", "request.discard", rec.id);
+        return json({ ok: true });
+      }
+      if (!action && method === "GET") return json({ request: rec });
+    }
+    if (kind === "rollback" && method === "POST") {
+      const result = await rollbackTo({ customerId: customer.id, versionId: id });
+      if (!result.ok) return json({ error: result.error }, 400);
+      await writeAudit(customer.id, "customer", "rollback", id);
+      return json({ ok: true, uploaded: result.uploaded.length, backupN: result.backupN });
+    }
+  }
+
+  return json({ error: "Not found." }, 404);
+}
+
+/** Authenticated file preview: /portal/preview/:versionId/... */
+export async function handlePortalPreview(request: Request, versionId: string, rel: string): Promise<Response> {
+  const session = sessionFromRequest(request);
+  if (!session.ok) return new Response("Sign in required.", { status: 401, headers: { "x-robots-tag": "noindex" } });
+  const store = portalStoreProblem();
+  if (store) return new Response(store, { status: 503 });
+  const { getVersion } = await import("./db.server.ts");
+  const ver = await getVersion(versionId);
+  if (!ver || ver.customer_id !== session.customerId) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
+  const path = (rel || "index.html").replace(/^\/+/, "");
+  if (path.includes("..")) return new Response("Not found.", { status: 404 });
+  const file = await loadFile(versionId, path) || (!path.endsWith(".html") ? await loadFile(versionId, `${path.replace(/\/$/, "")}/index.html`) : undefined);
+  if (!file) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
+  const type = file.type || (path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html; charset=utf-8" : "application/octet-stream");
+  return new Response(new Uint8Array(file.bytes), { headers: { "content-type": type, "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "x-frame-options": "SAMEORIGIN" } });
+}
+
+void PORTAL_PATH;

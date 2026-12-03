@@ -58,6 +58,6 @@ export function logKeyPresenceOnce(): void {
       `REPLY_WEBHOOK_URL=${has("REPLY_WEBHOOK_URL")} REPLY_WEBHOOK_KEY=${has("REPLY_WEBHOOK_KEY")} PHOTO_SEARCH_PROXY=${env("PHOTO_SEARCH_PROXY_URL") && env("PHOTO_SEARCH_PROXY_KEY") ? "true" : "false"} · ` +
       `DOMAIN_CHECK=${DOMAIN_TOKEN_ENV_NAMES.some((name) => env(name)) ? "true" : "false"} DOMAIN_TLDS=${parseTldList(env("DOMAIN_TLDS")).join(",")}${env("DOMAIN_TLDS") ? "(env)" : "(default)"} · ` +
       `ADMIN_PATH=${has("ADMIN_PATH")} ADMIN_PASSWORD=${has("ADMIN_PASSWORD")} ADMIN_SESSION_SECRET=${has("ADMIN_SESSION_SECRET")} SETUP_CODE=${has("SETUP_CODE")} FORMCARRY_API_KEY=${has("FORMCARRY_API_KEY")} LEADS_STORE=${env("DATABASE_URL") ? "postgres(DATABASE_URL)" : "memory(no DATABASE_URL)"} · ` +
-      `FIRECRAWL_API_KEY=${has("FIRECRAWL_API_KEY")} · ${resellerPresence()} · running as: ${isWorkspacePreview() ? "workspace preview" : "published app"}`,
+      `FIRECRAWL_API_KEY=${has("FIRECRAWL_API_KEY")} · DATABASE_URL=${has("DATABASE_URL")} PORTAL_SESSION_SECRET=${has("PORTAL_SESSION_SECRET")} SITE_CRED_KEY=${has("SITE_CRED_KEY")} RESEND_API_KEY=${has("RESEND_API_KEY")} TWILIO_ACCOUNT_SID=${has("TWILIO_ACCOUNT_SID")} · ${resellerPresence()} · running as: ${isWorkspacePreview() ? "workspace preview" : "published app"}`,
   );
 }

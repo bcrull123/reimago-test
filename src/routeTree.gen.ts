@@ -19,9 +19,12 @@ import { Route as ThanksRouteImport } from './routes/thanks'
 import { Route as CpIndexRouteImport } from './routes/$cp.index'
 import { Route as ApiPhotoSearchRouteImport } from './routes/api.photo-search'
 import { Route as MadeIdRouteImport } from './routes/made.$id'
+import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as SetupApiRouteImport } from './routes/setup.api'
 import { Route as CpApiSplatRouteImport } from './routes/$cp.api.$'
 import { Route as MadeIdSlugRouteImport } from './routes/made.$id.$slug'
+import { Route as PortalApiSplatRouteImport } from './routes/portal.api.$'
+import { Route as PortalPreviewSplatRouteImport } from './routes/portal.preview.$'
 import { Route as ApiSiteV1SplatRouteImport } from './routes/api.site.v1.$'
 import { Route as MadeIdImgNameRouteImport } from './routes/made.$id.img.$name'
 
@@ -75,6 +78,11 @@ const MadeIdRoute = MadeIdRouteImport.update({
   path: '/made/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PortalIndexRoute = PortalIndexRouteImport.update({
+  id: '/portal/',
+  path: '/portal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SetupApiRoute = SetupApiRouteImport.update({
   id: '/api',
   path: '/api',
@@ -89,6 +97,16 @@ const MadeIdSlugRoute = MadeIdSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
   getParentRoute: () => MadeIdRoute,
+} as any)
+const PortalApiSplatRoute = PortalApiSplatRouteImport.update({
+  id: '/portal/api/$',
+  path: '/portal/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalPreviewSplatRoute = PortalPreviewSplatRouteImport.update({
+  id: '/portal/preview/$',
+  path: '/portal/preview/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSiteV1SplatRoute = ApiSiteV1SplatRouteImport.update({
   id: '/api/site/v1/$',
@@ -113,8 +131,11 @@ export interface FileRoutesByFullPath {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
+  '/portal/': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/portal/api/$': typeof PortalApiSplatRoute
+  '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
@@ -130,8 +151,11 @@ export interface FileRoutesByTo {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp': typeof CpIndexRoute
+  '/portal': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/portal/api/$': typeof PortalApiSplatRoute
+  '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
@@ -148,8 +172,11 @@ export interface FileRoutesById {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
+  '/portal/': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/portal/api/$': typeof PortalApiSplatRoute
+  '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
   '/made/$id/img/$name': typeof MadeIdImgNameRoute
 }
@@ -167,8 +194,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
+    | '/portal/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/portal/api/$'
+    | '/portal/preview/$'
     | '/api/site/v1/$'
     | '/made/$id/img/$name'
   fileRoutesByTo: FileRoutesByTo
@@ -184,8 +214,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp'
+    | '/portal'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/portal/api/$'
+    | '/portal/preview/$'
     | '/api/site/v1/$'
     | '/made/$id/img/$name'
   id:
@@ -201,8 +234,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
+    | '/portal/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/portal/api/$'
+    | '/portal/preview/$'
     | '/api/site/v1/$'
     | '/made/$id/img/$name'
   fileRoutesById: FileRoutesById
@@ -218,7 +254,10 @@ export interface RootRouteChildren {
   ApiPhotoSearchRoute: typeof ApiPhotoSearchRoute
   MadeIdRoute: typeof MadeIdRouteWithChildren
   CpIndexRoute: typeof CpIndexRoute
+  PortalIndexRoute: typeof PortalIndexRoute
   CpApiSplatRoute: typeof CpApiSplatRoute
+  PortalApiSplatRoute: typeof PortalApiSplatRoute
+  PortalPreviewSplatRoute: typeof PortalPreviewSplatRoute
   ApiSiteV1SplatRoute: typeof ApiSiteV1SplatRoute
 }
 
@@ -294,6 +333,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MadeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portal/': {
+      id: '/portal/'
+      path: '/portal'
+      fullPath: '/portal/'
+      preLoaderRoute: typeof PortalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/setup/api': {
       id: '/setup/api'
       path: '/api'
@@ -314,6 +360,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/made/$id/$slug'
       preLoaderRoute: typeof MadeIdSlugRouteImport
       parentRoute: typeof MadeIdRoute
+    }
+    '/portal/api/$': {
+      id: '/portal/api/$'
+      path: '/portal/api/$'
+      fullPath: '/portal/api/$'
+      preLoaderRoute: typeof PortalApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal/preview/$': {
+      id: '/portal/preview/$'
+      path: '/portal/preview/$'
+      fullPath: '/portal/preview/$'
+      preLoaderRoute: typeof PortalPreviewSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/site/v1/$': {
       id: '/api/site/v1/$'
@@ -366,7 +426,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPhotoSearchRoute: ApiPhotoSearchRoute,
   MadeIdRoute: MadeIdRouteWithChildren,
   CpIndexRoute: CpIndexRoute,
+  PortalIndexRoute: PortalIndexRoute,
   CpApiSplatRoute: CpApiSplatRoute,
+  PortalApiSplatRoute: PortalApiSplatRoute,
+  PortalPreviewSplatRoute: PortalPreviewSplatRoute,
   ApiSiteV1SplatRoute: ApiSiteV1SplatRoute,
 }
 export const routeTree = rootRouteImport

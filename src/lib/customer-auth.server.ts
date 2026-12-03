@@ -1,21 +1,22 @@
 /**
- * FUTURE — customer accounts (NOT built yet; nothing imports this file).
+ * Customer portal login lives in src/lib/portal/* (round 20).
  *
- * Bob, round 12: "We need a secret admin login. We will have a regular login for customers once they sign up."
  * The two logins must never mix:
  *
- *   ADMIN (built, round 12)                         CUSTOMER (this stub)
- *   --------------------------------------------   ----------------------------------------------
- *   module   src/lib/admin-auth.server.ts           src/lib/customer-auth.server.ts (+ the Better Auth stack in src/lib/auth/*)
- *   where    the secret path in env ADMIN_PATH      public /login, /signup, /account
- *   cookie   rmg_admin  (Path=/<ADMIN_PATH>)         rmg_customer (Path=/)
- *   secret   ADMIN_SESSION_SECRET / ADMIN_PASSWORD   its own CUSTOMER_SESSION_SECRET (or Better Auth's own secret)
- *   users    one shared password (ADMIN_PASSWORD)    one account per customer (email + password / link), stored in the database
+ *   ADMIN                                              CUSTOMER PORTAL
+ *   --------------------------------------------       ----------------------------------------------
+ *   module   src/lib/admin-auth.server.ts               src/lib/portal/auth.server.ts
+ *   where    the secret path in env ADMIN_PATH          public /portal
+ *   cookie   rmg_admin  (Path=/<ADMIN_PATH>)            rmg_portal (Path=/portal)
+ *   secret   ADMIN_SESSION_SECRET / ADMIN_PASSWORD      PORTAL_SESSION_SECRET (its own; never derived)
+ *   users    one shared password (ADMIN_PASSWORD)       one customer record (email + optional phone),
+ *                                                       passwordless 6-digit codes
+ *   payload  k = "admin"                                k = "portal"
  *
- * Rules for whoever builds it: a customer session must never be accepted by an admin route and vice versa
- * (different cookie name, different secret, different payload `k` = "customer"); /login and /account may be linked
- * from the site, the admin path never is; a customer lead can be linked to an account by email later.
+ * A customer session is never accepted by an admin route and vice versa
+ * (different cookie name, different secret, different payload `k`). /portal may
+ * be linked from a customer's own site; the admin path never is.
  */
-export const CUSTOMER_COOKIE = "rmg_customer";
-export const CUSTOMER_LOGIN_PATH = "/login";
-export const CUSTOMER_ACCOUNT_PATH = "/account";
+export const CUSTOMER_COOKIE = "rmg_portal";
+export const CUSTOMER_LOGIN_PATH = "/portal";
+export const CUSTOMER_ACCOUNT_PATH = "/portal";

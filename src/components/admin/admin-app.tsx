@@ -4,6 +4,7 @@ import { chicagoShort, chicagoTime, LEAD_STATUSES, pickNames, type Lead, type Le
 import { AdminUrlCard } from "@/components/admin/admin-url";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
 import { SitesPanel } from "@/components/admin/sites-panel";
+import { CustomersPanel } from "@/components/admin/customers-panel";
 
 /**
  * Round 12 — the back-end control panel (admin). Mounted only at the secret ADMIN_PATH; every request here goes to
@@ -105,6 +106,7 @@ const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "orders", label: "Orders", ready: false },
   { id: "domains", label: "Domains", ready: false },
   { id: "sites", label: "Sites", ready: true },
+  { id: "customers", label: "Customers", ready: true },
   { id: "settings", label: "Settings", ready: true },
 ];
 
@@ -187,6 +189,8 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
           <SettingsPanel cp={cp} onSignedOut={onSignedOut} />
         ) : section === "sites" ? (
           <SitesPanel call={call} onSignedOut={onSignedOut} />
+        ) : section === "customers" ? (
+          <CustomersPanel call={call} onSignedOut={onSignedOut} />
         ) : (
         <>
         <div className="flex flex-wrap items-end justify-between gap-3">

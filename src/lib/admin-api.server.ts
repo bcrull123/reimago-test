@@ -149,6 +149,18 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     return json({ id, qa: site?.polish?.qa ?? null, name: site?.design?.name ?? site?.name ?? "" });
   }
 
+  // Round 20: customer portal records (hosting passwords encrypted, never returned).
+  if (route === "customers" || route.startsWith("customer/")) {
+    const { handleCustomersAdmin } = await import("@/lib/portal/admin-api.server");
+    try {
+      return await handleCustomersAdmin(request, route, method);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+      console.error(`[admin] ${route} failed: ${msg}`);
+      return json({ error: "The customer store did not answer. Try again." }, 500);
+    }
+  }
+
   // Round 18: reseller Sites (keyless white-label deployments). Keys are returned once on create/rotate only.
   if (route === "sites" || route.startsWith("site/")) {
     const sites = await import("@/lib/reseller/sites.server");

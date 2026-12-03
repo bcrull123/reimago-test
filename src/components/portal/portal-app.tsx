@@ -1,0 +1,355 @@
+import { useBrand } from "@/components/brand-context";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+type Home = {
+  customer: { id: string; name: string; email: string; phone: string; live_domain: string; daily_limit: number; monthly_limit: number };
+  used_today: number;
+  used_month: number;
+  providers: { email: boolean; sms: boolean };
+  baseline: { ok: boolean; versionId?: string; error?: string };
+  latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
+  versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
+  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; created_at: string; created_label?: string }[];
+};
+
+type View = "login" | "code" | "home" | "preview";
+
+async function call<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<{ ok: boolean; status: number; data: T }> {
+  const headers: Record<string, string> = { "x-rmg-portal": "1" };
+  let body: BodyInit | undefined;
+  if (init?.form) body = init.form;
+  else if (init?.body) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(init.body);
+  }
+  const res = await fetch(`/portal/api/${path}`, { method: init?.method ?? "GET", credentials: "same-origin", headers, body });
+  const data = (await res.json().catch(() => ({}))) as T;
+  return { ok: res.ok, status: res.status, data };
+}
+
+function statusLabel(s: string) {
+  if (s === "preview") return "Ready to review";
+  if (s === "published") return "Published";
+  if (s === "discarded") return "Discarded";
+  if (s === "failed") return "Could not apply";
+  if (s === "received") return "Working…";
+  return s;
+}
+
+export function PortalApp({ authed: startAuthed }: { authed: boolean }) {
+  const brand = useBrand();
+  const house = !brand.reseller;
+  const product = brand.name || (house ? "Reimago" : "your site");
+  const [view, setView] = useState<View>(startAuthed ? "home" : "login");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [channel, setChannel] = useState<"email" | "sms">("email");
+  const [smsAvailable, setSmsAvailable] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [home, setHome] = useState<Home | null>(null);
+  const [text, setText] = useState("");
+  const [image, setImage] = useState<File | null>(null);
+  const [openId, setOpenId] = useState("");
+
+  const load = useCallback(async () => {
+    const res = await call<Home & { error?: string }>("me");
+    if (res.status === 401) {
+      setView("login");
+      setHome(null);
+      return;
+    }
+    if (!res.ok) {
+      setError(res.data.error ?? "Could not load your site.");
+      return;
+    }
+    setHome(res.data);
+    setError("");
+    const pending = res.data.requests.find((r) => r.status === "preview");
+    if (pending && (view === "preview" || openId === pending.id)) setOpenId(pending.id);
+  }, [openId, view]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    const e = params.get("e");
+    const c = params.get("c");
+    if (e) setEmail(e);
+    if (e && c && !startAuthed) {
+      setCode(c);
+      setView("code");
+      void (async () => {
+        setBusy(true);
+        const res = await call<{ error?: string }>("verify", { method: "POST", body: { email: e, code: c } });
+        setBusy(false);
+        if (res.ok) {
+          setView("home");
+          if (typeof window !== "undefined") window.history.replaceState({}, "", "/portal");
+          await load();
+        } else {
+          setError(res.data.error ?? "That code is not valid.");
+        }
+      })();
+    } else if (startAuthed) {
+      void load();
+    }
+    // run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function sendCode(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await call<{ message?: string; error?: string; providers?: unknown; sms_available?: boolean }>("login", { method: "POST", body: { email, channel } });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Could not send a code.");
+    setSmsAvailable(Boolean(res.data.sms_available));
+    setMessage(res.data.message ?? "If that email is on file, we sent a sign-in code. It expires in 10 minutes.");
+    setView("code");
+  }
+
+  async function verify(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string }>("verify", { method: "POST", body: { email, code } });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "That code is not valid.");
+    setView("home");
+    await load();
+  }
+
+  async function signOut() {
+    await call("logout", { method: "POST" }).catch(() => undefined);
+    setHome(null);
+    setView("login");
+    setCode("");
+    setMessage("");
+  }
+
+  async function submitChange(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const form = new FormData();
+    form.set("text", text);
+    if (image) form.set("image", image);
+    const res = await call<{ error?: string; request?: Home["requests"][number]; summary?: string; previewId?: string }>("request", { method: "POST", form });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Could not apply that change.");
+    setText("");
+    setImage(null);
+    await load();
+    if (res.data.request?.id) {
+      setOpenId(res.data.request.id);
+      setView("preview");
+    }
+  }
+
+  async function act(id: string, what: "approve" | "discard") {
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string; liveOk?: boolean }>(`request/${id}/${what}`, { method: "POST", body: {} });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "That did not work.");
+    if (what === "approve" && res.data.liveOk === false) setError("The files were uploaded, but the live site did not respond yet. Give it a minute and check the live URL.");
+    setView("home");
+    await load();
+  }
+
+  async function rollback(versionId: string) {
+    if (!window.confirm("Roll the live site back to this earlier version? The current live files will be backed up first.")) return;
+    setBusy(true);
+    setError("");
+    const res = await call<{ error?: string }>(`rollback/${versionId}`, { method: "POST", body: {} });
+    setBusy(false);
+    if (!res.ok) return setError(res.data.error ?? "Rollback did not finish.");
+    await load();
+  }
+
+  const open = home?.requests.find((r) => r.id === openId);
+  const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/index.html` : "";
+
+  return (
+    <div className="min-h-screen bg-bg text-fg" data-portal-root data-portal-view={view}>
+      <header className="border-b border-border bg-surface">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
+          <p className="text-base font-semibold tracking-tight">
+            {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="mr-2 inline h-7 w-auto align-middle" /> : null}
+            {product}
+            <span className="block text-xs font-normal text-muted">Site management</span>
+          </p>
+          {view !== "login" && view !== "code" ? (
+            <button type="button" onClick={() => void signOut()} data-portal-signout className="text-sm text-muted hover:text-fg">
+              Sign out
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-4 py-8">
+        {view === "login" || view === "code" ? (
+          <div className="mx-auto max-w-md rounded-xl border border-border bg-surface p-6" data-portal-login>
+            <h1 className="font-display text-2xl text-ink">Sign in to manage your site</h1>
+            <p className="mt-2 text-sm text-muted">We will send a one-time 6-digit code. No password.</p>
+            {view === "login" ? (
+              <form onSubmit={(e) => void sendCode(e)} className="mt-5 space-y-3">
+                <label className="block text-sm font-medium">
+                  Email
+                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} data-portal-email className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" autoComplete="email" />
+                </label>
+                {smsAvailable ? (
+                  <fieldset className="text-sm">
+                    <legend className="font-medium">Send the code by</legend>
+                    <label className="mt-2 mr-4 inline-flex items-center gap-2">
+                      <input type="radio" name="channel" checked={channel === "email"} onChange={() => setChannel("email")} /> Email
+                    </label>
+                    <label className="mt-2 inline-flex items-center gap-2">
+                      <input type="radio" name="channel" checked={channel === "sms"} onChange={() => setChannel("sms")} /> Text message
+                    </label>
+                  </fieldset>
+                ) : null}
+                <button type="submit" disabled={busy || !email} data-portal-send className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                  {busy ? "Sending…" : "Send code"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={(e) => void verify(e)} className="mt-5 space-y-3">
+                {message ? <p className="text-sm text-muted" data-portal-sent>{message}</p> : null}
+                <label className="block text-sm font-medium">
+                  6-digit code
+                  <input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} data-portal-code className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-center text-lg tracking-[0.4em]" autoComplete="one-time-code" />
+                </label>
+                <button type="submit" disabled={busy || code.length !== 6} data-portal-verify className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                  {busy ? "Signing in…" : "Sign in"}
+                </button>
+                <button type="button" onClick={() => { setView("login"); setError(""); }} className="w-full text-sm text-muted hover:text-fg">
+                  Use a different email
+                </button>
+              </form>
+            )}
+          </div>
+        ) : null}
+
+        {view === "home" && home ? (
+          <div data-portal-home>
+            <div className="rounded-xl border border-border bg-surface p-5">
+              <p className="text-sm text-muted">Your live site</p>
+              <h1 className="font-display text-3xl text-ink">{home.customer.live_domain || home.customer.name}</h1>
+              {home.customer.live_domain ? (
+                <a href={`https://${home.customer.live_domain}`} target="_blank" rel="noreferrer" data-portal-live className="mt-1 inline-block text-sm font-medium text-brand-hover underline">
+                  https://{home.customer.live_domain}
+                </a>
+              ) : null}
+              <p className="mt-2 text-sm text-muted">
+                {home.latest ? `Latest version: ${home.latest.kind} #${home.latest.n}` : "No published version yet."}
+                {" · "}
+                {home.used_today}/{home.customer.daily_limit} changes today, {home.used_month}/{home.customer.monthly_limit} this month.
+              </p>
+              {home.latest ? (
+                <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
+                  <iframe title="Current site preview" src={`/portal/preview/${home.latest.id}/index.html`} className="h-[28rem] w-full" data-portal-current-preview />
+                </div>
+              ) : home.baseline && !home.baseline.ok ? (
+                <p className="mt-3 text-sm text-muted">{home.baseline.error}</p>
+              ) : null}
+            </div>
+
+            <form onSubmit={(e) => void submitChange(e)} className="mt-6 rounded-xl border border-border bg-surface p-5" data-portal-change>
+              <h2 className="font-display text-2xl text-ink">What would you like to change?</h2>
+              <textarea required maxLength={800} value={text} onChange={(e) => setText(e.target.value)} data-portal-change-text rows={4} className="mt-3 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm" placeholder="For example: change the hours on Saturday to 11–9, or swap the hero photo." />
+              <label className="mt-3 block text-sm text-muted">
+                Optional image
+                <input type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] ?? null)} data-portal-change-image className="mt-1 block w-full text-sm" />
+              </label>
+              <button type="submit" disabled={busy || !text.trim()} data-portal-change-submit className="mt-4 h-11 rounded-md bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                {busy ? "Preparing a preview…" : "Preview this change"}
+              </button>
+            </form>
+
+            <section className="mt-8" data-portal-history>
+              <h2 className="font-display text-2xl text-ink">Request history</h2>
+              {home.requests.length === 0 ? <p className="mt-2 text-sm text-muted">No requests yet.</p> : null}
+              <ul className="mt-3 space-y-2">
+                {home.requests.map((r) => (
+                  <li key={r.id} className="rounded-lg border border-border bg-surface px-4 py-3" data-portal-request={r.id} data-portal-status={r.status}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium">{r.text}</p>
+                      <span className="text-xs uppercase tracking-wide text-muted">{statusLabel(r.status)}</span>
+                    </div>
+                    {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
+                    <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
+                    {r.status === "preview" ? (
+                      <button type="button" onClick={() => { setOpenId(r.id); setView("preview"); }} className="mt-2 text-sm font-medium underline">
+                        Review preview
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {home.versions.length ? (
+              <section className="mt-8" data-portal-versions>
+                <h2 className="font-display text-2xl text-ink">Published versions</h2>
+                <ul className="mt-3 space-y-2">
+                  {home.versions.map((v) => (
+                    <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-4 py-3">
+                      <p className="text-sm">
+                        #{v.n} · {v.kind} · {v.file_count} files
+                        <span className="block text-xs text-muted">{v.summary}</span>
+                      </p>
+                      {v.kind === "published" || v.kind === "baseline" || v.kind === "import" ? (
+                        <button type="button" onClick={() => void rollback(v.id)} disabled={busy} className="text-sm underline disabled:opacity-40">
+                          Roll back to this
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+
+        {view === "preview" && open ? (
+          <div data-portal-preview>
+            <button type="button" onClick={() => setView("home")} className="text-sm text-muted hover:text-fg">
+              ← Back to your site
+            </button>
+            <h1 className="mt-3 font-display text-3xl text-ink">Review this change</h1>
+            <p className="mt-2 text-sm" data-portal-summary>
+              <strong>You asked:</strong> {open.text}
+            </p>
+            <p className="mt-1 text-sm text-muted">{open.summary || "A preview of the updated site is ready below. Nothing has been published yet."}</p>
+            {previewUrl ? (
+              <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
+                <iframe title="Change preview" src={previewUrl} className="h-[32rem] w-full" data-portal-preview-frame />
+              </div>
+            ) : null}
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy} data-portal-approve className="h-11 rounded-md bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
+                {busy ? "Publishing…" : "Approve and publish"}
+              </button>
+              <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
+                Discard
+              </button>
+              <button type="button" onClick={() => { setView("home"); }} className="h-11 px-3 text-sm underline">
+                Ask again
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {error ? (
+          <p role="alert" data-portal-error className="mt-6 rounded-md border border-danger/40 bg-red-50 px-3 py-2 text-sm text-red-900">
+            {error}
+          </p>
+        ) : null}
+
+        {house ? <p className="mt-10 text-center text-xs text-muted">Powered by Reimago</p> : null}
+      </main>
+    </div>
+  );
+}

@@ -17,7 +17,7 @@ import { env } from "./env.server.ts";
 export const ADMIN_COOKIE = "rmg_admin";
 export const SESSION_HOURS = 12;
 /** Paths a real route already uses (or will): never accepted as the secret path. */
-export const RESERVED = new Set(["admin", "api", "made", "save", "thanks", "privacy", "terms", "operator-terms", "login", "account", "signup", "assets", "setup"]);
+export const RESERVED = new Set(["admin", "api", "made", "save", "thanks", "privacy", "terms", "operator-terms", "login", "account", "signup", "assets", "setup", "portal"]);
 
 export type AdminConfig = {
   source: "env" | "db";

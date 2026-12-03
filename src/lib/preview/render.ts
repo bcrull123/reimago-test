@@ -82,6 +82,10 @@ export type RenderOptions = {
   pathPrefix?: string;
   /** Round 18: whose preview this is ("Preview by …"); a reseller's name when served for a reseller site. Default Reimago. */
   byline?: string;
+  /** Override page links (static export uses relative hrefs). */
+  pageUrl?: (from: string, to: string) => string;
+  /** Production export: no noindex; the byline is still controlled separately. */
+  live?: boolean;
 };
 
 /** Root-relative link to a page of this preview (safe with or without a trailing slash on /made/<id>). */
@@ -97,8 +101,9 @@ export function imageHref(id: string, _from: string, name: string, prefix = ""):
 
 function rewriteTokens(html: string, id: string, from: string, options?: RenderOptions): string {
   const prefix = options?.pathPrefix ?? "";
+  const href = (slug: string) => options?.pageUrl?.(from, slug) ?? pageHref(id, from, slug, prefix);
   return html
-    .replace(/@page:([a-z0-9-]+)/g, (_, slug: string) => pageHref(id, from, slug, prefix))
+    .replace(/@page:([a-z0-9-]+)/g, (_, slug: string) => href(slug))
     .replace(/@img:([a-z0-9-]+)/g, (_, name: string) => options?.imageUrl?.(name) ?? imageHref(id, from, name, prefix));
 }
 
@@ -158,7 +163,7 @@ function renderSitePageInner(site: StoredSite, slug: string, options?: RenderOpt
   const page = site.pages.find((p) => p.slug === slug);
   if (!page) return undefined;
   const v3 = site.version === 3;
-  const link = (to: string) => pageHref(site.id, slug, to, options?.pathPrefix ?? "");
+  const link = (to: string) => options?.pageUrl?.(slug === "home" ? "home" : slug, to) ?? pageHref(site.id, slug, to, options?.pathPrefix ?? "");
   const nav = site.pages
     .map((p) => `<a href="${link(p.slug)}"${p.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(p.navLabel || p.title)}</a>`)
     .join("");
@@ -280,7 +285,7 @@ function renderSitePageInner(site: StoredSite, slug: string, options?: RenderOpt
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+${options?.live ? "" : '<meta name="robots" content="noindex">'}
 <title>${escapeHtml(page.title)} | ${escapeHtml(site.name)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
