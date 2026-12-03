@@ -1,5 +1,6 @@
 import { consentLabel, CONSENT_VERSION } from "@/lib/mailing-list";
 import { useBrand } from "@/components/brand-context";
+import { isReimagoLook } from "@/lib/site-brand";
 
 /**
  * Optional, unchecked-by-default marketing consent under the email field.
@@ -16,7 +17,7 @@ export function MarketingConsent({
   id?: string;
 }) {
   const brand = useBrand();
-  const label = consentLabel(brand.name, brand.reseller);
+  const label = consentLabel(brand.name, !isReimagoLook(brand));
   return (
     <label className="mt-2 flex items-start gap-2.5 text-xs text-muted" data-marketing-consent data-consent-version={CONSENT_VERSION}>
       <input
@@ -34,5 +35,5 @@ export function MarketingConsent({
 
 export function useConsentLabel(): { text: string; version: string } {
   const brand = useBrand();
-  return { text: consentLabel(brand.name, brand.reseller), version: CONSENT_VERSION };
+  return { text: consentLabel(brand.name, !isReimagoLook(brand)), version: CONSENT_VERSION };
 }

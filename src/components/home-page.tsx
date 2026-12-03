@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Headset, Laptop, MousePointer2, Settings } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
+import { isPitchLook, isReimagoLook } from "@/lib/site-brand";
+import { PITCH_HERO, ResellerPitch } from "@/components/reseller-pitch";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
 import { DomainToggle, ModeChoices, NewSiteForm, REIMAGINE_DOMAIN_OPTIONS, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
 import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
@@ -134,6 +136,9 @@ class SubmitError extends Error {
 
 export function HomePage() {
   const brand = useBrand();
+  // What the chrome shows follows the site's LOOK; whether it relays to a master is a separate fact.
+  const plain = !isReimagoLook(brand);
+  const pitch = isPitchLook(brand);
   const [url, setUrl] = useState("");
   // Round 19: Reimagine My Site is the active tab on arrival (mockup); the visitor can still switch.
   const [intent, setIntent] = useState<ModeChoice | null>("reimagine");
@@ -882,10 +887,10 @@ export function HomePage() {
           <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-0 mx-auto h-[34rem] max-w-5xl rounded-full bg-[radial-gradient(closest-side,var(--night-glow),transparent)] opacity-60 blur-2xl" />
           <div className="relative mx-auto max-w-6xl px-4 pt-8 text-center sm:px-6 sm:pt-14">
             <h1 className="mx-auto max-w-5xl text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem]">
-              Reimagine Your Site in Minutes with AI
+              {pitch ? PITCH_HERO.title : "Reimagine Your Site in Minutes with AI"}
             </h1>
             <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
-              Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place.
+              {pitch ? PITCH_HERO.lede : "Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place."}
             </p>
           </div>
           <div className="relative mx-auto mt-12 w-full max-w-[52rem] px-4 sm:mt-14 sm:px-6">
@@ -1036,7 +1041,7 @@ export function HomePage() {
                           .
                         </span>
                       </label>
-                      {brand.reseller ? null : (
+                      {plain ? null : (
                         <button
                           type="button"
                           className="self-start text-xs text-faint underline-offset-4 hover:text-fg hover:underline sm:self-auto"
@@ -1245,7 +1250,7 @@ export function HomePage() {
               <div>
                 <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                   <a
-                    href={briefMailto(email, url, notes, result, brand.reseller ? brand.contactEmail || email : undefined)}
+                    href={briefMailto(email, url, notes, result, plain ? brand.contactEmail || email : undefined)}
                     className="inline-flex h-12 items-center justify-center rounded-md bg-primary px-6 text-sm font-medium text-primary-fg"
                   >
                     Email this brief
@@ -1259,14 +1264,14 @@ export function HomePage() {
                   </button>
                 </div>
                 <p className="mt-3 text-sm text-muted">
-                  {mailed || (brand.reseller ? "The preview link is on its way to your email." : "The preview link is emailed to marketing@reimago.ai.")}{" "}
+                  {mailed || (plain ? "The preview link is on its way to your email." : "The preview link is emailed to marketing@reimago.ai.")}{" "}
                   Nothing was changed on {result.host}.
                 </p>
               </div>
             </div>
             ) : (
               <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
-                <p className="text-sm text-muted">{mailed || (brand.reseller ? "The look links are on their way to your email." : "The look links are emailed to marketing@reimago.ai.")}</p>
+                <p className="text-sm text-muted">{mailed || (plain ? "The look links are on their way to your email." : "The look links are emailed to marketing@reimago.ai.")}</p>
               </div>
             )}
           </section>
@@ -1280,8 +1285,10 @@ export function HomePage() {
           </ol>
         </section>
 
+        {pitch ? <ResellerPitch /> : null}
+
         <section id="rebuild" className="relative scroll-mt-20" data-rebuild>
-          <div className={`mx-auto grid max-w-6xl gap-8 px-4 pt-10 sm:px-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-10 lg:pb-28 ${brand.reseller ? "pb-16" : "pb-36"}`}>
+          <div className={`mx-auto grid max-w-6xl gap-8 px-4 pt-10 sm:px-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-10 lg:pb-28 ${plain ? "pb-16" : "pb-36"}`}>
             <h2 className="text-[2rem] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[2.4rem] lg:pt-3">
               Four Things <br className="hidden lg:block" />
               We Rebuild
@@ -1299,10 +1306,10 @@ export function HomePage() {
               ))}
             </div>
           </div>
-          {brand.reseller ? null : <CraftBadge />}
+          {plain ? null : <CraftBadge />}
         </section>
 
-        {brand.reseller ? null : (
+        {plain ? null : (
         <section id="legacy" className="scroll-mt-20" data-legacy>
           <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
             <div className="night-glass grid gap-8 rounded-3xl p-7 sm:p-10 md:grid-cols-2 md:items-center">

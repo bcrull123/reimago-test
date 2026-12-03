@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
+import { isReimagoLook } from "@/lib/site-brand";
 
 export const Route = createFileRoute("/save")({
   component: SavePage,
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/save")({
 
 function SavePage() {
   const brand = useBrand();
-  const us = brand.reseller ? brand.name : "Reimago";
+  const us = !isReimagoLook(brand) ? brand.name : "Reimago";
   return (
     <SiteShell>
       <article className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">

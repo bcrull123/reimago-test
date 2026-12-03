@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useBrand } from "@/components/brand-context";
+import { isPitchLook, isReimagoLook, type SiteBrand } from "@/lib/site-brand";
 
 export function Wordmark({ className = "size-[250px]" }: { className?: string }) {
   return (
@@ -16,7 +17,7 @@ export function Wordmark({ className = "size-[250px]" }: { className?: string })
 
 const linkClass = "rounded-md px-3 py-2 text-sm text-white/75 transition-colors hover:text-white";
 
-/** Round 19: the master's mark — a blue-gradient "R" (mockup); never shown on a reseller site. */
+/** Round 19: the Reimago mark — a blue-gradient "R" (mockup). Only on a site wearing the Reimago look. */
 function HouseMark({ className = "size-8" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-house-mark>
@@ -38,7 +39,7 @@ function HouseMark({ className = "size-8" }: { className?: string }) {
 export function BrandMark({ className = "size-8" }: { className?: string }) {
   const brand = useBrand();
   if (brand.logoUrl) return <img src={brand.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />;
-  if (!brand.reseller) return <HouseMark className={className} />;
+  if (isReimagoLook(brand)) return <HouseMark className={className} />;
   const initial = (brand.name.trim()[0] ?? "•").toUpperCase();
   return (
     <span
@@ -52,24 +53,27 @@ export function BrandMark({ className = "size-8" }: { className?: string }) {
   );
 }
 
-/** The name in the header and footer: "Reimago" on the master (mockup), the site's own name on a reseller. */
-function brandDisplayName(brand: { reseller: boolean; name: string }): string {
-  return brand.reseller ? brand.name : "Reimago";
+/** The name in the header and footer: "Reimago" on the Reimago look (mockup), the site's own name otherwise. */
+function brandDisplayName(brand: SiteBrand): string {
+  return isReimagoLook(brand) ? "Reimago" : brand.name;
 }
 
 export function SiteShell({ children, night = false }: { children: ReactNode; night?: boolean }) {
   const brand = useBrand();
   const name = brandDisplayName(brand);
-  const contact = brand.reseller ? brand.contactEmail : "sales@reimago.ai";
+  const reimago = isReimagoLook(brand);
+  const pitch = isPitchLook(brand);
+  const contact = reimago ? "sales@reimago.ai" : brand.contactEmail;
   // Round 19: the home page is the dark "night" design. The master's home uses a mockup blue for --brand; a reseller
   // keeps its own color everywhere.
-  const color = night && !brand.reseller ? "#3b6cff" : brand.color;
+  const color = night && reimago ? "#3b6cff" : brand.color;
   return (
     <div
       className={`min-h-screen bg-bg text-fg ${night ? "theme-night" : ""}`}
       style={{ ["--brand" as string]: color } as CSSProperties}
-      data-reseller={brand.reseller ? "1" : undefined}
-      data-house={night && !brand.reseller ? "" : undefined}
+      data-reseller={reimago ? undefined : "1"}
+      data-look={reimago ? "reimago" : pitch ? "onesite" : "plain"}
+      data-house={night && reimago ? "" : undefined}
       data-night={night ? "1" : undefined}
     >
       <header className={night ? "relative z-30 text-white" : "bg-[#171c26] text-white"}>
@@ -85,11 +89,16 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
             <Link to="/" hash="rebuild" className={linkClass}>
               What we rebuild
             </Link>
-            {brand.reseller ? null : (
+            {reimago ? (
               <Link to="/" hash="legacy" className={linkClass}>
                 20-Year Legacy
               </Link>
-            )}
+            ) : null}
+            {pitch ? (
+              <Link to="/" hash="resell" className={linkClass} data-nav-resell>
+                Become a reseller
+              </Link>
+            ) : null}
             {contact ? (
               <a href={`mailto:${contact}`} className={linkClass}>
                 Contact
@@ -102,7 +111,7 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
               hash="start"
               data-start-free
               className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#4f7dff]/80 px-4 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(79,125,255,0.15),0_0_22px_-8px_rgba(79,125,255,0.9)] transition-colors hover:bg-white/5"
-              style={brand.reseller ? { borderColor: brand.color } : undefined}
+              style={reimago ? undefined : { borderColor: brand.color }}
             >
               Start Free
             </Link>
@@ -111,7 +120,7 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
         {night ? null : <div className="h-px bg-white/10" />}
       </header>
       {children}
-      {brand.reseller ? <ResellerFooter /> : (
+      {reimago ? (
       <footer className="border-t-4 border-accent bg-bg">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="space-y-4">
@@ -172,7 +181,7 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
           </div>
         </div>
       </footer>
-      )}
+      ) : <ResellerFooter />}
     </div>
   );
 }

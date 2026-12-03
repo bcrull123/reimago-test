@@ -1,4 +1,5 @@
 import { useBrand } from "@/components/brand-context";
+import { isReimagoLook } from "@/lib/site-brand";
 import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
 import { AccountPage } from "@/components/portal-shell/account-page";
 import { DnsPage } from "@/components/portal-shell/dns-page";
@@ -50,7 +51,7 @@ function statusLabel(s: string) {
 
 export function PortalApp({ authed: startAuthed, loginMode: startMode = "password" }: { authed: boolean; loginMode?: "password" | "code" }) {
   const brand = useBrand();
-  const house = !brand.reseller;
+  const house = isReimagoLook(brand);
   const product = brand.name || (house ? "Reimago" : "your site");
   const [view, setView] = useState<View>(startAuthed ? "home" : "login");
   const [email, setEmail] = useState("");

@@ -48,6 +48,8 @@ async function table() {
       last_used_at timestamptz
     )`);
     await sql.query("create index if not exists reseller_sites_key_idx on reseller_sites (key_hash)");
+    // The chrome a tenant wears ("plain" or "reimago"). Added after round 26; existing rows stay plain.
+    await sql.query("alter table reseller_sites add column if not exists look text not null default 'plain'");
     await sql.query(`create table if not exists reseller_usage (
       site_id text not null,
       month text not null,
@@ -83,6 +85,7 @@ function toSite(row: Record<string, unknown>): SiteRecord & { key_hash: string }
     lead_email: s("lead_email"),
     legal_name: s("legal_name"),
     tagline: s("tagline"),
+    look: s("look") === "reimago" ? "reimago" : "plain",
     soft_cap: Number(row.soft_cap ?? 100) || 0,
     hard_cap: Number(row.hard_cap ?? 300) || 0,
     status,
@@ -135,9 +138,9 @@ export async function createSite(raw: Record<string, unknown>): Promise<{ ok: tr
   const v = clean.value;
   const slug = `${slugify(v.name)}-${id.slice(0, 4)}`;
   await sql.query(
-    `insert into reseller_sites (id, slug, name, domains, color, logo_url, contact_email, lead_email, legal_name, tagline, soft_cap, hard_cap, status, key_hash, key_hint)
-     values ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14)`,
-    [id, slug, v.name, JSON.stringify(v.domains), v.color, v.logo_url, v.contact_email, v.lead_email, v.legal_name, v.tagline, v.soft_cap, v.hard_cap, hashSiteKey(key), key.slice(-4)],
+    `insert into reseller_sites (id, slug, name, domains, color, logo_url, contact_email, lead_email, legal_name, tagline, soft_cap, hard_cap, status, key_hash, key_hint, look)
+     values ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14,$15)`,
+    [id, slug, v.name, JSON.stringify(v.domains), v.color, v.logo_url, v.contact_email, v.lead_email, v.legal_name, v.tagline, v.soft_cap, v.hard_cap, hashSiteKey(key), key.slice(-4), v.look],
   );
   clearKeyCache();
   console.info(`[sites] created site ${slug} (${v.domains.length} domain${v.domains.length === 1 ? "" : "s"})`);
@@ -152,8 +155,8 @@ export async function updateSite(id: string, raw: Record<string, unknown>): Prom
   const v = clean.value;
   const sql = await table();
   await sql.query(
-    `update reseller_sites set name=$2, domains=$3::jsonb, color=$4, logo_url=$5, contact_email=$6, lead_email=$7, legal_name=$8, tagline=$9, soft_cap=$10, hard_cap=$11, updated_at=now() where id=$1`,
-    [id, v.name, JSON.stringify(v.domains), v.color, v.logo_url, v.contact_email, v.lead_email, v.legal_name, v.tagline, v.soft_cap, v.hard_cap],
+    `update reseller_sites set name=$2, domains=$3::jsonb, color=$4, logo_url=$5, contact_email=$6, lead_email=$7, legal_name=$8, tagline=$9, soft_cap=$10, hard_cap=$11, look=$12, updated_at=now() where id=$1`,
+    [id, v.name, JSON.stringify(v.domains), v.color, v.logo_url, v.contact_email, v.lead_email, v.legal_name, v.tagline, v.soft_cap, v.hard_cap, v.look],
   );
   clearKeyCache();
   return { ok: true, site: (await getSite(id))! };

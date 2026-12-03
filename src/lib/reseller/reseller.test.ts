@@ -142,6 +142,19 @@ describe("round 18: reseller settings", () => {
       names.forEach((n, i) => (keep[i] === undefined ? delete process.env[n] : (process.env[n] = keep[i])));
     }
   });
+  it("a site record is plain unless it is given the Reimago look, and its public brand carries the look", () => {
+    const plain = cleanSiteInput({ name: "Side Hustle Sites" });
+    assert.ok(plain.ok);
+    if (!plain.ok) return;
+    assert.equal(plain.value.look, "plain");
+    assert.equal(publicBrand({ ...plain.value }).look, "plain");
+    const reimago = cleanSiteInput({ name: "Reimago", look: "reimago" });
+    assert.ok(reimago.ok && reimago.value.look === "reimago");
+    const bad = cleanSiteInput({ name: "X", look: "onesite" });
+    assert.ok(bad.ok && bad.value.look === "plain", "only the master can wear the pitch look");
+    const kept = cleanSiteInput({ tagline: "new line" }, reimago.ok ? reimago.value : undefined);
+    assert.ok(kept.ok && kept.value.look === "reimago", "an edit that omits the look keeps it");
+  });
   it("relay headers carry no product brand, and the master reads old and new names", () => {
     for (const name of Object.values(RELAY_HEADERS)) assert.ok(name.startsWith("x-wl-") && !/reimago/i.test(name), name);
     assert.deepEqual(Object.keys(LEGACY_RELAY_HEADERS).sort(), Object.keys(RELAY_HEADERS).sort());

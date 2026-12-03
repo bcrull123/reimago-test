@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Clause, LegalArticle } from "@/components/legal-article";
 import { useBrand } from "@/components/brand-context";
+import { isReimagoLook } from "@/lib/site-brand";
 import { ResellerLegal } from "@/components/reseller-legal";
 
 export const Route = createFileRoute("/terms")({
@@ -9,7 +10,7 @@ export const Route = createFileRoute("/terms")({
 
 function TermsPage() {
   const brand = useBrand();
-  if (brand.reseller) return <ResellerLegal kind="terms" />;
+  if (!isReimagoLook(brand)) return <ResellerLegal kind="terms" />;
   return (
     <LegalArticle
       kicker="Legal notices"

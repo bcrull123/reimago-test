@@ -13,3 +13,51 @@ describe("round 10e: clone brand config", () => {
     assert.deepEqual(brandNameParts("Studio"), { head: "Studio", mark: "" });
   });
 });
+
+import { HOUSE_BRAND, houseBrandFromEnv, isPitchLook, isReimagoLook, lookOf } from "./site-brand.ts";
+
+describe("looks: the master's brand comes from settings, and the look is separate from being a tenant", () => {
+  it("is Reimago, unchanged, when nothing is set or the look is reimago or unknown", () => {
+    assert.equal(houseBrandFromEnv({}), HOUSE_BRAND);
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "reimago", HOUSE_NAME: "Ignored" }), HOUSE_BRAND);
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "nonsense" }), HOUSE_BRAND);
+    assert.equal(isReimagoLook(HOUSE_BRAND), true);
+  });
+  it("becomes ONEsite with the pitch when HOUSE_LOOK=onesite, with safe defaults", () => {
+    const b = houseBrandFromEnv({ HOUSE_LOOK: " OneSite " });
+    assert.equal(b.reseller, false);
+    assert.equal(b.look, "onesite");
+    assert.equal(b.name, "ONEsite");
+    assert.equal(b.legalName, "ONEsite");
+    assert.equal(b.color, "#2563eb");
+    assert.equal(b.contactEmail, "");
+    assert.equal(isPitchLook(b), true);
+    assert.equal(isReimagoLook(b), false);
+  });
+  it("reads each setting and ignores a bad value instead of failing", () => {
+    const b = houseBrandFromEnv({
+      HOUSE_LOOK: "onesite",
+      HOUSE_NAME: "ONEsite <b>Partners</b>",
+      HOUSE_COLOR: "#0A7CFF",
+      HOUSE_LOGO_URL: "http://insecure.example/logo.png",
+      HOUSE_CONTACT_EMAIL: "partners@onesite.com",
+      HOUSE_LEGAL_NAME: "ONEsite, Inc.",
+      HOUSE_TAGLINE: "The platform behind your brand.",
+    });
+    assert.ok(b.name.startsWith("ONEsite") && !/[<>]/.test(b.name), b.name);
+    assert.equal(b.color, "#0a7cff");
+    assert.equal(b.logoUrl, "");
+    assert.equal(b.contactEmail, "partners@onesite.com");
+    assert.equal(b.legalName, "ONEsite, Inc.");
+    assert.equal(b.tagline, "The platform behind your brand.");
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_COLOR: "blue", HOUSE_CONTACT_EMAIL: "nope" }).color, "#2563eb");
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_CONTACT_EMAIL: "nope" }).contactEmail, "");
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain" }).name, "Website Redesign");
+  });
+  it("gives a brand saved before looks existed the look it used to have", () => {
+    assert.equal(lookOf({ reseller: true }), "plain");
+    assert.equal(lookOf({ reseller: false }), "reimago");
+    assert.equal(lookOf({ reseller: true, look: "reimago" }), "reimago");
+    assert.equal(lookOf({ reseller: false, look: "onesite" }), "onesite");
+  });
+});

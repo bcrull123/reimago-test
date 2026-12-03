@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Clause, LegalArticle } from "@/components/legal-article";
 import { useBrand } from "@/components/brand-context";
+import { isReimagoLook } from "@/lib/site-brand";
 import { ResellerLegal } from "@/components/reseller-legal";
 
 export const Route = createFileRoute("/privacy")({
@@ -9,7 +10,7 @@ export const Route = createFileRoute("/privacy")({
 
 function PrivacyPage() {
   const brand = useBrand();
-  if (brand.reseller) return <ResellerLegal kind="privacy" />;
+  if (!isReimagoLook(brand)) return <ResellerLegal kind="privacy" />;
   return (
     <LegalArticle
       kicker="Legal notices"

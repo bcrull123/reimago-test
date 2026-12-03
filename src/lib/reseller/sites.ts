@@ -2,6 +2,11 @@
  * Round 18 — the reseller Sites record (pure: shared by the master's admin page and server).
  * Branding for a reseller deployment comes from here; nothing about the master's own brand is shown on it.
  */
+/** The chrome a tenant site wears: neutral, or the Reimago design (for Reimago's own storefront). */
+export type TenantLook = "plain" | "reimago";
+export const TENANT_LOOKS: readonly TenantLook[] = ["plain", "reimago"];
+const tenantLook = (v: unknown): TenantLook => (v === "reimago" ? "reimago" : "plain");
+
 export type SiteStatus = "active" | "paused" | "revoked";
 
 export type SiteRecord = {
@@ -15,6 +20,7 @@ export type SiteRecord = {
   lead_email: string;
   legal_name: string;
   tagline: string;
+  look: TenantLook;
   soft_cap: number;
   hard_cap: number;
   status: SiteStatus;
@@ -30,6 +36,7 @@ export type SiteUsage = { month: string; redesigns: number; refines: number; lea
 /** What a reseller deployment may know about itself (no key, no usage, no lead routing). */
 export type PublicBrand = {
   reseller: true;
+  look: TenantLook;
   name: string;
   color: string;
   logoUrl: string;
@@ -57,11 +64,11 @@ export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "site";
 }
 
-export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "lead_email" | "legal_name" | "tagline" | "soft_cap" | "hard_cap">;
+export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "lead_email" | "legal_name" | "tagline" | "look" | "soft_cap" | "hard_cap">;
 
 /** Validate the admin form. Returns the cleaned input or the first problem in plain words. */
 export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInput): { ok: true; value: SiteInput } | { ok: false; error: string } {
-  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
+  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
   const has = (k: string) => Object.prototype.hasOwnProperty.call(raw ?? {}, k);
   const name = has("name") ? str(raw.name, 80) : base.name;
   if (!name) return { ok: false, error: "Give the site a name (what visitors see in the header)." };
@@ -100,15 +107,17 @@ export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInpu
       lead_email: lead,
       legal_name: has("legal_name") ? str(raw.legal_name, 120) : base.legal_name,
       tagline: has("tagline") ? str(raw.tagline, 200) : base.tagline,
+      look: has("look") ? tenantLook(raw.look) : tenantLook(base.look),
       soft_cap: soft,
       hard_cap: hard,
     },
   };
 }
 
-export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline">): PublicBrand {
+export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline"> & { look?: TenantLook }): PublicBrand {
   return {
     reseller: true,
+    look: tenantLook(site.look),
     name: site.name,
     color: HEX.test(site.color) ? site.color : DEFAULT_SITE_COLOR,
     logoUrl: site.logo_url,

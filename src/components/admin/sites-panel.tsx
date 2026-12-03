@@ -10,9 +10,9 @@ import type { SiteRecord, SiteUsage } from "@/lib/reseller/sites";
 type Row = SiteRecord & { usage: SiteUsage; cap: "ok" | "soft" | "hard" };
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
 
-type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; lead_email: string; legal_name: string; tagline: string; soft_cap: string; hard_cap: string };
-const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", soft_cap: "100", hard_cap: "300" };
-const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
+type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; lead_email: string; legal_name: string; tagline: string; look: string; soft_cap: string; hard_cap: string };
+const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: "100", hard_cap: "300" };
+const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, look: s.look || "plain", soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
 const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg";
 
 export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
@@ -163,6 +163,14 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
           {field("lead_email", "Lead destination", "Where this site's leads should go. For now all leads also land here in Leads.", "email")}
           {field("legal_name", "Legal name", "Company name for © and legal pages (defaults to the site name)")}
           {field("tagline", "Footer line", "Optional one sentence under the name in the footer")}
+          <label className="block text-sm font-medium text-ink">
+            Look
+            <select value={form.look} onChange={(e) => setForm((f) => ({ ...f, look: e.target.value }))} className={input} data-site-field="look">
+              <option value="plain">Plain storefront (this site's own name, color and logo)</option>
+              <option value="reimago">Reimago design (only for Reimago's own storefront)</option>
+            </select>
+            <span className="mt-1 block text-xs font-normal text-muted">Plain for every reseller. The Reimago design shows the Reimago name, story and contact details.</span>
+          </label>
           {field("soft_cap", "Monthly redesigns: soft cap", "Over this the site keeps working and is flagged here", "number")}
           {field("hard_cap", "Monthly redesigns: hard stop", "New redesigns stop at this number (0 = no hard stop)", "number")}
           <div className="flex gap-2 sm:col-span-2">

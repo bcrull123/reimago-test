@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { BrandProvider } from "@/components/brand-context";
 import { getSiteBrand } from "@/lib/site-brand.functions";
+import { isPitchLook, isReimagoLook } from "@/lib/site-brand";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -14,12 +15,14 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: loaderData?.reseller ? loaderData.name : "Reimago" },
+      { title: !loaderData || isReimagoLook(loaderData) ? "Reimago" : isPitchLook(loaderData) ? `${loaderData.name}: start an AI web design business` : loaderData.name },
       {
         name: "description",
-        content: loaderData?.reseller
-          ? "See your website reimagined. Enter your site and get fresh design looks in minutes."
-          : "Reimagine your website, business, customer service, and life. Enter your site — Reimago crawls it and designs a new draft.",
+        content: !loaderData || isReimagoLook(loaderData)
+          ? "Reimagine your website, business, customer service, and life. Enter your site — Reimago crawls it and designs a new draft."
+          : isPitchLook(loaderData)
+            ? "Run a real website through the AI builder, then offer it under your own brand. A storefront, the builder and hosting, with no coding."
+            : "See your website reimagined. Enter your site and get fresh design looks in minutes.",
       },
       { name: "theme-color", content: "#ffffff" },
     ],
