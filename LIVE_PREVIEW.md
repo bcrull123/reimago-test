@@ -1030,6 +1030,7 @@ The old domain step (step 12) is gone. Wizard answers are kept in memory only (s
 | `ADMIN_SESSION_SECRET` | recommended with env login | 16+ random characters that sign the `rmg_admin` session for the env login. If unset it is derived from `ADMIN_PASSWORD` + `ADMIN_PATH`. Never shared with customer sessions. The in-app setup generates its own secret. |
 | `SETUP_CODE` | no | If set, first-run /setup requires this code. Default off. Server-only. |
 | `FORMCARRY_API_KEY` | no (future) | Only for a future backfill of old Formcarry submissions into the Leads list. Not used yet. |
+| **`BACKUP_DATABASE_URL`** | master only, optional | r27. Connection string of a Postgres database the owner controls. Turns on Settings → Mirror to backup database (full-fidelity copy, server to server). Secret. Must not equal `DATABASE_URL`. See `BACKUP.md`. |
 | **`HOUSE_LOOK`** | master only | After round 26. `reimago` (default: nothing changes), `onesite` (plain chrome plus the reseller pitch around the form) or `plain`. With `onesite` or `plain` the master's name, color, logo, contact and legal name come from `HOUSE_NAME`, `HOUSE_COLOR`, `HOUSE_LOGO_URL`, `HOUSE_CONTACT_EMAIL`, `HOUSE_LEGAL_NAME`, `HOUSE_TAGLINE`. Not secret. See `HANDOFF-neutral-master.md`. |
 | **`WL_MASTER_URL`** (was `REIMAGO_MASTER_URL`, still accepted) | reseller sites only | Round 18. The master app's address, e.g. `https://reimago-test.grok.me` (https; http only for localhost). Not secret. Never set on the master. |
 | **`WL_SITE_KEY`** (was `REIMAGO_SITE_KEY`, still accepted) | reseller sites only | Round 18. The site code from the master's admin → Sites (shown once). Secret. With both set the app is a keyless reseller; every other key may be left unset. Never set on the master. |
@@ -1229,9 +1230,11 @@ r26b wrote the "backup started" audit row after the index had already counted `a
 
 The start audit is now written first, and the index records a cutoff timestamp plus primary keys. Every part exports only that snapshot, so a new lead, mailing-list row, or audit entry during the download cannot change counts or fail the file. A missing part or missing rows still fails. If a table somehow has extra rows, the page saves the file and shows a warning. Footer stamp `r26c`.
 
+### Round 27: ONEsite front, looks, and the database mirror
 
-
-
-
-
+- **Looks.** A site's chrome follows its `look` (`reimago`, `plain`, `onesite`), not whether it is a tenant. The master reads its brand from `HOUSE_*` settings and stays Reimago when none are set. A Sites record has a Look field (`plain` or `reimago`).
+- **ONEsite front.** With `HOUSE_LOOK=onesite` the home page carries the reseller pitch around the working form (`src/components/reseller-pitch.tsx`). Not switched on by this release.
+- **Mirror.** Settings → Mirror to backup database copies production into `BACKUP_DATABASE_URL`. See `BACKUP.md`.
+- **Backup catalog.** `reseller_sites.look` is included.
+- Full notes: `HANDOFF-neutral-master.md`.
 

@@ -60,3 +60,35 @@ DATABASE_URL=postgres://USER:PASS@HOST/DB node scripts/restore-backup.mjs path/t
 Add `--force` only when you intend to replace the current rows in the app tables. A gzipped `.json.gz` file is also accepted. The script prints per-table row counts and the manifest's re-entry list. It never logs row contents.
 
 Do not point this at the live production database unless you mean to replace its data.
+
+
+## Mirror to a database you own (r27)
+
+The JSON download above is a portable copy with the secrets removed, and for a large database it cannot be
+assembled in a browser (one JavaScript string cannot exceed about 512 MB). The mirror is the full backup.
+
+**What it does.** Settings → "Mirror to backup database" copies every table in `src/lib/backup-catalog.ts` from
+the production database into a second Postgres named by the secret `BACKUP_DATABASE_URL`, server to server.
+Nothing passes through the browser. It is **full fidelity**: password hashes, encrypted hosting passwords and
+site-key hashes are copied unchanged, so a restore from the mirror needs nothing re-entered (as long as
+`SITE_CRED_KEY` and the other secrets are the same).
+
+**Why it exists.** The platform injects the production `DATABASE_URL` and does not show it, so `pg_dump` cannot
+be pointed at production. It can be pointed at the mirror.
+
+**How to use it.**
+1. Create a Postgres database you control (for example a paid Neon project) and copy its connection string.
+2. Add it as the secret `BACKUP_DATABASE_URL` on the master and publish.
+3. In the admin, Settings → "Copy to backup database". The page repeats short steps until it is done, then shows
+   row counts for both sides. If it stops, press it again: it resumes, and the copy is an upsert.
+4. From any machine with the Postgres tools:
+   `pg_dump "<your connection string>" --format=custom --file=onesite-backup.dump`
+   Restore with `pg_restore --dbname "<target>" onesite-backup.dump`.
+
+**Rules it follows.** Rows are read in primary-key order and upserted. Running it again refreshes changed rows
+and adds new ones. It never deletes from the mirror, so a row removed from production stays in the copy. A column
+added to a table after the catalog was written is still copied. It refuses to run if `BACKUP_DATABASE_URL` is
+the same as `DATABASE_URL`. Neither connection string is ever logged or returned.
+
+Code: `src/lib/backup-mirror.server.ts`, route `backup-mirror` in `src/lib/admin-api.server.ts`,
+`src/components/admin/mirror-card.tsx`. Tests: `src/lib/backup-mirror.server.test.ts`.

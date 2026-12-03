@@ -119,6 +119,16 @@ the Reimago home page has nowhere to live.
 5. **Move the master to WebHero hosting** (Node and Postgres are available there).
 6. Referral share and billing, once Bob has set the terms and had them reviewed.
 
+## Round 3 (r27): database mirror
+
+Grok confirmed the platform injects production `DATABASE_URL`, does not show it, and cannot be relied on to
+accept an override. So production cannot be dumped directly. r27 adds a server-to-server mirror into a database
+Bob owns (`BACKUP_DATABASE_URL`); from there `pg_dump` works. Details and usage: `BACKUP.md`.
+
+Still open in the JSON download: `admin-app.tsx` does `JSON.stringify(assembled.file)` into one string, which
+fails with "Invalid string length" once the backup passes about 512 MB. The mirror does not have that limit.
+Longer term, images should move out of Postgres into file storage; they are almost all of the database's size.
+
 ## Earlier note (round 1): why step 2 was not a rename
 
 

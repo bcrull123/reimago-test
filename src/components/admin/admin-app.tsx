@@ -3,6 +3,7 @@ import { BRAND } from "@/lib/brand";
 import { chicagoShort, chicagoTime, LEAD_STATUSES, pickNames, type Lead, type LeadStatus } from "@/lib/leads";
 import { AdminUrlCard } from "@/components/admin/admin-url";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
+import { MirrorCard } from "@/components/admin/mirror-card";
 import { SitesPanel } from "@/components/admin/sites-panel";
 import { CustomersPanel } from "@/components/admin/customers-panel";
 import { MailingListPanel } from "@/components/admin/mailing-list-panel";
@@ -932,6 +933,8 @@ function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => voi
           <p className="mt-3 text-sm text-muted">The password is set by <span className="font-mono">ADMIN_PASSWORD</span> in the server environment, so it cannot be changed here.</p>
         )}
       </section>
+
+      <MirrorCard call={call} onSignedOut={onSignedOut} />
 
       <section className="mt-6 max-w-xl rounded-xl border border-border bg-bg p-5" data-admin-backup-section>
         <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">Backup</h2>

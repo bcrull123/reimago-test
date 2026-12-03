@@ -122,6 +122,35 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     }
   }
 
+  // Mirror production into the owner's own Postgres (BACKUP_DATABASE_URL). Full fidelity, server to server.
+  if (route === "backup-mirror" && (method === "GET" || method === "POST")) {
+    const { mirrorUrl, mirrorStep, mirrorCounts, parseCursor } = await import("@/lib/backup-mirror.server");
+    const target = mirrorUrl();
+    if (!target) return json(method === "GET" ? { configured: false } : { error: "BACKUP_DATABASE_URL is not set, or it points at this app's own database." }, method === "GET" ? 200 : 400);
+    const { getBackupSql, createSqlFromUrl } = await import("@/lib/backup.server");
+    let mirror: Awaited<ReturnType<typeof createSqlFromUrl>> | undefined;
+    try {
+      const source = await getBackupSql();
+      mirror = await createSqlFromUrl(target);
+      if (method === "GET") return json({ configured: true, counts: await mirrorCounts(source, mirror.sql) });
+      const body = (await request.json().catch(() => ({}))) as { cursor?: unknown };
+      const cursor = parseCursor(body.cursor);
+      if (cursor.table === 0 && !cursor.after) {
+        const { writeAdminAudit } = await import("@/lib/admin-audit.server");
+        await writeAdminAudit("backup.mirror", "start").catch(() => undefined);
+      }
+      const step = await mirrorStep(source, mirror.sql, cursor);
+      console.info(`[admin] backup mirror: copied=${step.copied} table=${step.table || "-"} done=${step.done}`);
+      return json({ done: step.done, cursor: step.cursor, table: step.table, copied: step.copied });
+    } catch (error) {
+      // Never echo the error text: a driver message can contain the connection string.
+      console.error(`[admin] backup mirror failed: ${error instanceof Error ? error.name : "error"}`);
+      return json({ error: "The copy to the backup database stopped. Check BACKUP_DATABASE_URL, then run it again; it resumes." }, 500);
+    } finally {
+      await mirror?.end().catch(() => undefined);
+    }
+  }
+
   if (route === "settings/password" && method === "POST") {
     if (cfg.source !== "db") return json({ error: "Sign-in is using ADMIN_PASSWORD from the server environment, which takes priority. Remove it to use the in-app password." }, 400);
     const body = (await request.json().catch(() => ({}))) as { current?: unknown; next?: unknown; confirm?: unknown };
