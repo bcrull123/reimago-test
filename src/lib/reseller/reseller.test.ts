@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { capState, cleanDomain, cleanSiteInput, monthKey, publicBrand, slugify, DEFAULT_SOFT_CAP } from "./sites.ts";
-import { RELAYED, isRelayedName, relayInput, usageKinds, STARTS_REDESIGN } from "./relayed-names.ts";
+import { RELAYED, RELAY_HEADERS, LEGACY_RELAY_HEADERS, isRelayedName, relayHeader, relayInput, usageKinds, STARTS_REDESIGN } from "./relayed-names.ts";
 import { parseMasterUrl, resellerConfig, resellerPresence } from "./config.server.ts";
 import { hashSiteKey, makeSiteKey, sameHash, KEY_PREFIX } from "./sites.server.ts";
 
@@ -104,22 +104,53 @@ describe("round 18: reseller settings", () => {
     assert.equal(parseMasterUrl(""), undefined);
   });
   it("is off unless both settings are present, and never logs values", () => {
-    const keep = { u: process.env.REIMAGO_MASTER_URL, k: process.env.REIMAGO_SITE_KEY };
+    const names = ["WL_MASTER_URL", "WL_SITE_KEY", "REIMAGO_MASTER_URL", "REIMAGO_SITE_KEY"] as const;
+    const keep = names.map((n) => process.env[n]);
     try {
-      delete process.env.REIMAGO_MASTER_URL;
-      delete process.env.REIMAGO_SITE_KEY;
+      for (const n of names) delete process.env[n];
       assert.equal(resellerConfig(), undefined);
       assert.equal(resellerPresence(), "RESELLER_MODE=false");
-      process.env.REIMAGO_MASTER_URL = "https://master.example";
+      process.env.WL_MASTER_URL = "https://master.example";
       assert.equal(resellerConfig(), undefined);
-      process.env.REIMAGO_SITE_KEY = "rsk_secret-value-xyz";
+      assert.equal(resellerPresence(), "RESELLER_MODE=false (WL_MASTER_URL=true WL_SITE_KEY=false)");
+      process.env.WL_SITE_KEY = "rsk_secret-value-xyz";
       assert.equal(resellerConfig()?.masterUrl, "https://master.example");
       const line = resellerPresence();
       assert.equal(line, "RESELLER_MODE=true master=master.example");
       assert.ok(!line.includes("secret-value"));
     } finally {
-      if (keep.u === undefined) delete process.env.REIMAGO_MASTER_URL; else process.env.REIMAGO_MASTER_URL = keep.u;
-      if (keep.k === undefined) delete process.env.REIMAGO_SITE_KEY; else process.env.REIMAGO_SITE_KEY = keep.k;
+      names.forEach((n, i) => (keep[i] === undefined ? delete process.env[n] : (process.env[n] = keep[i])));
     }
+  });
+  it("still accepts the pre-rename setting names, and the neutral name wins when both are set", () => {
+    const names = ["WL_MASTER_URL", "WL_SITE_KEY", "REIMAGO_MASTER_URL", "REIMAGO_SITE_KEY"] as const;
+    const keep = names.map((n) => process.env[n]);
+    try {
+      for (const n of names) delete process.env[n];
+      process.env.REIMAGO_MASTER_URL = "https://old-master.example";
+      process.env.REIMAGO_SITE_KEY = "rsk_old-key";
+      assert.equal(resellerConfig()?.masterUrl, "https://old-master.example");
+      assert.equal(resellerConfig()?.siteKey, "rsk_old-key");
+      process.env.WL_MASTER_URL = "https://new-master.example";
+      process.env.WL_SITE_KEY = "rsk_new-key";
+      assert.equal(resellerConfig()?.masterUrl, "https://new-master.example");
+      assert.equal(resellerConfig()?.siteKey, "rsk_new-key");
+      // A mixed pair (new address, old key) is still a complete pair.
+      delete process.env.WL_SITE_KEY;
+      assert.equal(resellerConfig()?.siteKey, "rsk_old-key");
+    } finally {
+      names.forEach((n, i) => (keep[i] === undefined ? delete process.env[n] : (process.env[n] = keep[i])));
+    }
+  });
+  it("relay headers carry no product brand, and the master reads old and new names", () => {
+    for (const name of Object.values(RELAY_HEADERS)) assert.ok(name.startsWith("x-wl-") && !/reimago/i.test(name), name);
+    assert.deepEqual(Object.keys(LEGACY_RELAY_HEADERS).sort(), Object.keys(RELAY_HEADERS).sort());
+    const fresh = new Headers({ "x-wl-visitor-ip": "203.0.113.7" });
+    const older = new Headers({ "x-reimago-visitor-ip": "203.0.113.8" });
+    const both = new Headers({ "x-wl-visitor-ip": "203.0.113.7", "x-reimago-visitor-ip": "203.0.113.8" });
+    assert.equal(relayHeader(fresh, "visitorIp"), "203.0.113.7");
+    assert.equal(relayHeader(older, "visitorIp"), "203.0.113.8");
+    assert.equal(relayHeader(both, "visitorIp"), "203.0.113.7");
+    assert.equal(relayHeader(new Headers(), "country"), null);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Round 18 — RESELLER side. When REIMAGO_MASTER_URL + REIMAGO_SITE_KEY are set, a server function's handler calls
+ * Round 18 — RESELLER side. When WL_MASTER_URL + WL_SITE_KEY are set, a server function's handler calls
  * `relayToMaster(name, data)` first; it POSTs the already-validated input to the master's
  * /api/site/v1/fn/<name> with the site key and returns the master's answer (or throws the master's error message,
  * exactly like the local function would). Returns undefined when this app is not a reseller → run locally.

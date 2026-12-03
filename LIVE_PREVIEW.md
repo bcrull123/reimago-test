@@ -1030,8 +1030,8 @@ The old domain step (step 12) is gone. Wizard answers are kept in memory only (s
 | `ADMIN_SESSION_SECRET` | recommended with env login | 16+ random characters that sign the `rmg_admin` session for the env login. If unset it is derived from `ADMIN_PASSWORD` + `ADMIN_PATH`. Never shared with customer sessions. The in-app setup generates its own secret. |
 | `SETUP_CODE` | no | If set, first-run /setup requires this code. Default off. Server-only. |
 | `FORMCARRY_API_KEY` | no (future) | Only for a future backfill of old Formcarry submissions into the Leads list. Not used yet. |
-| **`REIMAGO_MASTER_URL`** | reseller sites only | Round 18. The master app's address, e.g. `https://reimago-test.grok.me` (https; http only for localhost). Not secret. Never set on the master. |
-| **`REIMAGO_SITE_KEY`** | reseller sites only | Round 18. The site code from the master's admin → Sites (shown once). Secret. With both set the app is a keyless reseller; every other key may be left unset. Never set on the master. |
+| **`WL_MASTER_URL`** (was `REIMAGO_MASTER_URL`, still accepted) | reseller sites only | Round 18. The master app's address, e.g. `https://reimago-test.grok.me` (https; http only for localhost). Not secret. Never set on the master. |
+| **`WL_SITE_KEY`** (was `REIMAGO_SITE_KEY`, still accepted) | reseller sites only | Round 18. The site code from the master's admin → Sites (shown once). Secret. With both set the app is a keyless reseller; every other key may be left unset. Never set on the master. |
 | `LEAD_NOTIFY_ENDPOINT` | no | Round 18, tests only: replaces the FormSubmit owner-copy URL (https, or http on localhost) so local runs never email the real inbox. Leave unset on the published app. |
 | `PREVIEW_STORE_DIR` | no | File storage folder when there is no `DATABASE_URL` (default: OS temp dir). |
 | `CURSOR_API_KEY` | no | When set, "Send to Cursor" starts a Cursor agent with the preview links; otherwise the button downloads a brief. |

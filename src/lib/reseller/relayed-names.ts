@@ -48,14 +48,28 @@ export function usageKinds(name: RelayedName): string[] {
 /** Steps that start a new redesign: these are refused at the hard cap. */
 export const STARTS_REDESIGN = new Set<RelayedName>(["previewRead", "previewFromBrief"]);
 
-/** Header names the reseller sends with each relayed call (visitor facts, never secrets). */
+/** Header names the reseller sends with each relayed call (visitor facts, never secrets). No product brand in them. */
 export const RELAY_HEADERS = {
+  visitorIp: "x-wl-visitor-ip",
+  userAgent: "x-wl-visitor-ua",
+  country: "x-wl-visitor-country",
+  publicBase: "x-wl-public-base",
+  build: "x-wl-build",
+} as const;
+
+/** The pre-rename header names. The master still reads these so an older reseller deployment keeps working. */
+export const LEGACY_RELAY_HEADERS: Record<keyof typeof RELAY_HEADERS, string> = {
   visitorIp: "x-reimago-visitor-ip",
   userAgent: "x-reimago-visitor-ua",
   country: "x-reimago-visitor-country",
   publicBase: "x-reimago-public-base",
   build: "x-reimago-build",
-} as const;
+};
+
+/** Master side: read one relay header, the current name first and the pre-rename name second. */
+export function relayHeader(headers: { get(name: string): string | null }, key: keyof typeof RELAY_HEADERS): string | null {
+  return headers.get(RELAY_HEADERS[key]) ?? headers.get(LEGACY_RELAY_HEADERS[key]);
+}
 
 /**
  * The master runs each relayed step's validator again, so the reseller must send the step's ORIGINAL input shape.

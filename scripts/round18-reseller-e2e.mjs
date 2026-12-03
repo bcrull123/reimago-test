@@ -3,7 +3,7 @@
  * Round 18 E2E — keyless reseller mode, master + reseller on two local ports.
  *
  *   master:   PREVIEW_MOCK=1 ADMIN_PATH=… ADMIN_PASSWORD=… REPLY_WEBHOOK_URL=http://localhost:9998/hook REPLY_WEBHOOK_KEY=…  (port 8091)
- *   reseller: REIMAGO_MASTER_URL=http://localhost:8091 REIMAGO_SITE_KEY=<code from admin → Sites>, nothing else      (port 8092)
+ *   reseller: WL_MASTER_URL=http://localhost:8091 WL_SITE_KEY=<code from admin → Sites>, nothing else      (port 8092)
  *
  * Checks: reseller shows only the site's brand; a full redesign runs through the master; previews load on the
  * reseller's own domain; Choose → lead stored on the master tagged with the site, webhook payload carries the

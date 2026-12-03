@@ -4,8 +4,8 @@ import type { SiteRecord, SiteUsage } from "@/lib/reseller/sites";
 
 /**
  * Round 18 — admin → White-label (reseller sites): create a keyless reseller site, show its site code ONCE, edit branding, pause, revoke,
- * or make a new code. Usage is this month (America/Chicago). The reseller deployment needs only REIMAGO_MASTER_URL
- * (shown here) and REIMAGO_SITE_KEY (the code).
+ * or make a new code. Usage is this month (America/Chicago). The reseller deployment needs only WL_MASTER_URL
+ * (shown here) and WL_SITE_KEY (the code).
  */
 type Row = SiteRecord & { usage: SiteUsage; cap: "ok" | "soft" | "hard" };
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
@@ -128,12 +128,12 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
           <p className="mt-3 text-muted">In the reseller's Grok Build project → environment settings, add these two:</p>
           <div className="mt-2 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded bg-bg px-2 py-1 text-xs">REIMAGO_MASTER_URL</code>
+              <code className="rounded bg-bg px-2 py-1 text-xs">WL_MASTER_URL</code>
               <code className="break-all rounded bg-bg px-2 py-1 text-xs" data-site-master-url>{masterUrl}</code>
               <button type="button" onClick={() => void copy(masterUrl, "url")} className="text-xs text-primary underline">{copied === "url" ? "Copied" : "Copy"}</button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded bg-bg px-2 py-1 text-xs">REIMAGO_SITE_KEY</code>
+              <code className="rounded bg-bg px-2 py-1 text-xs">WL_SITE_KEY</code>
               <code className="break-all rounded bg-bg px-2 py-1 text-xs" data-site-key>{shown.key}</code>
               <button type="button" onClick={() => void copy(shown.key, "key")} className="text-xs text-primary underline">{copied === "key" ? "Copied" : "Copy"}</button>
             </div>

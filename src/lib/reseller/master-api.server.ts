@@ -10,7 +10,7 @@
  * the reseller's domain, and leads / emails carry the site. Keys and values are never logged.
  */
 import { capState, publicBrand, type SiteRecord } from "./sites.ts";
-import { isRelayedName, RELAY_HEADERS, STARTS_REDESIGN, usageKinds } from "./relayed-names.ts";
+import { isRelayedName, relayHeader, STARTS_REDESIGN, usageKinds } from "./relayed-names.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
@@ -115,10 +115,10 @@ export async function handleSiteApi(request: Request, splat: string): Promise<Re
     siteId: site.id,
     slug: site.slug,
     name: site.name,
-    publicBase: cleanBase(request.headers.get(RELAY_HEADERS.publicBase)),
-    visitorIp: clip(request.headers.get(RELAY_HEADERS.visitorIp), 80) || "anonymous",
-    userAgent: clip(request.headers.get(RELAY_HEADERS.userAgent), 300),
-    country: /^[A-Za-z]{2}$/.test(clip(request.headers.get(RELAY_HEADERS.country), 4)) ? clip(request.headers.get(RELAY_HEADERS.country), 4) : "",
+    publicBase: cleanBase(relayHeader(request.headers, "publicBase")),
+    visitorIp: clip(relayHeader(request.headers, "visitorIp"), 80) || "anonymous",
+    userAgent: clip(relayHeader(request.headers, "userAgent"), 300),
+    country: /^[A-Za-z]{2}$/.test(clip(relayHeader(request.headers, "country"), 4)) ? clip(relayHeader(request.headers, "country"), 4) : "",
   };
   const started = Date.now();
   void bumpUsage(site.id, usageKinds(name));

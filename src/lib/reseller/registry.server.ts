@@ -1,7 +1,7 @@
 /**
  * Round 18 — MASTER side: the server function behind each relayed name. Calling a TanStack Start server function
  * from server code runs its validator and handler in-process (no HTTP), so a relayed call is checked exactly like
- * a browser call. On the master REIMAGO_MASTER_URL is unset, so the handler's relay check falls through to local work.
+ * a browser call. On the master WL_MASTER_URL is unset, so the handler's relay check falls through to local work.
  */
 import type { RelayedName } from "./relayed-names.ts";
 
