@@ -13,6 +13,7 @@ import {
   saveRequestImage, updateRequest, writeAudit,
 } from "./db.server.ts";
 import { applyChange, clipRequest, ensureBaseline } from "./edit.server.ts";
+import { isPrepareFail, prepareUploadedImage } from "./request-image.ts";
 import { publishVersion, rollbackTo } from "./publish.server.ts";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, PORTAL_PATH, REQUEST_MAX_IMAGE_BYTES, type CustomerPublic, type SitePublic } from "./types.ts";
 
@@ -253,7 +254,11 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       if (file && typeof file === "object" && "arrayBuffer" in file) {
         const buf = Buffer.from(await (file as File).arrayBuffer());
         if (buf.length > REQUEST_MAX_IMAGE_BYTES) return json({ error: "That image is too large (3.5 MB max)." }, 400);
-        if (buf.length) image = { name: ((file as File).name || "upload").slice(0, 40), type: (file as File).type || "application/octet-stream", bytes: buf };
+        if (buf.length) {
+          const prepared = prepareUploadedImage({ name: (file as File).name || "upload", type: (file as File).type || "", bytes: buf });
+          if (isPrepareFail(prepared)) return json({ error: prepared.error }, 400);
+          image = { name: prepared.name, type: prepared.type, bytes: prepared.bytes };
+        }
       }
     } else {
       posted = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -279,7 +284,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     }
     const updated = await getRequest(rec.id);
     if (updated && updated.customer_id !== customer.id) return json({ error: "Not found." }, 404);
-    return json({ ok: true, request: updated, summary: result.summary, previewId: result.previewId });
+    return json({ ok: true, request: updated, summary: result.summary, previewId: result.previewId, previewPath: result.previewPath, changed: result.changed });
   }
 
   const one = /^(request|rollback|preview)\/([a-z0-9]{8,32})(?:\/(approve|discard))?$/.exec(route);

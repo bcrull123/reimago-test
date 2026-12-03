@@ -102,6 +102,8 @@ export type ChangeRequestPublic = {
   summary: string;
   preview_version_id: string;
   published_version_id: string;
+  /** Path inside the preview version to open first (e.g. products/index.html). */
+  preview_path: string;
   created_at: string;
   updated_at: string;
 };

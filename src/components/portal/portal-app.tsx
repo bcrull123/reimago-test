@@ -15,7 +15,7 @@ type Home = {
   baseline?: { ok: boolean; versionId?: string; error?: string };
   latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
   versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
-  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; created_at: string; created_label?: string }[];
+  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; preview_path?: string; created_at: string; created_label?: string }[];
   empty?: boolean;
   must_change_password?: boolean;
   account?: { name: string; email: string };
@@ -61,6 +61,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [openId, setOpenId] = useState("");
+  const [previewPage, setPreviewPage] = useState("");
   const [siteId, setSiteId] = useState("");
   const [sites, setSites] = useState<SiteOption[]>([]);
   const [loginMode, setLoginMode] = useState<"password" | "code">(startMode);
@@ -110,7 +111,10 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     if (view !== "preview") setView("home");
     setError("");
     const pending = (res.data.requests ?? []).find((r) => r.status === "preview");
-    if (pending && (view === "preview" || openId === pending.id)) setOpenId(pending.id);
+    if (pending && (view === "preview" || openId === pending.id)) {
+      setOpenId(pending.id);
+      if (pending.preview_path) setPreviewPage(pending.preview_path);
+    }
   }, [openId, view, siteId]);
 
   useEffect(() => {
@@ -237,6 +241,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     await load();
     if (res.data.request?.id) {
       setOpenId(res.data.request.id);
+      setPreviewPage(res.data.request.preview_path || (res.data as { previewPath?: string }).previewPath || "index.html");
       setView("preview");
     }
   }
@@ -263,7 +268,8 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   }
 
   const open = home?.requests.find((r) => r.id === openId);
-  const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/index.html` : "";
+  const openPath = (previewPage || open?.preview_path || "index.html").replace(/^\/+/, "");
+  const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/${openPath}` : "";
 
   return (
     <div className="min-h-screen min-w-0 overflow-x-hidden bg-bg text-fg" data-portal-root data-portal-view={view}>
@@ -510,7 +516,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
                     <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
                     {r.status === "preview" ? (
-                      <button type="button" onClick={() => { setOpenId(r.id); setView("preview"); }} className="mt-2 text-sm font-medium underline">
+                      <button type="button" onClick={() => { setOpenId(r.id); setPreviewPage(r.preview_path || "index.html"); setView("preview"); }} className="mt-2 text-sm font-medium underline">
                         Review preview
                       </button>
                     ) : null}
@@ -551,10 +557,19 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             <p className="mt-2 text-sm" data-portal-summary>
               <strong>You asked:</strong> {open.text}
             </p>
-            <p className="mt-1 text-sm text-muted">{open.summary || "A preview of the updated site is ready below. Nothing has been published yet."}</p>
+            <p className="mt-1 text-sm text-muted" data-portal-change-summary>{open.summary || "A preview of the updated site is ready below. Nothing has been published yet."}</p>
+            {open.preview_path && open.preview_path !== "index.html" ? (
+              <p className="mt-2 text-sm" data-portal-preview-page>
+                Showing the changed page so you can review it before approving.
+                {" "}
+                <button type="button" className="underline" onClick={() => setPreviewPage(open.preview_path || "index.html")}>Open changed page</button>
+                {" · "}
+                <button type="button" className="underline" onClick={() => setPreviewPage("index.html")}>Open home</button>
+              </p>
+            ) : null}
             {previewUrl ? (
               <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
-                <iframe title="Change preview" src={previewUrl} className="h-[32rem] w-full" data-portal-preview-frame />
+                <iframe title="Change preview" src={previewUrl} className="h-[32rem] w-full" data-portal-preview-frame data-portal-preview-src={openPath} />
               </div>
             ) : null}
             <div className="mt-5 flex flex-wrap gap-3">

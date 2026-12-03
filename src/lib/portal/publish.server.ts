@@ -30,6 +30,35 @@ export async function testCustomerConnection(customerId: string, passwordOverrid
   return testConnection(target);
 }
 
+
+/** URLs to check after publish: the homepage plus any new/changed pages and media. */
+export function liveCheckUrls(domain: string, uploaded: string[]): string[] {
+  const host = domain.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!host) return [];
+  const urls = [`https://${host}/`];
+  for (const path of uploaded) {
+    if (path === "index.html") continue;
+    if (path.endsWith("/index.html")) urls.push(`https://${host}/${path.slice(0, -"index.html".length)}`);
+    else if (path.startsWith("media/")) urls.push(`https://${host}/${path}`);
+  }
+  return [...new Set(urls)];
+}
+
+async function verifyLiveUrls(domain: string, uploaded: string[]): Promise<{ liveOk: boolean; checked: string[] }> {
+  const urls = liveCheckUrls(domain, uploaded);
+  const checked: string[] = [];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15_000), redirect: "follow", headers: { "user-agent": "ReimagoPortal/1.0" } });
+      if (!res.ok) return { liveOk: false, checked };
+      checked.push(url);
+    } catch {
+      return { liveOk: false, checked };
+    }
+  }
+  return { liveOk: true, checked };
+}
+
 export async function publishVersion(opts: {
   customerId: string;
   versionId: string;
@@ -83,13 +112,8 @@ export async function publishVersion(opts: {
     await writeAudit(opts.customerId, "customer", "publish", `v${ver.n} ${uploaded.length} files`, "", site.id);
     let liveOk: boolean | undefined;
     if (site.live_domain) {
-      try {
-        const url = `https://${site.live_domain.replace(/^https?:\/\//, "")}/`;
-        const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15_000), redirect: "follow", headers: { "user-agent": "ReimagoPortal/1.0" } });
-        liveOk = res.ok;
-      } catch {
-        liveOk = false;
-      }
+      const verified = await verifyLiveUrls(site.live_domain, uploaded);
+      liveOk = verified.liveOk;
     }
     return { ok: true, uploaded, backupN, liveOk };
   } finally {

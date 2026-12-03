@@ -5,7 +5,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { fileSha256, credKeyFrom, encryptSecret } from "./crypto.ts";
 import { createCustomer, parseCustomerInput, portalSql, saveVersion } from "./db.server.ts";
 import { memoryFs } from "./sftp.ts";
-import { publishVersion } from "./publish.server.ts";
+import { liveCheckUrls, publishVersion } from "./publish.server.ts";
 import type { PortalFile } from "./types.ts";
 
 const file = (path: string, text: string): PortalFile => {
@@ -191,4 +191,36 @@ test("publish over a local fake SFTP server backs up first, then uploads", async
   } finally {
     await live.end?.();
   }
+});
+
+
+test("liveCheckUrls covers the homepage, a new products page, and media (never /img/)", () => {
+  const urls = liveCheckUrls("rocketsalsa.com", ["index.html", "products/index.html", "about/index.html", "media/rocketsalsa-jar.jpg"]);
+  assert.deepEqual(urls, [
+    "https://rocketsalsa.com/",
+    "https://rocketsalsa.com/products/",
+    "https://rocketsalsa.com/about/",
+    "https://rocketsalsa.com/media/rocketsalsa-jar.jpg",
+  ]);
+  assert.equal(urls.some((u) => u.includes("/img/")), false);
+});
+
+test("publish uploads a new products page and media file onto a mock host", async () => {
+  const customer = await seededCustomer();
+  const fs = memoryFs({
+    "/public_html/index.html": "HOME",
+  });
+  await saveVersion(customer.id, "published", "live", [file("index.html", "HOME")]);
+  const preview = await saveVersion(customer.id, "preview", "add products", [
+    file("index.html", "HOME-NAV"),
+    file("products/index.html", "PRODUCTS"),
+    { path: "media/jar.jpg", type: "image/jpeg", bytes: Buffer.from("JPEG"), sha256: fileSha256(Buffer.from("JPEG")) },
+  ]);
+  const result = await publishVersion({ customerId: customer.id, versionId: preview.id, fs });
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error);
+  assert.ok(result.uploaded.includes("products/index.html"));
+  assert.ok(result.uploaded.includes("media/jar.jpg"));
+  assert.equal(fs.store.get("/public_html/products/index.html")?.toString(), "PRODUCTS");
+  assert.equal(fs.store.get("/public_html/media/jar.jpg")?.toString(), "JPEG");
 });

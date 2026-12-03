@@ -4,12 +4,12 @@
  * available, a small planner for copy edits. Invented facts are not written.
  */
 import type { StoredSite } from "@/lib/preview/render";
-import { readAdjustments, readPhotoRequest } from "@/lib/preview/look-edit";
 import { cleanRequest } from "@/lib/preview/owner-request";
 import { REQUEST_MAX_CHARS, type PortalFile } from "./types.ts";
-import { exportStaticSite, changedPaths, summarizeDiff } from "./export.ts";
-import { latestVersion, loadFiles, saveVersion, updateRequest, primarySite, assertSiteOwner } from "./db.server.ts";
+import { exportStaticSite } from "./export.ts";
+import { latestVersion, loadFiles, loadRequestImages, saveVersion, updateRequest, primarySite, assertSiteOwner } from "./db.server.ts";
 import { readImage, readSite } from "@/lib/pages.server";
+import { applyFileChange } from "./change-html.ts";
 
 export function clipRequest(text: string): string {
   return cleanRequest(text, REQUEST_MAX_CHARS);
@@ -72,50 +72,33 @@ export async function ensureBaseline(customerId: string, siteId?: string): Promi
   return { ok: true, versionId: ver.id };
 }
 
-export async function applyChange(customerId: string, requestId: string, text: string, siteId?: string): Promise<{ ok: true; summary: string; previewId: string } | { ok: false; error: string }> {
+/**
+ * The files to edit: the last published set, else the baseline/import.
+ * Never re-export the made site on each request (that can swap in a different
+ * look and rewrite copy the owner did not ask to change).
+ */
+async function filesToEdit(customerId: string, siteId: string): Promise<PortalFile[] | undefined> {
+  const published = await latestVersion(customerId, "published", siteId);
+  if (published) return loadFiles(published.id);
+  const baseline = await latestVersion(customerId, "baseline", siteId);
+  if (baseline) return loadFiles(baseline.id);
+  const imported = await latestVersion(customerId, "import", siteId);
+  if (imported) return loadFiles(imported.id);
+  return undefined;
+}
+
+export async function applyChange(customerId: string, requestId: string, text: string, siteId?: string): Promise<{ ok: true; summary: string; previewId: string; previewPath: string; changed: string[] } | { ok: false; error: string }> {
   const wish = clipRequest(text);
   if (!wish) return { ok: false, error: "Tell us what you would like to change." };
   const rec = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
   if (!rec || rec.customer_id !== customerId) return { ok: false, error: "That site is not on this account." };
   const base = await ensureBaseline(customerId, rec.id);
   if (!base.ok) return base;
-  const prevFiles = await loadFiles(base.versionId);
-  let site = rec.made_site_id ? await readSite(rec.made_site_id) : undefined;
-  const notes: string[] = [];
-  if (site) {
-    const edits = applyTextEdits(site, wish);
-    site = edits.site;
-    notes.push(...edits.notes);
-    const planned = await planWithAi(site, wish);
-    if (planned?.headline || planned?.lead) {
-      const home = site.pages.find((p) => p.slug === "home");
-      const hero = home?.sections?.[0] as { heading?: string; text?: string } | undefined;
-      if (hero && planned.headline) {
-        hero.heading = planned.headline.slice(0, 120);
-        notes.push("updated the homepage headline");
-      }
-      if (hero && planned.lead) {
-        hero.text = planned.lead.slice(0, 300);
-        notes.push("updated the homepage intro");
-      }
-    }
-    const photo = readPhotoRequest(wish);
-    const adj = readAdjustments(wish);
-    if (photo) notes.push(`photo request recorded: “${photo.subject}” (applied on the next publish when a new image is ready)`);
-    if (adj.some((a) => a.type === "less-formal")) notes.push("a less formal feel will be applied on the exported typography where possible");
-    if (adj.some((a) => a.type === "daylight")) notes.push("daylight/brightness request noted");
-    if (planned?.summary) notes.unshift(planned.summary);
-  }
-  const files: PortalFile[] = site
-    ? await exportStaticSite(site, (name) => readImage(site!.id, name))
-    : prevFiles;
-  // If the owner uploaded images, drop them into media/ and reference is left to a later HTML patch.
-  const summaryParts = notes.length ? notes : ["Prepared a new preview of your site."];
-  const fileNote = summarizeDiff(prevFiles, files);
-  if (changedPaths(prevFiles, files).length) summaryParts.push(fileNote);
-  else if (!notes.length) summaryParts.push("I could not apply a visible change automatically. The preview matches the current site — try a more specific request (exact words, hours, or a photo).");
-  const summary = summaryParts.filter(Boolean).join("; ");
-  const ver = await saveVersion(customerId, "preview", summary, files, site, rec.id);
-  await updateRequest(requestId, { status: "preview", summary, preview_version_id: ver.id });
-  return { ok: true, summary, previewId: ver.id };
+  const prevFiles = (await filesToEdit(customerId, rec.id)) ?? (await loadFiles(base.versionId));
+  if (!prevFiles.length) return { ok: false, error: "This site has no files to edit yet." };
+  const images = await loadRequestImages(requestId);
+  const result = applyFileChange({ files: prevFiles, wish, images });
+  const ver = await saveVersion(customerId, "preview", result.summary, result.files, undefined, rec.id);
+  await updateRequest(requestId, { status: "preview", summary: result.summary, preview_version_id: ver.id, preview_path: result.previewPath });
+  return { ok: true, summary: result.summary, previewId: ver.id, previewPath: result.previewPath, changed: result.changed };
 }

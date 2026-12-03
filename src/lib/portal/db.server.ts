@@ -104,7 +104,8 @@ let ready: Promise<Sql> | null = null;
 
 async function pgliteSql(): Promise<Sql> {
   const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const dir = env("PORTAL_TEST_DIR");
+  const pg = dir ? new PGlite(dir) : new PGlite();
   await pg.waitReady;
   const sql = (async () => {
     throw new Error("portal sql is query-only in the test store");
@@ -129,6 +130,7 @@ export async function portalSql(): Promise<Sql> {
     }
     await migrateToSites(sql);
     await migrateAccounts(sql);
+    await sql.query(`alter table portal_requests add column if not exists preview_path text not null default ''`);
     return sql;
   })().catch((err) => {
     ready = null;
@@ -569,7 +571,7 @@ export async function saveRequest(customerId: string, text: string, siteId?: str
   if (!site) throw new Error("That site is not on this account.");
   const id = newId(8);
   await sql.query(`insert into portal_requests (id, customer_id, site_id, text, status) values ($1,$2,$3,$4,'received')`, [id, customerId, site.id, text]);
-  return { id, text, status: "received", summary: "", preview_version_id: "", published_version_id: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  return { id, text, status: "received", summary: "", preview_version_id: "", published_version_id: "", preview_path: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
 }
 
 export async function getRequest(id: string): Promise<(ChangeRequestPublic & { customer_id: string; site_id: string }) | undefined> {
@@ -586,18 +588,19 @@ export async function getRequest(id: string): Promise<(ChangeRequestPublic & { c
     summary: String(r.summary ?? ""),
     preview_version_id: String(r.preview_version_id ?? ""),
     published_version_id: String(r.published_version_id ?? ""),
+    preview_path: String(r.preview_path ?? ""),
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
   };
 }
 
-export async function updateRequest(id: string, patch: Partial<Pick<ChangeRequestPublic, "status" | "summary" | "preview_version_id" | "published_version_id">>): Promise<void> {
+export async function updateRequest(id: string, patch: Partial<Pick<ChangeRequestPublic, "status" | "summary" | "preview_version_id" | "published_version_id" | "preview_path">>): Promise<void> {
   const sql = await portalSql();
   const cur = await getRequest(id);
   if (!cur) return;
   await sql.query(
-    `update portal_requests set status=$2, summary=$3, preview_version_id=$4, published_version_id=$5, updated_at=now() where id=$1`,
-    [id, patch.status ?? cur.status, patch.summary ?? cur.summary, patch.preview_version_id ?? cur.preview_version_id, patch.published_version_id ?? cur.published_version_id],
+    `update portal_requests set status=$2, summary=$3, preview_version_id=$4, published_version_id=$5, preview_path=$6, updated_at=now() where id=$1`,
+    [id, patch.status ?? cur.status, patch.summary ?? cur.summary, patch.preview_version_id ?? cur.preview_version_id, patch.published_version_id ?? cur.published_version_id, patch.preview_path ?? cur.preview_path],
   );
 }
 
@@ -613,6 +616,7 @@ export async function listRequests(customerId: string, siteId?: string): Promise
     summary: String(r.summary ?? ""),
     preview_version_id: String(r.preview_version_id ?? ""),
     published_version_id: String(r.published_version_id ?? ""),
+    preview_path: String(r.preview_path ?? ""),
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
   }));
