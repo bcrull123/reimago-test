@@ -95,9 +95,20 @@ export const previewFromBrief = createServerFn({ method: "POST" })
     if (rateLimited(requestIp())) {
       return { ok: false, error: "Too many drafts from this network in the last hour. Try again shortly." };
     }
-    const { factsFromBrief, scanInspiration } = await import("./preview/scrape.server");
-    const facts = factsFromBrief(data.brief);
+    const { factsFromBrief, mergeOwnedDomainFacts, scanInspiration, scrapeSite } = await import("./preview/scrape.server");
+    let facts = factsFromBrief(data.brief);
     const s = (key: string) => (typeof data.brief[key] === "string" ? (data.brief[key] as string).trim() : "");
+    // "I have a domain": read the live site for photos and a logo when the owner did not upload one.
+    // The typed name/description and an uploaded logo always win.
+    const owned = s("domain").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+    if (owned && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(owned) && !s("existing_site")) {
+      try {
+        const scraped = await scrapeSite(`https://${owned}`, s("style") || s("what") || facts.notes, {});
+        facts = mergeOwnedDomainFacts(facts, scraped);
+      } catch (error) {
+        console.info(`[new-site] could not read https://${owned}: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    }
     const likes = [Array.isArray(data.brief.emulate_likes) ? (data.brief.emulate_likes as unknown[]).map(String).join(", ") : "", s("emulate_note")]
       .filter(Boolean)
       .join(". ");

@@ -23,7 +23,7 @@ export type GuardHit = { phrase: string; reason: string; excerpt: string };
 export type GuardRewrite = { from: string; to: string; reason: string };
 
 const FOOD_SITE =
-  /\b(restaurant|caf[eé]|diner|bistro|bakery|brunch|dinner|lunch|breakfast|menu|chef|cuisine|eatery|grill|tavern|pizzeria|sushi|steakhouse|gastropub|wine bar|coffee shop|roastery|food truck|plates?|kitchen|catering|bar\s*&\s*grill|pub)\b/i;
+  /\b(restaurant|caf[eé]|diner|bistro|bakery|brunch|dinner|lunch|breakfast|menu|chef|cuisine|eatery|grill|tavern|pizzeria|sushi|steakhouse|gastropub|wine bar|coffee shop|roastery|food truck|plates?|kitchen|catering|bar\s*&\s*grill|pub|salsa|hot sauce|condiment|taco|guacamole|queso)\b/i;
 
 const FOOD_WORDS =
   /\b(dinner|lunch|brunch|breakfast|plates?|menu|chef|cuisine|dish(?:es)?|food|meal|taste|tasting|flavor|flavours?|kitchen|dining|table|recipes?|appetizer|dessert|entree|entr[eé]e|wine|cocktail|coffee|bakery|bread|pizza|burger|steak)\b/i;

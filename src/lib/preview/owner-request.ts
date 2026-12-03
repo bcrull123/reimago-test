@@ -11,6 +11,7 @@ import type { Archetype, SiteFacts } from "./types.ts";
 import { moodPhotoRequest } from "./look-edit.ts";
 import { eraDirective } from "./era-style.ts";
 import { themeDirective, typoGlossFor } from "./theme-lean.ts";
+import { specializeFoodScene } from "./food-product.ts";
 
 export const MAX_FEEDBACK_ROUNDS = 5;
 export const NOTE_MAX = 800;
@@ -35,7 +36,7 @@ export function cleanFeedback(value: unknown): string[] {
     .slice(-MAX_FEEDBACK_ROUNDS);
 }
 
-type RequestFacts = Pick<SiteFacts, "notes"> & { feedback?: string[]; photoSubject?: string; photoIntent?: string };
+type RequestFacts = Pick<SiteFacts, "notes"> & Partial<Pick<SiteFacts, "name" | "host" | "tagline" | "description" | "about" | "industry" | "brief">> & { feedback?: string[]; photoSubject?: string; photoIntent?: string; services?: string[] };
 
 export function ownerRequests(facts: RequestFacts): { note: string; feedback: string[] } {
   return { note: cleanRequest(facts.notes, NOTE_MAX), feedback: cleanFeedback(facts.feedback) };
@@ -440,7 +441,7 @@ function readPhoto(facts: RequestFacts): { subject: string; intent: PhotoIntent 
 /** The subject to *find or generate* a photo of; undefined when there is none or it must be kept from the site. */
 export function sceneToFind(facts: RequestFacts): string | undefined {
   const want = requestedPhoto(facts);
-  return want.intent === "find" ? want.subject : undefined;
+  return want.intent === "find" ? specializeFoodScene(want.subject, facts) : undefined;
 }
 
 /** The owner's photo subject as the AI planner read it ("red brick streets"); cleaned, or "" if it isn't a subject. */
@@ -458,7 +459,7 @@ export function cleanSubject(raw: unknown): string {
  * The AI planner's reading (facts.photoSubject) wins when present; then the newest feedback, then the note.
  */
 export function requestedScene(facts: RequestFacts): string | undefined {
-  return requestedPhoto(facts).subject;
+  return specializeFoodScene(requestedPhoto(facts).subject, facts);
 }
 
 /** The owner wants the photo as the hero *background* ("…as background", "in the background", "behind the headline"). */

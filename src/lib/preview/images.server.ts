@@ -102,25 +102,9 @@ async function ownStoredImage(url: string): Promise<{ bytes: Buffer; type: strin
   const { parseOwnStoredImage } = await import("./own-image");
   const parsed = parseOwnStoredImage(url);
   if (!parsed) return undefined;
-  try {
-    const { isVercelSystemHost, envPublicOrigin, readPublicBaseEnv } = await import("@/lib/public-base");
-    // Legacy customer links may still carry a *.vercel.app host we mistakenly minted.
-    if (!isVercelSystemHost(parsed.host)) {
-      const known: string[] = [];
-      const envHost = envPublicOrigin(readPublicBaseEnv())?.host;
-      if (envHost) known.push(envHost.toLowerCase());
-      try {
-        const { publicBase } = await import("@/lib/publish.server");
-        const base = publicBase();
-        if (base) known.push(new URL(base).host.toLowerCase());
-      } catch {
-        // No request context.
-      }
-      if (known.length && !known.includes(parsed.host.toLowerCase())) return undefined;
-    }
-  } catch {
-    // No request context (tests): the store is local to this process.
-  }
+  // The host on a minted /made URL can disagree with PUBLIC_ORIGIN or the
+  // request host at look-build time (Grok Build / Vercel rewrites). The id is
+  // ours; read the store first. A miss falls through to a network fetch.
   const { readImage } = await import("@/lib/pages.server");
   return (await readImage(parsed.id, parsed.name).catch(() => undefined)) ?? undefined;
 }

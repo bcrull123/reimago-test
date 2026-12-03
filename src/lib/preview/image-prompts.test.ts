@@ -88,3 +88,25 @@ describe("image prompts carry the owner's request", () => {
     assert.equal(photosLine(trace, 5), "Photo: “Pauls Valley Historic District” by Crimsonedge34 (CC BY-SA 3.0) from Wikimedia Commons");
   });
 });
+
+describe("round 23: Rocket Salsa “yummy” heroes search for salsa, not generic food", () => {
+  it("puts salsa in the hero prompt and not a generic appetizing-food/steak query", () => {
+    const salsa: SiteFacts = {
+      ...facts,
+      mode: "create",
+      sourceUrl: "",
+      host: "rocketsalsa.com",
+      name: "Rocket Salsa",
+      description: "We make the best salsa using all fresh ingredients, jalapenos, tomatoes, onions, garlic",
+      address: "Pauls Valley, Oklahoma",
+      services: [],
+      notes: "Make this site awesome and yummy",
+    };
+    const prompt = imagePrompt("hero", salsa, mockDirections(salsa, 0)[0]!);
+    assert.match(prompt, /salsa/i);
+    assert.doesNotMatch(prompt, /MUST clearly show: appetizing food(?! salsa)/i);
+    assert.equal(/steak/i.test(prompt), false);
+    assert.equal(requestedScene(salsa), "appetizing salsa");
+  });
+});
+

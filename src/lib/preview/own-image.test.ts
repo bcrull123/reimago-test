@@ -13,3 +13,12 @@ describe("round 10d: own stored image URLs", () => {
     assert.equal(isOwnStoredImageUrl("https://reimago.ai/made/0123456789abcdef/img/not_valid"), false);
   });
 });
+
+describe("round 23: relative own-store logo URLs", () => {
+  it("accepts a relative /made path so a minted logo URL without a host is not dropped", () => {
+    const rel = parseOwnStoredImage("/made/0123456789abcdef/img/upload-logo");
+    assert.deepEqual(rel, { host: "", id: "0123456789abcdef", name: "upload-logo" });
+    assert.equal(isOwnStoredImageUrl("/made/0123456789abcdef/img/upload-logo"), true);
+    assert.equal(isOwnStoredImageUrl("/img/upload-logo"), false);
+  });
+});

@@ -72,3 +72,9 @@ describe("copy-guard", () => {
     assert.doesNotMatch(out.text, /die/i);
   });
 });
+
+describe("round 23: a salsa maker is a food site", () => {
+  it("treats Rocket Salsa as a food business", () => {
+    assert.equal(isFoodSite({ name: "Rocket Salsa", description: "We make the best salsa using all fresh ingredients" }), true);
+  });
+});

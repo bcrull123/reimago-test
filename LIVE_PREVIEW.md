@@ -1166,3 +1166,12 @@ For the testing period, `/portal` uses a traditional email and password instead 
 Creating an account never grants access to any site, even if a customer or preview was already created with that email — the email is not verified. A new account sees “No sites yet. Your account manager will connect your site.” until an admin links the account to a customer. Admin Customers lists registered accounts and can link or unlink them, issue a one-time temporary password (shown once, must be changed at the next sign-in), disable, or delete the account (the customer and sites stay). Registered emails appear on the mailing list as verified=NO, with consent from the checkbox.
 
 Passwords are hashed with scrypt (same helper as admin passwords) and never logged. The session cookie is still `rmg_portal` (httpOnly, signed with `PORTAL_SESSION_SECRET`). The r20a CSRF check is unchanged. `PORTAL_LOGIN_MODE=code` turns the old code-login UI back on; the endpoints stay in the code. No new secrets. Footer stamp `r22`. Screenshots: `/workspace/live-preview-shots/round22/`.
+
+
+### Round 23: uploaded logo and salsa photos (not steak)
+
+Bob’s Rocket Salsa run (Build a New Site / Reimagine look set: Your Site, Improved, Dark Premium, Sunlit Cut) showed a generic plane-ish mark instead of the uploaded chili-rocket logo, and Google hero photos of steak, with the card line “no usable photos on your site.”
+
+Root causes: “Make this site awesome and yummy” was read as a request for generic “appetizing food” (which image search often fills with steak) and never included the product (salsa). “I have a domain” (rocketsalsa.com) was recorded but not read, so the live site’s photos and logo were skipped. An uploaded logo could also be dropped when its minted `/made/…/img/upload-logo` URL was root-relative, or when the store read required the URL host to match `PUBLIC_ORIGIN` at look-build time (Grok Build / Vercel host rewrites).
+
+Fixes: “yummy” / “appetizing food” is specialized to the business’s product (appetizing salsa). Default image queries for a salsa maker search for salsa, not downtown or generic food. “I have a domain” now reads that live site for photos and a fallback logo; an uploaded logo always wins. Own-store logo URLs are accepted as relative paths, and the image is read from the store by id without a host match. Footer stamp `r23`. Screenshots: `/workspace/live-preview-shots/round23/`.

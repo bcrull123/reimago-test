@@ -6,6 +6,7 @@
 import { businessKind, isCivic } from "./image-prompts.ts";
 import { placeOf } from "./web-photo.ts";
 import type { SiteFacts } from "./types.ts";
+import { foodProduct } from "./food-product.ts";
 
 const SIGNISH_QUERY = /\b(?:welcome|sign|signs|signage|logo|logos|seal|emblem|flag|map|maps|city\s+limits?|plaque|marker|banner|clip\s*art|icon|vector)\b/i;
 
@@ -38,7 +39,15 @@ export function defaultImageQueries(facts: SiteFacts): string[] {
   // A town: its best-looking scenes (downtown, historic district, main street), never its name alone (signs).
   if (isCivic(facts) && place) return cleanImageQueries([`downtown ${where}`, `${place.city} historic district`, `${where} main street`]);
   const trade = businessKind(facts);
-  const kind = /^(other|local business)$/i.test(trade) ? facts.services[0] || "" : trade;
+  const product = foodProduct(facts);
+  const kind = /^(other|local business)$/i.test(trade) ? product || facts.services[0] || "" : trade;
+  if (product) {
+    return cleanImageQueries([
+      product === "salsa" ? "fresh salsa in a jar" : `fresh ${product}`,
+      product === "salsa" ? "homemade salsa jalapenos tomatoes" : `homemade ${product}`,
+      where ? `${product} ${place!.city}` : `appetizing ${product}`,
+    ]);
+  }
   if (!kind) return where ? cleanImageQueries([`downtown ${where}`]) : [];
   // A business: its work, its storefront, its team, in its setting.
   const worker = WORKER[kind.toLowerCase()];

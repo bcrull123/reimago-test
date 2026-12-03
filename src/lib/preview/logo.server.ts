@@ -3,6 +3,7 @@ import { saveImage } from "@/lib/pages.server";
 import { fetchLogoFile } from "@/lib/preview/images.server";
 import { analyzeLogo, analyzeSvg, type LogoAnalysis } from "@/lib/preview/logo";
 import type { LogoMeta, StoredImage } from "@/lib/preview/types";
+import { isOwnStoredImageUrl } from "@/lib/preview/own-image";
 
 const cache = new Map<string, { at: number; analysis: LogoAnalysis }>();
 
@@ -34,7 +35,7 @@ async function analysisFor(url: string): Promise<LogoAnalysis> {
  * their URL and are styled from their colors; anything that can't be loaded or read becomes a text wordmark.
  */
 export async function prepareLogo(siteId: string, url: string, name: string): Promise<{ meta: LogoMeta; images?: StoredImage[] }> {
-  if (!/^https?:\/\//.test(url)) return { meta: { bg: "unknown", wordmark: true } };
+  if (!/^https?:\/\//.test(url) && !isOwnStoredImageUrl(url)) return { meta: { bg: "unknown", wordmark: true } };
   try {
     const analysis = await analysisFor(url);
     if (!analysis.png) return { meta: analysis.meta };

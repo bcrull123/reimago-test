@@ -1123,7 +1123,7 @@ export function factsFromBrief(brief: Record<string, unknown>): SiteFacts {
     colors: /^#[0-9a-fA-F]{6}$/.test(color) ? [color.toLowerCase()] : [],
     phone: s("phone", 40) ? formatPhone(s("phone", 40)) : "",
     email: goodEmail(email) || EMAIL.test(email) ? email : "",
-    address: s("address", 160),
+    address: s("address", 160) || s("location", 80),
     hours: s("hours", 300) ? s("hours", 300).split(/\n|;/).map((h) => h.trim()).filter(Boolean).slice(0, 7) : [],
     services,
     about: [s("what"), s("customers"), s("location") && `Based in ${s("location")}.`].filter(Boolean).map(sentence).join(" ").slice(0, 1400),
@@ -1144,6 +1144,42 @@ export function factsFromBrief(brief: Record<string, unknown>): SiteFacts {
     industry: /^other$/i.test(s("industry", 60)) ? "" : s("industry", 60),
     notes: [s("style") && `Style: ${s("style")}`, s("anything_else")].filter(Boolean).join(". ").slice(0, 800),
     brief: brief_text.slice(0, 4000),
+  };
+}
+
+
+/**
+ * When the owner says they already have a domain, fold in what we can read from
+ * that live site (photos, logo, colors). The typed brief always wins for name,
+ * description and an uploaded logo — creating an account on that domain is not
+ * required, and an upload is never replaced by a scraped mark.
+ */
+export function mergeOwnedDomainFacts(brief: SiteFacts, scraped: SiteFacts): SiteFacts {
+  const images = [...brief.images];
+  const seen = new Set(images);
+  for (const url of scraped.images) {
+    if (!seen.has(url)) {
+      images.push(url);
+      seen.add(url);
+    }
+  }
+  return {
+    ...brief,
+    sourceUrl: brief.sourceUrl || scraped.sourceUrl,
+    logo: brief.logo || scraped.logo,
+    colors: brief.colors.length ? brief.colors : scraped.colors,
+    inks: brief.inks?.length ? brief.inks : scraped.inks,
+    fonts: brief.fonts?.length ? brief.fonts : scraped.fonts,
+    darkBrand: brief.darkBrand ?? scraped.darkBrand,
+    phone: brief.phone || scraped.phone,
+    email: brief.email || scraped.email,
+    address: brief.address || scraped.address,
+    hours: brief.hours.length ? brief.hours : scraped.hours,
+    services: brief.services.length ? brief.services : scraped.services,
+    images,
+    imageText: { ...(scraped.imageText ?? {}), ...(brief.imageText ?? {}) },
+    siteArt: [...(scraped.siteArt ?? []), ...(brief.siteArt ?? [])],
+    social: brief.social.length ? brief.social : scraped.social,
   };
 }
 

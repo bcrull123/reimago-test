@@ -74,6 +74,18 @@ describe("owner request", () => {
     assert.equal(sceneToFind({ notes: "Make it yummy" }), "appetizing food");
     assert.equal(requestedScene({ notes: "", feedback: ["make it more appetizing"] }), "appetizing food");
   });
+
+  it("narrows “make it yummy” to salsa when the business is Rocket Salsa, not generic appetizing food", () => {
+    const facts = {
+      notes: "Make this site awesome and yummy",
+      name: "Rocket Salsa",
+      host: "rocketsalsa.com",
+      description: "We make the best salsa using all fresh ingredients, jalapenos, tomatoes, onions, garlic",
+    };
+    assert.equal(requestedScene(facts), "appetizing salsa");
+    assert.equal(sceneToFind(facts), "appetizing salsa");
+    assert.equal(JSON.stringify([requestedScene(facts), sceneToFind(facts)]).toLowerCase().includes("steak"), false);
+  });
 });
 
 describe("mock mode follows the request", () => {

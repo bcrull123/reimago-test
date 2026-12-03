@@ -21,6 +21,7 @@ const TRADES: [RegExp, string][] = [
   [/landscap|lawn|garden|tree service/i, "landscaping company"],
   [/dentist|dental|orthodont/i, "dental practice"],
   [/attorney|law firm|lawyer|legal/i, "law firm"],
+  [/salsa|hot sauce|condiment/i, "salsa company"],
   [/restaurant|bistro|kitchen|grill|pizza|taco|sushi/i, "restaurant"],
   [/bakery|cafe|coffee/i, "cafe"],
   [/salon|barber|spa\b|nails/i, "salon"],
