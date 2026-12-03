@@ -172,7 +172,7 @@ test("a realistically large image set is split into parts under 3 MiB and restor
 
   const parts = [];
   for (const plan of index.parts) {
-    const part = await exportBackupPartById(srcSql, plan.id, { release: "r26b" });
+    const part = await exportBackupPartById(srcSql, plan.id, { release: "r26b", index });
     const bytes = Buffer.byteLength(JSON.stringify(part));
     assert.ok(bytes <= MAX_PART_BYTES + 32 * 1024, `${plan.id} was ${bytes} bytes`);
     parts.push(part);
@@ -195,4 +195,52 @@ test("a realistically large image set is split into parts under 3 MiB and restor
   assert.equal(Buffer.from(a[0]?.data ?? []).length, 1_600_000);
   await src.close();
   await dst.close();
+});
+
+
+test("rows inserted after the index (including a new audit) do not break the assembled file", async () => {
+  const src = new PGlite();
+  const srcSql = sqlFromPglite(src);
+  await ensureBackupSchema(srcSql);
+  await srcSql.query(
+    `insert into admin_audit (id, actor, action, detail) values ('aud-start', 'admin', 'backup.download', 'start file=reimago-backup-test.json')`,
+  );
+  await srcSql.query(
+    `insert into leads (id, mode, name, email, change_requests, looks, picks, extras, attribution, notes)
+     values ('lead-existing', 'new_site', 'Ada', 'ada@example.com', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)`,
+  );
+  const index = await buildBackupIndex(srcSql, { release: "r26c" });
+  assert.equal(index.tables.find((t) => t.name === "admin_audit")?.rows, 1);
+  assert.equal(index.tables.find((t) => t.name === "leads")?.rows, 1);
+  assert.ok(index.snapshot.at);
+
+  await srcSql.query(
+    `insert into admin_audit (id, actor, action, detail) values ('aud-later', 'admin', 'login', 'after snapshot')`,
+  );
+  await srcSql.query(
+    `insert into leads (id, mode, name, email, change_requests, looks, picks, extras, attribution, notes)
+     values ('lead-later', 'new_site', 'Bea', 'bea@example.com', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)`,
+  );
+
+  const parts = [];
+  for (const plan of index.parts) {
+    const part = await exportBackupPartById(srcSql, plan.id, { release: "r26c", index });
+    parts.push(part);
+  }
+  const assembled = assembleBackupFromParts(index, parts);
+  assert.equal(assembled.ok, true);
+  if (!assembled.ok) return;
+  assert.equal(assembled.warnings.length, 0);
+  assert.equal(assembled.file.tables.admin_audit.length, 1);
+  assert.equal(assembled.file.tables.admin_audit[0]?.id, "aud-start");
+  assert.equal(assembled.file.tables.leads.length, 1);
+  assert.equal(assembled.file.tables.leads[0]?.id, "lead-existing");
+  const body = JSON.stringify(assembled.file);
+  assert.equal(body.includes("lead-later"), false);
+  assert.equal(body.includes("aud-later"), false);
+
+  const rebuilt = await buildBackupIndex(srcSql, { release: "r26c" });
+  assert.equal(rebuilt.tables.find((t) => t.name === "admin_audit")?.rows, 2);
+  assert.equal(rebuilt.tables.find((t) => t.name === "leads")?.rows, 2);
+  await src.close();
 });

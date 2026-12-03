@@ -1223,6 +1223,15 @@ r26a built one JSON file with inlined images and only then set `Content-Disposit
 The Settings **Download backup** button now fetches a small index (totals and part list) plus parts each kept under 3 MB, splits large images across parts, assembles one `reimago-backup-YYYY-MM-DD-HHMM.json` in the browser, and shows a clear error if any part fails. The success message repeats row, image, and part totals so you can confirm the file is complete. The restore script still loads that assembled file (and can assemble an index plus part files). Site generation, looks, photo search and intake were not changed. Footer stamp `r26b`.
 
 
+### Round 26c: backup snapshot is stable mid-download
+
+r26b wrote the "backup started" audit row after the index had already counted `admin_audit`, then rebuilt the part plan from the live database on every part request. The completeness check then saw 1 audit row where the index expected 0 (or a shifted slice) and refused to save the file.
+
+The start audit is now written first, and the index records a cutoff timestamp plus primary keys. Every part exports only that snapshot, so a new lead, mailing-list row, or audit entry during the download cannot change counts or fail the file. A missing part or missing rows still fails. If a table somehow has extra rows, the page saves the file and shows a warning. Footer stamp `r26c`.
+
+
+
+
 
 
 

@@ -175,6 +175,7 @@ test("binary parts stay under the 3 MiB cap, and a 6 MB image is split into chun
     exported_at: "2026-12-03T20:00:00.000Z",
     timezone: "America/Chicago" as const,
     filename: "reimago-backup-2026-12-03-1400.json",
+    snapshot: { at: "2026-12-03T20:00:00.000Z" },
     tables: BACKUP_TABLES.map((t) => ({ name: t.name, rows: t.name === "preview_images" ? 1 : 0, redacted_columns: Object.keys(t.redact), omitted_binaries: 0 })),
     redacted: [],
     images: { encoding: "base64" as const, max_inline_bytes: MAX_INLINE_BYTES, included: 1, omitted: 0, raw_bytes: 6_000_000 },
@@ -208,4 +209,52 @@ test("data parts split oversized tables and empty tables still get a slice", () 
   const tables = new Set(parts.flatMap((p) => p.tables ?? []));
   assert.equal(tables.has("leads"), true);
   assert.equal(tables.has("mailing_list"), true);
+});
+
+
+test("a dropped part fails the completeness check", () => {
+  const index: BackupIndex = {
+    format: BACKUP_INDEX_FORMAT,
+    release: "r26c",
+    exported_at: "2026-12-03T20:00:00.000Z",
+    timezone: "America/Chicago",
+    filename: "reimago-backup-2026-12-03-1400.json",
+    snapshot: { at: "2026-12-03T20:00:00.000Z" },
+    tables: [
+      { name: "leads", rows: 2, redacted_columns: [], omitted_binaries: 0 },
+      ...BACKUP_TABLES.filter((t) => t.name !== "leads").map((t) => ({ name: t.name, rows: 0, redacted_columns: Object.keys(t.redact), omitted_binaries: 0 })),
+    ],
+    redacted: [],
+    images: { encoding: "base64", max_inline_bytes: MAX_INLINE_BYTES, included: 0, omitted: 0, raw_bytes: 0 },
+    needs_reentry: [],
+    notes: [],
+    parts: [
+      { id: "data-1", kind: "data", tables: ["leads"], rows: 1, estimated_bytes: 10, slices: [{ table: "leads", offset: 0, count: 1 }] },
+      { id: "data-2", kind: "data", tables: ["leads"], rows: 1, estimated_bytes: 10, slices: [{ table: "leads", offset: 1, count: 1 }] },
+    ],
+    totals: { tables: BACKUP_TABLES.length, rows: 2, binaries: 0, binary_raw_bytes: 0, parts: 2, estimated_bytes: 20 },
+  };
+  const part1 = { format: "reimago-backup-v2-part" as const, part: "data-1", kind: "data" as const, tables: { leads: [{ id: "lead-a", mode: "new_site" }] } };
+  const part2 = { format: "reimago-backup-v2-part" as const, part: "data-2", kind: "data" as const, tables: { leads: [{ id: "lead-b", mode: "new_site" }] } };
+  const missing = assembleBackupFromParts(index, [part1]);
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.match(missing.error, /Missing backup part/);
+  const short = assembleBackupFromParts(index, [
+    part1,
+    { format: "reimago-backup-v2-part", part: "data-2", kind: "data", tables: { leads: [] } },
+  ]);
+  assert.equal(short.ok, false);
+  if (!short.ok) assert.match(short.error, /Row count for leads was 1, expected 2/);
+  const complete = assembleBackupFromParts(index, [part1, part2]);
+  assert.equal(complete.ok, true);
+  if (complete.ok) assert.equal(complete.warnings.length, 0);
+  const extra = assembleBackupFromParts(index, [
+    part1,
+    { format: "reimago-backup-v2-part", part: "data-2", kind: "data", tables: { leads: [{ id: "lead-b", mode: "new_site" }, { id: "lead-c", mode: "new_site" }] } },
+  ]);
+  assert.equal(extra.ok, true);
+  if (extra.ok) {
+    assert.ok(extra.warnings.some((w) => w.includes("leads")));
+    assert.equal(extra.file.tables.leads.length, 3);
+  }
 });
