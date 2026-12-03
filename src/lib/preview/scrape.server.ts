@@ -1148,40 +1148,6 @@ export function factsFromBrief(brief: Record<string, unknown>): SiteFacts {
 }
 
 
-/**
- * When the owner says they already have a domain, fold in what we can read from
- * that live site (photos, logo, colors). The typed brief always wins for name,
- * description and an uploaded logo — creating an account on that domain is not
- * required, and an upload is never replaced by a scraped mark.
- */
-export function mergeOwnedDomainFacts(brief: SiteFacts, scraped: SiteFacts): SiteFacts {
-  const images = [...brief.images];
-  const seen = new Set(images);
-  for (const url of scraped.images) {
-    if (!seen.has(url)) {
-      images.push(url);
-      seen.add(url);
-    }
-  }
-  return {
-    ...brief,
-    sourceUrl: brief.sourceUrl || scraped.sourceUrl,
-    logo: brief.logo || scraped.logo,
-    colors: brief.colors.length ? brief.colors : scraped.colors,
-    inks: brief.inks?.length ? brief.inks : scraped.inks,
-    fonts: brief.fonts?.length ? brief.fonts : scraped.fonts,
-    darkBrand: brief.darkBrand ?? scraped.darkBrand,
-    phone: brief.phone || scraped.phone,
-    email: brief.email || scraped.email,
-    address: brief.address || scraped.address,
-    hours: brief.hours.length ? brief.hours : scraped.hours,
-    services: brief.services.length ? brief.services : scraped.services,
-    images,
-    imageText: { ...(scraped.imageText ?? {}), ...(brief.imageText ?? {}) },
-    siteArt: [...(scraped.siteArt ?? []), ...(brief.siteArt ?? [])],
-    social: brief.social.length ? brief.social : scraped.social,
-  };
-}
 
 /**
  * Lightly scan "sites to emulate" from the wizard: title, description, colors,

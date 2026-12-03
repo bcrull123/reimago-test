@@ -52,6 +52,7 @@ describe("default image queries for a salsa maker", () => {
     } as SiteFacts;
     const qs = defaultImageQueries(facts).join(" | ").toLowerCase();
     assert.match(qs, /salsa/);
+    assert.match(qs, /jalapen|tomato/);
     assert.equal(/steak/.test(qs), false);
     assert.equal(qs.includes("downtown"), false);
   });

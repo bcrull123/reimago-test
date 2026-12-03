@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { licenseOk, matchScraped, pickWebPhoto, placeOf, sceneKeywords, webQuery, type WebPhotoCandidate } from "./web-photo.ts";
+import { licenseOk, matchScraped, pickWebPhoto, placeOf, sceneKeywords, scoreWebPhoto, webQueries, webQuery, type WebPhotoCandidate } from "./web-photo.ts";
 import { imagePrompt } from "./image-prompts.ts";
 import { requestedScene, wantsBackground } from "./owner-request.ts";
 import { mockDirections } from "./design.ts";
@@ -119,5 +119,60 @@ describe("finding a photo of the requested scene", () => {
     });
     assert.match(html, /Photo: <a href="https:\/\/commons\.wikimedia\.org\/wiki\/File:Pauls_Valley_Historic_District\.jpg"[^>]*>“Pauls Valley Historic District”<\/a> by Crimsonedge34, <a href="https:\/\/creativecommons\.org\/licenses\/by-sa\/3\.0"[^>]*>CC BY-SA 3\.0<\/a>, via Wikimedia Commons/);
     assert.equal(photoCredit({ images: { x: { name: "x", type: "image/jpeg", source: "photo", alt: "" } } }), "");
+  });
+});
+
+describe("round 23a: salsa photo search without scraping a live site", () => {
+  it("drops mood words like “appetizing” so a salsa photo does not have to say appetizing", () => {
+    assert.deepEqual(sceneKeywords("appetizing salsa"), ["salsa"]);
+    assert.ok(webQueries("appetizing salsa", { city: "Pauls Valley", state: "Oklahoma" }).some((x) => /jalapen|tomato|jar/.test(x.q)));
+    const jar = cand({
+      title: "Fresh salsa in a jar",
+      text: "Homemade salsa with jalapenos and tomatoes in a jar",
+      width: 1600,
+      height: 900,
+      scope: "generic",
+      license: "CC BY-SA 4.0",
+    });
+    const steak = cand({
+      title: "Appetizing Food",
+      text: "Steak with mushrooms on a plate",
+      width: 1600,
+      height: 900,
+      scope: "generic",
+      license: "CC BY-SA 4.0",
+    });
+    const dance = cand({
+      title: "Salsa dancing",
+      text: "Salsa dance lesson in a ballroom",
+      width: 1600,
+      height: 900,
+      scope: "generic",
+      license: "CC BY-SA 4.0",
+    });
+    const bells = cand({
+      title: "Salsa bells",
+      text: "Salsa bells by Dr clave",
+      width: 1600,
+      height: 900,
+      scope: "generic",
+      license: "CC BY-SA 4.0",
+    });
+    const poster = cand({
+      title: "Afiche de Salsa al Parque 1997",
+      text: "Afiche de Salsa al Parque 1997 Bogota Colombia",
+      width: 1600,
+      height: 900,
+      scope: "generic",
+      license: "CC BY-SA 4.0",
+    });
+    assert.ok(scoreWebPhoto(jar, "appetizing salsa") > 0);
+    assert.ok(scoreWebPhoto(steak, "appetizing salsa") < 0);
+    assert.ok(scoreWebPhoto(dance, "appetizing salsa") < 0);
+    assert.ok(scoreWebPhoto(bells, "appetizing salsa") < 0);
+    assert.ok(scoreWebPhoto(poster, "appetizing salsa") < 0);
+    const ranked = pickWebPhoto([steak, dance, bells, poster, jar], "appetizing salsa");
+    assert.equal(ranked[0], jar);
+    assert.ok(!ranked.includes(steak) && !ranked.includes(dance) && !ranked.includes(bells) && !ranked.includes(poster));
   });
 });

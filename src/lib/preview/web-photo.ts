@@ -56,7 +56,7 @@ export function placeOf(facts: Pick<SiteFacts, "address" | "name">): { city: str
   return undefined;
 }
 
-const STOP = /^(the|a|an|of|our|my|some|more|and|with|in|on|at|for|to|as|photo|photos|picture|pictures|image|images|background|hero|nice|beautiful|old|real)$/;
+const STOP = /^(the|a|an|of|our|my|some|more|and|with|in|on|at|for|to|as|photo|photos|picture|pictures|image|images|background|hero|nice|beautiful|old|real|appetizing|yummy|delicious|tasty|yum|wonderful|awesome|lovely|amazing)$/;
 /** Close words count as a match ("downtown" ~ "historic district", "streets" ~ "avenue"). */
 const SYNONYMS: Record<string, string[]> = {
   downtown: ["downtown", "historic district", "main street", "storefront", "business district", "town square", "courthouse square"],
@@ -117,6 +117,12 @@ export function webQueries(scene: string, place?: { city: string; state: string 
   // "brick street" alone finds streets *named* Brick Street / Brick Lane; "brick paved street" finds brick streets.
   if (color.length || !paved) out.push({ q: [...color, ...expanded].join(" "), scope: "generic" });
   if (paved) out.push({ q: `${paved} paved ${EXPAND[paved]}`, scope: "generic" });
+  // Food products: search the dish itself (jar, ingredients), not just the mood word or the town.
+  if (/\bsalsa\b/i.test(scene)) {
+    for (const q of ["fresh salsa in a jar", "homemade salsa jalapenos tomatoes", "salsa and chips"]) {
+      out.push({ q, scope: "generic" });
+    }
+  }
   return out.filter((x, i, list) => x.q && list.findIndex((y) => y.q === x.q) === i);
 }
 
@@ -180,6 +186,11 @@ export function scoreWebPhoto(candidate: WebPhotoCandidate, scene: string, place
   if (candidate.scope === "generic") {
     // The subject anywhere: most of the subject and its usual meaning must be in the photo's own words.
     const expanded = expandedKeywords(sceneKeywords(scene, place));
+    // "Salsa" the food (jar, peppers, chips), not music, dance, posters or typographic “Salsa” hits.
+    if (expanded.includes("salsa")) {
+      const foodish = /\b(?:jars?|tomatoes?|jalapen\w*|peppers?|chips?|bowls?|foods?|dishes?|ingredients?|homemade|recipes?|cilantro|onions?|garlic|dips?|sauces?|condiments?|pico)\b/i.test(candidate.text);
+      if (!foodish) return -1;
+    }
     const strong = hits(expanded.filter((k) => !WEAK.has(k)), candidate.text);
     const all = hits(expanded, candidate.text);
     if (!strong || all < Math.min(2, expanded.length)) return -1;

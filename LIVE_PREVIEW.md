@@ -1175,3 +1175,12 @@ Bob’s Rocket Salsa run (Build a New Site / Reimagine look set: Your Site, Impr
 Root causes: “Make this site awesome and yummy” was read as a request for generic “appetizing food” (which image search often fills with steak) and never included the product (salsa). “I have a domain” (rocketsalsa.com) was recorded but not read, so the live site’s photos and logo were skipped. An uploaded logo could also be dropped when its minted `/made/…/img/upload-logo` URL was root-relative, or when the store read required the URL host to match `PUBLIC_ORIGIN` at look-build time (Grok Build / Vercel host rewrites).
 
 Fixes: “yummy” / “appetizing food” is specialized to the business’s product (appetizing salsa). Default image queries for a salsa maker search for salsa, not downtown or generic food. “I have a domain” now reads that live site for photos and a fallback logo; an uploaded logo always wins. Own-store logo URLs are accepted as relative paths, and the image is read from the store by id without a host match. Footer stamp `r23`. Screenshots: `/workspace/live-preview-shots/round23/`.
+
+
+### Round 23a: do not scrape “I have a domain” on a new-site build
+
+Bob’s Rocket Salsa run was a **Build a New Site** (not Reimagine My Site). He typed rocketsalsa.com under “I have a domain” as the domain they own. That live site was itself a prior Reimago new build (with the uploaded logo) and is not a source to scrape. r23 had started reading that domain during a new-site brief; that was wrong.
+
+The home form has two paths: **Reimagine My Site** (website URL + “What should change?”) calls `previewRead` and scrapes that URL. **Build a New Site** calls `previewFromBrief`; “I have a domain” is only the new site’s address and is never fetched. Scraping happens only when the visitor explicitly chose to redesign an existing site and supplied a site URL for that purpose.
+
+r23 logo and photo-search fixes stay: relative `/made/…` uploaded logos are kept and read from the store by id; “yummy” / “appetizing food” is specialized to the product (appetizing salsa); default image queries search for salsa (including jalapeños and tomatoes), not generic food or steak. Footer stamp `r23a`. Screenshots: `/workspace/live-preview-shots/round23a/`.

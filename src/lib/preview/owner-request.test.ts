@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cleanFeedback, cleanRequest, latestRequest, ownerRequestRule, parseOwnerIntents, requestHints, requestedPhoto, requestedScene, sceneToFind } from "./owner-request.ts";
+import { cleanFeedback, cleanRequest, latestRequest, ownerRequestRule, parseOwnerIntents, requestHints, requestedPhoto, requestedScene, sceneToFind, findSceneForSearch } from "./owner-request.ts";
 import { mockDirections } from "./design.ts";
 import { composeMockPage } from "./sections.ts";
 import type { SiteFacts, SitePlan } from "./types.ts";
@@ -85,6 +85,10 @@ describe("owner request", () => {
     assert.equal(requestedScene(facts), "appetizing salsa");
     assert.equal(sceneToFind(facts), "appetizing salsa");
     assert.equal(JSON.stringify([requestedScene(facts), sceneToFind(facts)]).toLowerCase().includes("steak"), false);
+    // First-round look search: with no site photos, search for salsa; do not drop the request.
+    assert.equal(findSceneForSearch(facts, { foodSite: true, siteHasPhoto: false }), "appetizing salsa");
+    // A restaurant that already has food photos keeps those instead of a generic web “food” poster.
+    assert.equal(findSceneForSearch({ notes: "Make it yummy" }, { foodSite: true, siteHasPhoto: true }), undefined);
   });
 });
 

@@ -27,7 +27,7 @@ import { briefQueries, heroBrief } from "@/lib/preview/hero-brief";
 import { PRESETS, archetypesFor, mockDirections, normalizeDirection, HEADING_FONTS as DISPLAY_FONTS, BODY_FONTS as TEXT_FONTS } from "@/lib/preview/design";
 import { SECTION_GUIDE, checkSections, composeImages, composeMockPage, corpusFor, type NormalizeContext } from "@/lib/preview/sections";
 import { redact } from "@/lib/ai-json";
-import { cleanSubject, hasOwnerRequest, plannedFromOwner, ownerRequestRule, ownerRequests, requestedPhoto, requestedScene, wantsBackground, wantsNewPhotos, imageWishes } from "@/lib/preview/owner-request";
+import { cleanSubject, hasOwnerRequest, plannedFromOwner, ownerRequestRule, ownerRequests, requestedPhoto, requestedScene, findSceneForSearch, wantsBackground, wantsNewPhotos, imageWishes } from "@/lib/preview/owner-request";
 import { heroSuitability, matchScraped, placeOf, webQueries, type PhotoCredit } from "@/lib/preview/web-photo";
 import { findGooglePhotos, photoSearchEnabled } from "@/lib/preview/google-photo.server";
 import { cleanImageQueries, defaultImageQueries } from "@/lib/preview/photo-queries";
@@ -850,11 +850,10 @@ export async function buildLook(
     }
     if (!kept) keepEntry.search = `looked at ${found.looked} pictures on your site (${found.how}); no web or AI substitute is used for something you asked to keep`;
   }
-  const asked0raw = want.intent === "find" ? want.subject : undefined;
   // "Show the food" on a restaurant means their photos, not a random Wikimedia "food" poster.
+  // "Make it yummy" is specialized to the product (appetizing salsa) so the web search is not generic food/steak.
   const siteHasPhoto = scored.some((p) => !p.graphic);
-  const genericFoodAsk = /^(?:the\s+|some\s+)?(?:appetizing\s+)?food$/.test((asked0raw ?? "").trim());
-  const asked0 = genericFoodAsk && foodSite && siteHasPhoto ? undefined : asked0raw;
+  const asked0 = findSceneForSearch(facts, { foodSite, siteHasPhoto });
   // No subject named and none of the site's photos suits a hero (a town site with only utility shots): show the
   // town itself — a free-license photo of it, else an AI photo of it.
   const town = placeOf(facts);
@@ -868,7 +867,7 @@ export async function buildLook(
   const freshPhotos = wantsNewPhotos(facts);
   const asked = hasOwnerRequest(facts);
   const trace: PreviewTrace = {
-    request: { ...ownerRequests(facts), scene: want.subject, intent: want.subject ? (keepSubject ? "keep" : "find") : undefined, autoScene, subjectFrom: want.from },
+    request: { ...ownerRequests(facts), scene: asked0 ?? want.subject, intent: want.subject ? (keepSubject ? "keep" : "find") : undefined, autoScene, subjectFrom: want.from },
     steps: [
       { step: "plan", ai: !plan.mock, ownerRequest: !plan.mock && asked },
       { step: "look directions", ai: Boolean(design.ai), ownerRequest: Boolean(design.ai) && asked },

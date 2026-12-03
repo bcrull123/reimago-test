@@ -444,6 +444,19 @@ export function sceneToFind(facts: RequestFacts): string | undefined {
   return want.intent === "find" ? specializeFoodScene(want.subject, facts) : undefined;
 }
 
+/**
+ * First-round hero search subject. Specializes “appetizing food” / “yummy” with the business's product
+ * (salsa, not a generic dish). A bare “food” / “appetizing food” request on a food site that already
+ * has usable photos is left unset so those photos are used instead of a random web “food” poster.
+ */
+export function findSceneForSearch(facts: RequestFacts, opts: { foodSite?: boolean; siteHasPhoto?: boolean } = {}): string | undefined {
+  const want = requestedPhoto(facts);
+  if (want.intent !== "find") return undefined;
+  const genericFoodAsk = /^(?:the\s+|some\s+)?(?:appetizing\s+)?food$/.test(want.subject.trim());
+  if (genericFoodAsk && opts.foodSite && opts.siteHasPhoto) return undefined;
+  return specializeFoodScene(want.subject, facts) ?? want.subject;
+}
+
 /** The owner's photo subject as the AI planner read it ("red brick streets"); cleaned, or "" if it isn't a subject. */
 export function cleanSubject(raw: unknown): string {
   if (typeof raw !== "string") return "";

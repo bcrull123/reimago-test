@@ -1,36 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factsFromBrief, mergeOwnedDomainFacts } from "./scrape.server.ts";
+import { factsFromBrief } from "./scrape.server.ts";
 import { briefForFacts, emptyNewSite } from "../new-site.ts";
-import type { SiteFacts } from "./types.ts";
+import { defaultImageQueries } from "./photo-queries.ts";
+import { specializeFoodScene } from "./food-product.ts";
 
-const blankScraped = (over: Partial<SiteFacts> = {}): SiteFacts => ({
-  mode: "reimagine",
-  sourceUrl: "https://rocketsalsa.com/",
-  host: "rocketsalsa.com",
-  name: "Rocket Salsa",
-  tagline: "pure fire in every jar",
-  description: "All-fresh jalapeños, tomatoes, onions, garlic, and cayenne.",
-  logo: "https://rocketsalsa.com/media/logo.png",
-  colors: ["#cf7225"],
-  phone: "",
-  email: "",
-  address: "Edmond, Oklahoma",
-  hours: [],
-  services: ["Jalapeños", "Tomatoes"],
-  about: "Rocket Salsa is built only from fresh ingredients.",
-  testimonials: [],
-  images: ["https://rocketsalsa.com/media/hero.jpg", "https://rocketsalsa.com/media/feature.jpg"],
-  imageText: { "https://rocketsalsa.com/media/hero.jpg": "Rocket Salsa: logo, reimagined" },
-  nav: [],
-  pages: [],
-  social: [],
-  industry: "",
-  notes: "",
-  ...over,
-});
-
-describe("round 23: I have a domain + uploaded logo", () => {
+describe("round 23a: new-site “I have a domain” is not a scrape source", () => {
   const brief = briefForFacts(
     {
       ...emptyNewSite(),
@@ -52,26 +27,23 @@ describe("round 23: I have a domain + uploaded logo", () => {
     assert.equal(rel.logo, "/made/0123456789abcdef/img/upload-logo");
   });
 
-  it("folds in photos from the owned domain but never replaces an uploaded logo", () => {
-    const typed = factsFromBrief(brief);
-    const merged = mergeOwnedDomainFacts(typed, blankScraped());
-    assert.equal(merged.logo, typed.logo, "uploaded logo wins");
-    assert.ok(merged.images.includes("https://rocketsalsa.com/media/hero.jpg"));
-    assert.ok(merged.images.includes("https://rocketsalsa.com/media/feature.jpg"));
-    assert.equal(merged.name, "Rocket Salsa");
-    assert.match(merged.description, /best salsa/);
+  it("treats the typed domain as the new site's address only — no live-site photos or logo", () => {
+    const facts = factsFromBrief(brief);
+    assert.equal(facts.mode, "create");
+    assert.equal(facts.host, "rocketsalsa.com");
+    assert.equal(facts.sourceUrl, "", "existing_site was empty; domain is not a current-site URL");
+    assert.deepEqual(facts.images, []);
+    assert.equal(facts.logo, "https://reimago-test.grok.me/made/0123456789abcdef/img/upload-logo");
+    assert.match(facts.description, /best salsa/);
   });
 
-  it("uses the scraped logo when the owner did not upload one", () => {
-    const typed = factsFromBrief(briefForFacts({
-      ...emptyNewSite(),
-      business_name: "Rocket Salsa",
-      what: "Fresh salsa",
-      domain_choice: "have",
-      domain: "rocketsalsa.com",
-    }));
-    assert.equal(typed.logo, "");
-    const merged = mergeOwnedDomainFacts(typed, blankScraped());
-    assert.equal(merged.logo, "https://rocketsalsa.com/media/logo.png");
+  it("still searches for salsa (jalapenos, tomatoes), not steak, when there are no site photos", () => {
+    const facts = factsFromBrief(brief);
+    assert.deepEqual(facts.images, []);
+    const qs = defaultImageQueries(facts).join(" | ").toLowerCase();
+    assert.match(qs, /salsa/);
+    assert.match(qs, /jalapen|tomato/);
+    assert.equal(/steak/.test(qs), false);
+    assert.equal(specializeFoodScene("appetizing food", facts), "appetizing salsa");
   });
 });
