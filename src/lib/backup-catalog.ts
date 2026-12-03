@@ -200,8 +200,10 @@ export const BACKUP_TABLES: BackupTable[] = [
         last_used_at timestamptz
       )`,
       "create index if not exists reseller_sites_key_idx on reseller_sites (key_hash)",
+      // The chrome a tenant wears (plain or reimago). Kept in step with src/lib/reseller/sites.server.ts.
+      "alter table reseller_sites add column if not exists look text not null default 'plain'",
     ],
-    columns: ["id", "slug", "name", "domains", "color", "logo_url", "contact_email", "lead_email", "legal_name", "tagline", "soft_cap", "hard_cap", "status", "key_hash", "key_hint", "created_at", "updated_at", "last_used_at"],
+    columns: ["id", "slug", "name", "domains", "color", "logo_url", "contact_email", "lead_email", "legal_name", "tagline", "soft_cap", "hard_cap", "status", "key_hash", "key_hint", "created_at", "updated_at", "last_used_at", "look"],
     primaryKey: ["id"],
     redact: { key_hash: r.key_hash },
     binary: [],
