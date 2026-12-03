@@ -126,14 +126,20 @@ try {
   await sql.query(`insert into portal_audit (id, customer_id, actor, action, detail, ip_hash, site_id) values ('pa1', 'c1', 'ada', 'login', 'ok', 'abcd', 'ps1')`);
   await sql.query(`insert into portal_billing_consent (account_id, renewal_terms, consented) values ('a1', 'v1 terms', true)`);
 
-  const single = await exportBackup(src.sql, { release: "r26b" });
+  const single = await exportBackup(src.sql, { release: "r26c" });
   if (single.bytes <= VERCEL_BUFFERED_RESPONSE_LIMIT) {
     throw new Error(`Expected the combined export to exceed 4.5 MB (got ${single.bytes}) so the r26a failure mode is reproduced.`);
   }
-  const index = await buildBackupIndex(src.sql, { release: "r26b" });
+  await src.sql.query(`insert into admin_audit (id, actor, action, detail) values ('aud-start', 'admin', 'backup.download', 'start file=roundtrip')`);
+  const index = await buildBackupIndex(src.sql, { release: "r26c" });
+  await src.sql.query(
+    `insert into leads (id, mode, name, email, change_requests, looks, picks, extras, attribution, notes)
+     values ('lead-later', 'new_site', 'Bea', 'bea@example.com', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)`,
+  );
+  await src.sql.query(`insert into admin_audit (id, actor, action, detail) values ('aud-later', 'admin', 'login', 'after snapshot')`);
   const parts = [];
   for (const plan of index.parts) {
-    const part = await exportBackupPartById(src.sql, plan.id, { release: "r26b" });
+    const part = await exportBackupPartById(src.sql, plan.id, { release: "r26c", index });
     const partBytes = Buffer.byteLength(`${JSON.stringify(part)}\n`);
     if (partBytes > MAX_PART_BYTES + 32 * 1024) throw new Error(`Part ${plan.id} was ${partBytes} bytes, over the 3 MiB target`);
     parts.push(part);
@@ -147,6 +153,7 @@ try {
   for (const secret of SECRETS) {
     if (body.includes(secret)) throw new Error(`Backup leaked ${secret}`);
   }
+  if (body.includes("lead-later") || body.includes("aud-later")) throw new Error("Rows inserted after the index snapshot leaked into the backup");
   const outFile = join(dataDir, filename);
   writeFileSync(outFile, body);
 

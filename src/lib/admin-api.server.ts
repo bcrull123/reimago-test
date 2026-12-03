@@ -86,25 +86,31 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
 
   if (route === "settings" && method === "GET") return json(settingsPayload(cfg, request));
 
-  if ((route === "backup" || route === "backup.json") && method === "GET") {
-    const { backupRateLimited, getBackupSql, backupIndexResponse, backupPartResponse, recordBackupAudit } = await import("@/lib/backup.server");
+  if ((route === "backup" || route === "backup.json") && (method === "GET" || method === "POST")) {
+    const { backupRateLimited, backupFilename, getBackupSql, backupIndexResponse, backupPartResponse, recordBackupAudit } = await import("@/lib/backup.server");
     const url = new URL(request.url);
     const part = (url.searchParams.get("part") ?? "").trim();
     try {
       const sql = await getBackupSql();
       if (!part || part === "index") {
+        if (method !== "GET") return json({ error: "Use GET to start a backup download." }, 400);
         if (backupRateLimited(clientKey(request))) {
           const { writeAdminAudit } = await import("@/lib/admin-audit.server");
           await writeAdminAudit("backup.rate", "too many backup downloads").catch(() => undefined);
           return json({ error: "Too many backup downloads. Try again in a little while." }, 429);
         }
-        const { response, index, filename, bytes } = await backupIndexResponse(sql);
+        const filename = backupFilename();
+        // Write the audit row before the index is counted so this download is inside the snapshot, not after it.
+        await recordBackupAudit(`start file=${filename}`);
+        const { response, index, bytes } = await backupIndexResponse(sql, { filename });
         for (const [header, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(header, value);
-        await recordBackupAudit(`start file=${index.filename} rows=${index.totals.rows} parts=${index.totals.parts} estimated_bytes=${index.totals.estimated_bytes} index_bytes=${bytes}`);
-        console.info(`[admin] backup start: file=${index.filename} rows=${index.totals.rows} parts=${index.totals.parts} estimated_bytes=${index.totals.estimated_bytes}`);
+        console.info(`[admin] backup start: file=${index.filename} rows=${index.totals.rows} parts=${index.totals.parts} estimated_bytes=${index.totals.estimated_bytes} index_bytes=${bytes} as_of=${index.snapshot.at}`);
         return response;
       }
-      const { response, part: payload, filename, bytes } = await backupPartResponse(sql, part);
+      const body = method === "POST" ? ((await request.json().catch(() => ({}))) as { plan?: unknown; as_of?: unknown }) : {};
+      const plan = body.plan && typeof body.plan === "object" ? (body.plan as import("@/lib/backup").BackupPartPlan) : undefined;
+      const asOf = typeof body.as_of === "string" && body.as_of ? body.as_of : (url.searchParams.get("as_of") ?? undefined);
+      const { response, part: payload, filename, bytes } = await backupPartResponse(sql, part, { plan, asOf });
       for (const [header, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(header, value);
       console.info(`[admin] backup part: ${payload.part} bytes=${bytes} file=${filename}`);
       return response;

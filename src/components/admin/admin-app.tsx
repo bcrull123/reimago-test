@@ -77,7 +77,7 @@ async function readJsonResponse(res: Response): Promise<unknown> {
   }
 }
 
-async function downloadAdminBackup(base: string, onProgress: (message: string) => void): Promise<{ filename: string; rows: number; parts: number; bytes: number; images: number }> {
+async function downloadAdminBackup(base: string, onProgress: (message: string) => void): Promise<{ filename: string; rows: number; parts: number; bytes: number; images: number; warnings: string[] }> {
   onProgress("Preparing the backup list…");
   const indexRes = await fetch(`${base}/backup.json`, { method: "GET", credentials: "same-origin", headers: { "x-rmg-admin": "1", accept: "application/json" } });
   if (indexRes.status === 401) throw new Error("Your sign-in expired. Sign in again, then retry the download.");
@@ -99,7 +99,12 @@ async function downloadAdminBackup(base: string, onProgress: (message: string) =
   for (let i = 0; i < index.parts.length; i += 1) {
     const plan = index.parts[i]!;
     onProgress(`Downloading part ${i + 1} of ${index.parts.length} (${plan.id}, about ${formatBytes(plan.estimated_bytes)})…`);
-    const partRes = await fetch(`${base}/backup.json?part=${encodeURIComponent(plan.id)}`, { method: "GET", credentials: "same-origin", headers: { "x-rmg-admin": "1", accept: "application/json" } });
+    const partRes = await fetch(`${base}/backup.json?part=${encodeURIComponent(plan.id)}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "x-rmg-admin": "1", accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ as_of: index.snapshot.at, plan }),
+    });
     if (partRes.status === 401) throw new Error("Your sign-in expired while the backup was downloading. Sign in again, then retry.");
     if (!partRes.ok) {
       const body = (await readJsonResponse(partRes).catch(() => ({}))) as { error?: string };
@@ -122,6 +127,7 @@ async function downloadAdminBackup(base: string, onProgress: (message: string) =
     parts: totals.parts,
     bytes: text.length,
     images: index.images.included,
+    warnings: assembled.warnings,
   };
 }
 
@@ -943,7 +949,7 @@ function SettingsPanel({ cp, onSignedOut }: { cp: string; onSignedOut: () => voi
             setBackupProgress("Starting…");
             void downloadAdminBackup(base, setBackupProgress)
               .then((result) => {
-                setBackupDone(`Saved ${result.filename}. ${result.rows} rows, ${result.images} image${result.images === 1 ? "" : "s"}, ${result.parts} part${result.parts === 1 ? "" : "s"}, ${formatBytes(result.bytes)}. All parts were received.`);
+                setBackupDone(`Saved ${result.filename}. ${result.rows} rows, ${result.images} image${result.images === 1 ? "" : "s"}, ${result.parts} part${result.parts === 1 ? "" : "s"}, ${formatBytes(result.bytes)}. All parts were received.${result.warnings.length ? ` Note: ${result.warnings.join(" ")}` : ""}`);
                 setBackupProgress("");
               })
               .catch((err) => {

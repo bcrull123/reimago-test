@@ -225,7 +225,7 @@ export type BackupPartPlan = {
   id: string;
   kind: "data" | "binary";
   tables?: string[];
-  slices?: { table: string; offset: number; count: number }[];
+  slices?: { table: string; offset: number; count: number; keys?: Record<string, string>[] }[];
   rows: number;
   estimated_bytes: number;
   items?: BackupPartItem[];
@@ -243,6 +243,7 @@ export type BackupIndex = {
   needs_reentry: string[];
   notes: string[];
   parts: BackupPartPlan[];
+  snapshot: { at: string };
   totals: {
     tables: number;
     rows: number;
@@ -315,10 +316,10 @@ export function planBinaryParts(rows: { table: string; key: Record<string, strin
 }
 
 export function planDataParts(
-  tables: { name: string; rowBytes: number[] }[],
+  tables: { name: string; rowBytes: number[]; keys?: Record<string, string>[] }[],
   maxPart = MAX_PART_BYTES,
 ): BackupPartPlan[] {
-  type Slice = { table: string; offset: number; count: number; bytes: number };
+  type Slice = { table: string; offset: number; count: number; bytes: number; keys?: Record<string, string>[] };
   const slices: Slice[] = [];
   for (const table of tables) {
     let offset = 0;
@@ -333,10 +334,11 @@ export function planDataParts(
         count += 1;
         if (next > maxPart - PART_OVERHEAD && count === 1) break;
       }
-      slices.push({ table: table.name, offset, count, bytes: Math.max(bytes, 2) });
+      const keys = table.keys?.slice(offset, offset + count);
+      slices.push({ table: table.name, offset, count, bytes: Math.max(bytes, 2), keys });
       offset += count;
     }
-    if (!sizes.length) slices.push({ table: table.name, offset: 0, count: 0, bytes: 2 });
+    if (!sizes.length) slices.push({ table: table.name, offset: 0, count: 0, bytes: 2, keys: [] });
   }
 
   const parts: BackupPartPlan[] = [];
@@ -353,7 +355,7 @@ export function planDataParts(
       flush();
       start();
     }
-    current!.slices!.push({ table: slice.table, offset: slice.offset, count: slice.count });
+    current!.slices!.push({ table: slice.table, offset: slice.offset, count: slice.count, keys: slice.keys });
     if (!current!.tables!.includes(slice.table)) current!.tables!.push(slice.table);
     current!.rows += slice.count;
     current!.estimated_bytes += slice.bytes;
@@ -367,7 +369,7 @@ function keyOf(table: string, key: Record<string, string>, chunk?: number): stri
   return chunk === undefined ? k : `${k}#${chunk}`;
 }
 
-export function assembleBackupFromParts(index: BackupIndex, parts: BackupPartFile[]): { ok: true; file: BackupFile } | { ok: false; error: string } {
+export function assembleBackupFromParts(index: BackupIndex, parts: BackupPartFile[]): { ok: true; file: BackupFile; warnings: string[] } | { ok: false; error: string } {
   if (!index || index.format !== BACKUP_INDEX_FORMAT) return { ok: false, error: "That file is not a backup index." };
   const byId = new Map(parts.map((p) => [p.part, p]));
   const missing = index.parts.filter((p) => !byId.has(p.id));
@@ -429,12 +431,17 @@ export function assembleBackupFromParts(index: BackupIndex, parts: BackupPartFil
     tables,
   };
   const got = Object.fromEntries(BACKUP_TABLES.map((t) => [t.name, (tables[t.name] ?? []).length]));
+  const warnings: string[] = [];
   for (const stat of index.tables) {
-    if ((got[stat.name] ?? 0) !== stat.rows) {
-      return { ok: false, error: `Row count for ${stat.name} was ${got[stat.name] ?? 0}, expected ${stat.rows}. The file is incomplete.` };
+    const actual = got[stat.name] ?? 0;
+    if (actual < stat.rows) {
+      return { ok: false, error: `Row count for ${stat.name} was ${actual}, expected ${stat.rows}. The file is incomplete.` };
+    }
+    if (actual > stat.rows) {
+      warnings.push(`${stat.name} had ${actual} rows in the parts and the index expected ${stat.rows} (rows were added while the backup ran). Extra rows were kept in the file; it is still usable.`);
     }
   }
-  return { ok: true, file };
+  return { ok: true, file, warnings };
 }
 
 function pkFromRow(table: BackupTable, row: Record<string, unknown>): Record<string, string> {

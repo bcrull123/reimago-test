@@ -442,6 +442,33 @@ export const BACKUP_TABLES: BackupTable[] = [
   },
 ];
 
+
+/** How to freeze a table to the index cutoff. Tables omitted here are snapshotted by primary key in the index plan. */
+export type BackupSnapshotRule =
+  | { at: string }
+  | { parent: string; parentAt: string; parentKey: string; childKey: string };
+
+export const BACKUP_SNAPSHOT: Record<string, BackupSnapshotRule> = {
+  admin_settings: { at: "claimed_at" },
+  admin_audit: { at: "at" },
+  leads: { at: "created_at" },
+  mailing_list: { at: "first_seen" },
+  preview_sites: { at: "created_at" },
+  preview_images: { at: "created_at" },
+  render_times: { at: "at" },
+  reseller_sites: { at: "created_at" },
+  portal_customers: { at: "created_at" },
+  portal_sites: { at: "created_at" },
+  portal_accounts: { at: "created_at" },
+  portal_login_codes: { at: "created_at" },
+  portal_versions: { at: "created_at" },
+  portal_files: { parent: "portal_versions", parentAt: "created_at", parentKey: "id", childKey: "version_id" },
+  portal_requests: { at: "created_at" },
+  portal_request_images: { parent: "portal_requests", parentAt: "created_at", parentKey: "id", childKey: "request_id" },
+  portal_audit: { at: "at" },
+  portal_billing_consent: { parent: "portal_accounts", parentAt: "created_at", parentKey: "id", childKey: "account_id" },
+};
+
 export const BACKUP_TABLE_NAMES = BACKUP_TABLES.map((t) => t.name);
 
 export function backupTable(name: string): BackupTable | undefined {

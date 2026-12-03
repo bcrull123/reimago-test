@@ -1,4 +1,4 @@
-# App data backup (r26b)
+# App data backup (r26c)
 
 The published admin has a **Download backup** button on Settings. It is available only to a signed-in admin, on the same secret admin path as the rest of the control panel.
 
@@ -6,7 +6,7 @@ The host (Vercel / Grok Build) caps a **non-streamed** function response at **4.
 
 r26b downloads the backup in **parts**, each planned to stay under **3 MB**. Large images are split across parts and reassembled in the browser. The Settings button (not a plain navigation link) fetches the parts, checks the totals, and saves one file named `reimago-backup-YYYY-MM-DD-HHMM.json` (America/Chicago). If a part fails, the page shows an error and does not save a partial file.
 
-The index request is rate limited to 3 starts per 15 minutes per client. Part fetches of an in-progress download are not counted as new starts. An audit entry is written for the start (filename, row count, part count, and estimated bytes only — never the file contents).
+The index request is rate limited to 3 starts per 15 minutes per client (an in-memory counter, not a database table). Part fetches of an in-progress download are not counted as new starts. An audit entry for the start is written **before** the index is built, so that row is part of the snapshot rather than appearing after the counts were recorded. The index stores a cutoff timestamp and the primary keys of each part; later parts only export those rows. A new lead, mailing-list entry, or audit row during the download is left out of the file and does not fail the completeness check. A missing part or missing rows still fail, and nothing is saved. Rate-limit state is not stored in Postgres.
 
 ## The file
 
