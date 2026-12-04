@@ -1412,3 +1412,11 @@ Bob (4 Dec): "change sitesucker.com to be a sherbert orange with black and white
 - **Control panel → White-label → a site:** a "Color use" choice (dark page with the color as an accent, or the color as the page).
 - **SiteSucker** on the bob.me install is set to `#ff9e57` with `bold` (a database change on that server, not code).
 - Tests: 1 new in `src/lib/reseller/reseller.test.ts`. Main group 612 pass; `tsc` still 21 old errors.
+
+### Round 47: white boxes on the bold page
+
+Bob (4 Dec), looking at bob.me after a real build: "On the boxes in bob.me maybe go white like the form box. It gets washed out."
+
+- On the bold theme every box that was filled with the page color (`bg-bg`), a see-through tint (`bg-white/5`, `bg-surface/40`, `bg-accent/10` and the like) or a brand tint is now solid white with the black edge: the design cards, the "Choose your favorite look" banner, the "What would you change?" boxes, the preview frame. Their buttons are black. The footer stays the page color.
+- CSS only, one block at the end of `src/styles.css`, all under `[data-theme="bold"]`. Checked in a local browser with stand-in looks (the page with the three cards).
+- Also learned from the server log of Bob's first real build on bob.me (cafe501.com): three cards in about 95 s, Claude's card written in 79.5 s. His "Choose this look" failed because Claude restarted the engine for r46 at that moment. Rule from now on: no deploy while Bob is testing.

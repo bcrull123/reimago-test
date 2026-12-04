@@ -72,6 +72,9 @@ Decisions Bob made on 4 Dec 2026 for this install:
   receiving, MX on the domain points at Resend) and are filed under the customer in the control panel, where Bob
   answers. Must work per white label when the reseller sets their DNS records; replies are scoped to the owner
   like the portal. This replaces Formcarry to bob@reimago.ai plus Grok Bot reading the inbox. Not built yet.
+- Known gap: choosing a look on bob.me still posts the lead to the hard-coded Reimago Formcarry form
+  (`formcarry.server.ts`), so Grok Bot answers as Reimago. The new email feature must replace that for installs
+  that are not Reimago.
 - Openprovider: API access is enabled on Bob's own contact (username is his login). Better before real
   customers: a separate API-only contact person.
 
@@ -112,6 +115,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 
 ## Rules Bob has set
 
+- **Never deploy or restart the bob.me server while Bob is testing on it** (4 Dec: a restart for r46 broke his
+  "Choose this look"). Ask first, and look at `journalctl -u engine` for a build in progress.
 - Never type his passwords. Never paste or ask for secret values in any chat (Claude or Grok). Database connection
   strings and API keys go into Grok project settings from his phone only.
 - Never set on the engine: `PREVIEW_MOCK`, `RATE_LIMIT_SCALE`, `CURSOR_API_KEY`, `WL_MASTER_URL`, `WL_SITE_KEY`,
@@ -121,7 +126,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r46)
+## How the product works today (r47)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

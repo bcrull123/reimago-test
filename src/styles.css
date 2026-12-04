@@ -437,3 +437,41 @@
 .theme-night[data-theme="bold"] .text-emerald-600 { color: #059669; }
 .theme-night[data-theme="bold"] .text-amber-900,
 .theme-night[data-theme="bold"] .text-amber-800 { color: #78350f; }
+
+/*
+ * r47 (Bob: "the boxes get washed out, go white like the form box"): on the bold page every box that used the
+ * page color, a see-through white tint or a brand tint as its fill is solid white with a black edge. The outer
+ * wrapper itself carries data-theme, so these descendant rules never repaint the page.
+ */
+[data-theme="bold"] .bg-bg,
+[data-theme="bold"] [class*="bg-bg/"],
+[data-theme="bold"] .bg-surface,
+[data-theme="bold"] .bg-surface-2,
+[data-theme="bold"] [class*="bg-surface/"],
+[data-theme="bold"] .bg-white\/5,
+[data-theme="bold"] .bg-white\/10,
+[data-theme="bold"] .bg-brand-wash,
+[data-theme="bold"] .bg-brand-light {
+  background-color: #ffffff;
+}
+[data-theme="bold"] [class*="border-white/"] {
+  border-color: #111111;
+}
+[data-theme="bold"] .bg-brand-hover {
+  background-color: color-mix(in srgb, var(--page) 35%, #ffffff);
+}
+/* The footer stays part of the page, not a white band. */
+[data-theme="bold"] footer,
+[data-theme="bold"] footer.bg-bg {
+  background-color: var(--page);
+}
+/* Tinted banners and change boxes (a tenth of the accent, which is black here) are white boxes too; their buttons are black. */
+[data-theme="bold"] [class*="bg-accent/"],
+[data-theme="bold"] .bg-primary\/5 {
+  background-color: #ffffff;
+}
+[data-theme="bold"] .bg-amber-900,
+[data-theme="bold"] .bg-primary\/60 {
+  background-color: #111111;
+  color: #ffffff;
+}
