@@ -1250,3 +1250,7 @@ The start audit is now written first, and the index records a cutoff timestamp p
 
 On the `onesite` look the home page now stops after the three steps under the form. The reseller pitch section and "Four Things We Rebuild" are not shown, and their header links are gone. The form layout is unchanged. `reseller-pitch.tsx` stays in the tree for the later design pass.
 
+### Round 28b: republish stamp
+
+No code change. A new stamp so the master can be published again with the setting `HOUSE_LOOK=onesite`, which was left off the r28a publish.
+
