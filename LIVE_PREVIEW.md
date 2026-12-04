@@ -1267,3 +1267,11 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - **Header:** White label and Pricing links.
 - The page describes the reseller offer; the reseller sign-up itself is not built yet.
 
+### Round 30: Contact page, hero photos chosen for the business, Sunlit Cut headline fit
+
+- **Contact page** at `/contact` with email, phone and address. The master's come from `HOUSE_CONTACT_EMAIL`, `HOUSE_CONTACT_PHONE`, `HOUSE_CONTACT_ADDRESS` (ONEsite's phone and address are the defaults on the `onesite` look). A white-label site's come from its own record: admin → Sites has Contact phone and Contact address. Stored on `reseller_sites`; included in the backup catalog.
+- **Hero photos (generator change).** Bob's cafe501.com run gave Dark Premium an old black-and-white photo and Sunlit Cut a staff group photo. Cause: the scene and mood bonuses in `hero-pick.ts` were written for town sites and applied to every business. Now `assignHeroes`, `heroScore` and `moodFit` take a `HeroContext`: town-style bonuses only for the `town` brief; a business gets mood from light and color; a black-and-white photo cannot be a hero unless the owner asked for vintage. The vision rating prompt and the restaurant brief also rate archival and posed group photos low. Tests reproduce the bug in `hero-pick.test.ts`.
+- **Sunlit Cut headline.** The bleed hero's type fits 2 to 4 words; a longer headline gets `h-mid` or `h-long` (`sections.ts`, `theme.ts`).
+- **Preview banner** says "Built by <site name>" when the master is not wearing the Reimago look.
+- **Moving off Grok:** every build step is a keyed API call (Firecrawl, xAI or OpenAI, Serper, Resend, Twilio, Formcarry, SFTP, Postgres). Grok-specific packaging to change on another host: the nitro `vercel` preset in `vite.config.ts`, `grokPwaPlugin` and `server/middleware/grok-pwa.ts`, and the `GROK_PROJECT_ID` / `VERCEL` checks that decide the data store.
+
