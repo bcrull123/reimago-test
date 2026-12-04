@@ -72,9 +72,9 @@ Decisions Bob made on 4 Dec 2026 for this install:
   receiving, MX on the domain points at Resend) and are filed under the customer in the control panel, where Bob
   answers. Must work per white label when the reseller sets their DNS records; replies are scoped to the owner
   like the portal. This replaces Formcarry to bob@reimago.ai plus Grok Bot reading the inbox. Not built yet.
-- Known gap: choosing a look on bob.me still posts the lead to the hard-coded Reimago Formcarry form
-  (`formcarry.server.ts`), so Grok Bot answers as Reimago. The new email feature must replace that for installs
-  that are not Reimago.
+- r48: an install with Resend set up and not on the Reimago design sends the "you chose a look" email itself
+  (`lead-mail.server.ts`) and no longer uses Reimago's Formcarry form. Still to build: replies arriving in the
+  control panel (Resend inbound webhook), and the same per reseller domain.
 - Openprovider: API access is enabled on Bob's own contact (username is his login). Better before real
   customers: a separate API-only contact person.
 
@@ -126,7 +126,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r47)
+## How the product works today (r48)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

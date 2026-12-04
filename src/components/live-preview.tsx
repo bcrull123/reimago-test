@@ -30,6 +30,9 @@ export type PreviewChoice = {
 export function LivePreview({ preview, host, choice }: { preview: PreviewInfo; host: string; choice?: PreviewChoice }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [src, setSrc] = useState(() => liveSrc(preview));
+  // r48 (Bob: "the two boxes seem redundant"): the change box stays folded away until "Change something" is pressed.
+  const [changing, setChanging] = useState(false);
+  useEffect(() => setChanging(false), [preview.id]);
 
   useEffect(() => setSrc(liveSrc(preview)), [preview.id, preview.rev]);
 
@@ -53,8 +56,19 @@ export function LivePreview({ preview, host, choice }: { preview: PreviewInfo; h
           </p>
           <div className="flex items-center gap-4">
           {choice.onChangeRequest ? (
-            <button type="button" onClick={choice.onChangeRequest} className="text-sm font-medium text-primary underline underline-offset-4 hover:text-ink">
-              Change something
+            <button
+              type="button"
+              aria-expanded={changing}
+              data-change-toggle
+              onClick={() => {
+                const open = !changing;
+                setChanging(open);
+                // Let the box appear first, then move to it the way the link always did.
+                if (open) window.setTimeout(() => choice.onChangeRequest?.(), 60);
+              }}
+              className="text-sm font-medium text-primary underline underline-offset-4 hover:text-ink"
+            >
+              {changing ? "Never mind" : "Change something"}
             </button>
           ) : null}
           <button
@@ -69,7 +83,7 @@ export function LivePreview({ preview, host, choice }: { preview: PreviewInfo; h
           </div>
         </div>
       ) : null}
-      {choice?.editBox ? <div className="mb-3">{choice.editBox}</div> : null}
+      {choice?.editBox && (changing || !choice.onChangeRequest) ? <div className="mb-3">{choice.editBox}</div> : null}
     <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
         <span className="flex gap-1.5" aria-hidden>

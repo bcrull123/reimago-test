@@ -137,7 +137,7 @@ export function AdminApp({ cp, authed: startAuthed }: { cp: string; authed: bool
   const { call } = useApi(cp);
   const adminBrand = useAdminBrand();
   return (
-    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: adminBrand.color } as CSSProperties} data-admin-root>
+    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: adminBrand.color } as CSSProperties} data-admin-root data-admin-theme={adminBrand.theme}>
       {authed ? <Panel cp={cp} onSignedOut={() => setAuthed(false)} /> : <Login call={call} onDone={() => setAuthed(true)} />}
     </div>
   );

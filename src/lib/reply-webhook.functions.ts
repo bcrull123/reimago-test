@@ -61,6 +61,8 @@ export const notifyReplyWebhook = createServerFn({ method: "POST" })
     const relayed = await (await import("./reseller/relay.server")).relayToMaster("notifyReplyWebhook", data);
     if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
+    // r48: with its own mail set up, the install emails the visitor itself (formcarry.functions.ts); no Email Bot.
+    if (await (await import("./lead-mail.server")).ownLeadMail()) return { ok: false, skipped: true };
     const { replyWebhookConfig, replyWebhookProblem, sendReplyWebhook, submissionId } = await import("./reply-webhook.server");
     // Round 10: every way this can stop is one log line (status / reason only, never a value).
     const problem = replyWebhookProblem();

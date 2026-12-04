@@ -12,6 +12,7 @@ import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
 import { bareHost, briefForFacts, emptyNewSite, extraLeadFields, newSiteProblem, type NewSiteBrief } from "@/lib/new-site";
 import { checkSiteReachable, recordRenderTime, renderAverage } from "@/lib/preview.functions";
 import { ProgressRing, RotatingStatus } from "@/components/progress-ring";
+import { BuildShow } from "@/components/build-show";
 import { statusLines } from "@/lib/status-copy";
 import { previewCustom, previewCustomPages, previewDirections, previewImagine, previewFinish, previewFromBrief, previewLook, previewRead, previewRefine, previewRetryAi, previewUploadLogo, previewUploadPhotos, savePreviewPicture } from "@/lib/preview.functions";
 import { capturePreviewPicture, pictureFileName } from "@/lib/preview-picture";
@@ -858,8 +859,11 @@ export function HomePage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-bg/50 backdrop-blur-[3px]"
           role="status"
           aria-live="polite"
+          data-build-overlay
         >
-          <div className="flex flex-col items-center">
+          {/* r48: the site's own photos and words drift past while its looks are made (not while sending a choice). */}
+          {!choosingSend && stage !== "finish" ? <BuildShow facts={facts} /> : null}
+          <div className="relative flex flex-col items-center rounded-3xl px-8 py-6" data-build-panel>
             {/* Round 10: a segmented ring that fills by elapsed / the server's average for this kind of render. */}
             <ProgressRing start={run?.start ?? Date.now()} averageMs={run?.avg ?? (choosingSend || stage === "finish" ? 60_000 : 95_000)} />
             <RotatingStatus

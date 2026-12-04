@@ -475,3 +475,110 @@
   background-color: #111111;
   color: #ffffff;
 }
+
+/* r48: the build overlay is a veil over the page, not a box: the page color on the bold theme, never solid white. */
+[data-theme="bold"] [data-build-overlay] {
+  background-color: color-mix(in srgb, var(--page) 82%, transparent);
+}
+[data-theme="bold"] [data-build-panel] {
+  background-color: #ffffff;
+  border: 2px solid #111111;
+  box-shadow: 8px 8px 0 0 #111111;
+}
+
+/*
+ * r48 — the build show (components/build-show.tsx): two bands that drift across the build screen. Each band holds
+ * its items twice, so sliding it by half its own width loops without a jump.
+ */
+.build-band {
+  display: flex;
+  width: max-content;
+  gap: 1rem;
+  padding-inline: 0.5rem;
+  animation: build-drift 40s linear infinite;
+  will-change: transform;
+}
+.build-band-back {
+  animation-direction: reverse;
+}
+.build-photo {
+  height: 7rem;
+  width: auto;
+  max-width: 14rem;
+  flex: none;
+  border-radius: 0.9rem;
+  object-fit: cover;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  box-shadow: 0 14px 30px -18px rgb(0 0 0 / 0.7);
+}
+@media (min-width: 640px) {
+  .build-photo {
+    height: 9.5rem;
+    max-width: 18rem;
+  }
+}
+.build-word {
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-fg) 28%, transparent);
+  padding: 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--color-fg);
+  background-color: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  white-space: nowrap;
+}
+[data-theme="bold"] .build-photo {
+  border-color: #111111;
+  box-shadow: 5px 5px 0 0 #111111;
+}
+[data-theme="bold"] .build-word {
+  background-color: #ffffff;
+  border: 2px solid #111111;
+  color: #111111;
+}
+@keyframes build-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-band { animation: none; }
+}
+
+/*
+ * r48 (Bob: "the control panel should take on the selected colors"). The panel sets --brand on its own wrapper,
+ * but the color tokens are worked out at the top of the page, so its buttons kept the stock orange. Work them out
+ * again here. On the bold theme the side menu is black with the brand color marking where you are.
+ */
+[data-admin-root] {
+  --brand-dark: color-mix(in srgb, var(--brand) 66%, #3a1600);
+  --brand-light: color-mix(in srgb, var(--brand) 38%, #ffffff);
+  --brand-hover: color-mix(in srgb, var(--brand) 54%, #ffffff);
+  --brand-wash: color-mix(in srgb, var(--brand) 12%, #ffffff);
+  --brand-glow: color-mix(in srgb, var(--brand) 45%, transparent);
+  --brand-shadow: color-mix(in srgb, var(--brand) 55%, #000000);
+  --color-accent: var(--brand);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-light: var(--brand-light);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-glow: var(--brand-glow);
+  --color-brand-shadow: var(--brand-shadow);
+}
+[data-admin-root][data-admin-theme="bold"] {
+  --color-ink: #111111;
+  --color-fg: #111111;
+  --color-primary: #111111;
+  --color-ring: #111111;
+  background-color: color-mix(in srgb, var(--brand) 10%, #ffffff);
+}
+[data-admin-root][data-admin-theme="bold"] [data-admin-nav] {
+  background-color: #111111;
+  border-top: 6px solid var(--brand);
+}
+[data-admin-root][data-admin-theme="bold"] [data-admin-nav-item][aria-current="page"] {
+  background-color: var(--brand);
+  color: #111111;
+  border-color: transparent;
+}
