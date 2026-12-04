@@ -953,53 +953,52 @@ export function HomePage() {
                 ) : (
                   <>
                     <div className="grid gap-3 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-3">
+                      {/* Reading order is left to right: address, email, then the notes box. */}
+                      <label className="block" htmlFor="site-url">
+                        <span className="sr-only">Website URL</span>
+                        <input
+                          id="site-url"
+                          name="url"
+                          value={url}
+                          onChange={(event) => setUrl(event.target.value)}
+                          onFocus={() => setSiteFocused(true)}
+                          onBlur={() => setSiteFocused(false)}
+                          inputMode="url"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          placeholder={siteFocused ? "https://www.yoursite.com" : "Website URL"}
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className="block" htmlFor="site-email">
+                        <span className="sr-only">Email</span>
+                        <input
+                          id="site-email"
+                          name="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          type="email"
+                          autoComplete="email"
+                          required
+                          placeholder="Email"
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className="block" htmlFor="site-notes">
+                        <span className="sr-only">What should change?</span>
+                        <textarea
+                          id="site-notes"
+                          name="notes"
+                          value={notes}
+                          maxLength={800}
+                          onChange={(event) => setNotes(event.target.value)}
+                          rows={2}
+                          placeholder="What should change?"
+                          className="night-field flex min-h-[4.6rem] w-full rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70"
+                        />
+                      </label>
                       <div className="space-y-3">
-                        <label className="block" htmlFor="site-url">
-                          <span className="sr-only">Website URL</span>
-                          <input
-                            id="site-url"
-                            name="url"
-                            value={url}
-                            onChange={(event) => setUrl(event.target.value)}
-                            onFocus={() => setSiteFocused(true)}
-                            onBlur={() => setSiteFocused(false)}
-                            inputMode="url"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            placeholder={siteFocused ? "https://www.yoursite.com" : "Website URL"}
-                            className={fieldClass}
-                          />
-                        </label>
-                        <label className="block" htmlFor="site-notes">
-                          <span className="sr-only">What should change?</span>
-                          <textarea
-                            id="site-notes"
-                            name="notes"
-                            value={notes}
-                            maxLength={800}
-                            onChange={(event) => setNotes(event.target.value)}
-                            rows={2}
-                            placeholder="What should change?"
-                            className="night-field flex min-h-[4.6rem] w-full rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring/70"
-                          />
-                        </label>
-                      </div>
-                      <div className="space-y-3">
-                        <label className="block" htmlFor="site-email">
-                          <span className="sr-only">Email</span>
-                          <input
-                            id="site-email"
-                            name="email"
-                            value={email}
-                            onChange={(event) => setEmail(event.target.value)}
-                            type="email"
-                            autoComplete="email"
-                            required
-                            placeholder="Email"
-                            className={fieldClass}
-                          />
-                        </label>
                         <MarketingConsent id="re-marketing-consent" checked={marketingConsent} onChange={setMarketingConsent} />
                         <fieldset className="px-0.5 py-0.5">
                           <legend className="sr-only">Your domain</legend>
