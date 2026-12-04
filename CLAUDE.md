@@ -42,15 +42,17 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
   `/root/engine-env.backup`). Postgres is local, password generated on the server. Bob claimed the control
   panel through `/setup` (owner email is his own inbox, not bob@bob.me). Release there with `engine-deploy`
   (`deploy/engine-deploy.sh`); no Grok step. Brand settings: `HOUSE_LOOK=plain`, `HOUSE_NAME=bob.me`,
-  `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE`, `HOUSE_THEME=bold` (yellow page, black and white on top; Bob asked for it). Keys go in with `engine-secrets` in the
-  console: Bob pastes each one, hidden; Claude must not screenshot the console while he does. **sitesucker.com is live** as the
+  `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE`, `HOUSE_THEME=bold` (yellow page, black and white on top; Bob asked for it). **All seven keys are on the server and tested (4 Dec):** xAI, Anthropic,
+  Firecrawl, Serper, Resend (full access, key "bob.me server") and the Openprovider login; a live Openprovider
+  check answered in the shape the adapter expects. New keys were created for this server; the Grok-hosted
+  engine's keys were not touched. To change one: `engine-secrets` in the console (Bob pastes, hidden; Claude
+  must not screenshot the console while he does). **sitesucker.com is live** as the
   first reseller of this install (record made by SQL on the server, key generated there and held only in
   `/etc/caddy/Caddyfile`, which adds `x-wl-site-key`, `x-wl-public-base` and the visitor headers): SiteSucker,
   teal `#00c2a8`, contact and leads to robert@crull.com. Claude chose the name styling, color and tagline.
 - Resend (team "onesite"): bob.me added 4 Dec with sending and receiving on. DNS records given to Bob: TXT
   `resend._domainkey`, CNAME `rsend` and `send` to `*.forge.rmta.net`, TXT `_dmarc`, MX `@` to
-  `receive.forge.rmta.net` priority 9. **Verified 4 Dec** (ready to send and receive). The Resend key is not on the
-  server yet.
+  `receive.forge.rmta.net` priority 9. **Verified 4 Dec** (ready to send and receive).
 - Registrar: `REGISTRAR`, `OPENPROVIDER_USERNAME`, `OPENPROVIDER_PASSWORD` (see Round 42). API access must be
   switched on in Openprovider (Account overview → Contact persons → API tab).
 
