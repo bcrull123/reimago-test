@@ -25,6 +25,21 @@ commit.
 Bob ran a real build through reimago.ai on r38 (3 Dec 2026) and it worked. reimago.ai has one secret, `WL_SITE_KEY`. Its footer build number is the engine's. It never needs a release unless
 `storefront/` itself changes.
 
+## The third install (started 4 Dec 2026)
+
+Bob wants the same code running as separate installs under different names, each defined only by its settings:
+a clean one on DigitalOcean (new name, domain to come) and later one on WebHero. Both use a wholesale registrar
+(**Openprovider**, account opened and funded) for now; LogicBoxes can plug into the registrar slot later.
+
+- Server: DigitalOcean droplet `engine-1` (id 626402757, project "Bobs Host", SFO3, 137.184.85.40, Ubuntu 24.04,
+  4 CPU / 8 GB / 160 GB, $48 a month). Firewall (22, 80, 443), fail2ban and automatic security updates are on.
+  Bob set a root password; Claude works through the browser console
+  (`https://cloud.digitalocean.com/droplets/626402757/terminal/ui/`), which needs no password. Move to an SSH key
+  and turn password login off later. Secrets are pasted there by Bob only.
+- Build for our own servers: `DEPLOY_TARGET=node npm run build`, then `node .output/server/index.mjs`.
+- Registrar: `REGISTRAR`, `OPENPROVIDER_USERNAME`, `OPENPROVIDER_PASSWORD` (see Round 42). API access must be
+  switched on in Openprovider (Account overview → Contact persons → API tab).
+
 ## Where the detail lives
 
 - `LIVE_PREVIEW.md`: one section per release ("Round NN") saying what changed and why. Read the last few rounds.
@@ -71,7 +86,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r41)
+## How the product works today (r42)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -100,7 +115,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 3. **Simple built-in accounting** (Bob, 4 Dec): rate card, monthly statement per reseller from the usage already
    counted, an append-only ledger, export. Payments later through Bob's ONEsite merchant account; cards never
    touch our server. Open questions: what resellers pay for, who bills the end customer.
-4. **WebHero server** (Bob sent ops the request 4 Dec): one clean Ubuntu 24.04 machine (4 cores, 8 GB, 80 GB), no
+4. **Our own servers.** DigitalOcean first (see "The third install"): install Postgres and a web server with
+   HTTPS, deploy by script from GitHub, then go through what still assumes Grok's hosting (the "workspace
+   preview" test in `env.server.ts`, the Grok sign-in gate, rate limits kept in memory). Then domain
+   registration through Openprovider behind paid checkout. **WebHero server** (Bob sent ops the request 4 Dec): one clean Ubuntu 24.04 machine (4 cores, 8 GB, 80 GB), no
    control panel, web terminal in Chrome; test names `engine2.onesite.com` and `wl-test.onesite.com`. Claude sets
    it up through the terminal mostly by script; Bob pastes secrets himself. Rehearse there, then switch DNS.
 5. The share-card tag `@onesite` on reimago.ai comes from the engine's Grok project share settings (its cover art

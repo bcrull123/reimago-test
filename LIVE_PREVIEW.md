@@ -1366,3 +1366,14 @@ Bob (4 Dec): resellers' customers must be able to work on their sites. The porta
 - **Control panel → Customers.** A new customer gets a "Belongs to" choice (this site or a white-label site); rows and logins show who they belong to; a login can only be linked to a customer of the same owner; the one-time sign-in link for a reseller's customer points at the reseller's first domain.
 - Not built yet: a reseller's own screen to add and manage their customers (today Bob does it in the control panel), and automatic creation of a portal customer when someone chooses a site.
 - Tests: `src/lib/portal/owner.test.ts` (same email under three owners, a sign-in that works on one site only, the origin check, the sender name). The existing 75 portal tests still pass.
+
+### Round 42: a registrar slot (Openprovider) and a plain-server build
+
+Bob (4 Dec): the same code will run as two installs under two names, one on a new DigitalOcean server and one on WebHero, both using a wholesale registrar for now. He opened and funded an Openprovider account and bought the DigitalOcean server (`engine-1`).
+
+- **Registrar slot.** `src/lib/registrar/index.server.ts` decides who answers "is this domain free?": `REGISTRAR=openprovider` or `REGISTRAR=webhero`. Unset, it is Openprovider when `OPENPROVIDER_USERNAME` and `OPENPROVIDER_PASSWORD` are set on the install, otherwise the WebHero LogicBoxes proxy. The Grok-hosted engine has no Openprovider login, so it behaves exactly as before.
+- **Openprovider.** `src/lib/registrar/openprovider.server.ts`: signs in, keeps the token for a day, signs in again on a 401, checks names in groups of 15, and answers in the same four states as before (a premium name is never "available"). `OPENPROVIDER_API_URL` is optional. Read-only: nothing registers or buys a domain yet; that comes with paid checkout.
+- **Callers.** The domain pop-up (`domain-pick.server.ts`) and the wizard's name check (`checkDomainAvailability`) go through the slot.
+- **Plain-server build.** `DEPLOY_TARGET=node npm run build` makes `.output/server/index.mjs` (Nitro `node-server`) instead of the Vercel output. Started locally it served the home page, the portal and assets. Unset, the build is unchanged.
+- Not done yet: the response shape of Openprovider's check was written from its documentation and a stand-in, not from a live call (no login on this machine). On our own server the app still calls itself a "workspace preview" because that test looks for Grok's project id; the Grok sign-in gate and that split need a pass during the server rehearsal.
+- Tests: `src/lib/registrar/openprovider.test.ts` (6). Main group 608 pass; `tsc` still 21 old errors.

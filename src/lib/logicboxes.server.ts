@@ -125,6 +125,19 @@ export async function checkDomainAvailability(raw: string, options: { degrade?: 
   const name = secondLevel(raw);
   if (!name) throw new Error("Enter a domain name, like northline.com.");
   if (options.degrade && env("PREVIEW_MOCK") === "1") return sampleCheck(name, "Mock mode (PREVIEW_MOCK=1): this is a sample, not a live check.");
+  const { registrarName } = await import("./registrar/index.server");
+  if (registrarName() === "openprovider") {
+    // r42: this install uses the wholesale registrar. Same eight endings, same answer shape.
+    const { openproviderCheckList } = await import("./registrar/openprovider.server");
+    const names = TLD_ORDER.map((tld) => `${name}.${tld}`);
+    try {
+      return { sample: false, note: "", offers: await openproviderCheckList(names, { timeoutMs: options.degrade ? 8000 : 20000 }) };
+    } catch (error) {
+      if (!options.degrade) throw error;
+      const why = error instanceof Error ? error.message : "The domain check did not answer.";
+      return sampleCheck(name, `${why} This is a sample, not a live check — availability is confirmed at checkout.`);
+    }
+  }
   const token = proxyToken();
   if (!token) return sampleCheck(name, "The token is not set. This is a sample, not a live check.");
   const params = { "domain-name": TLD_ORDER.map(() => name), tlds: [...TLD_ORDER] };

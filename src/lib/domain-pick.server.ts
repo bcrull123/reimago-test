@@ -67,8 +67,9 @@ async function availability(domains: string[]): Promise<{ items: DomainItem[]; u
     return { items: domains.map((domain) => ({ domain, state: mockState(domain) })), unchecked: false, reason: "", mock: true };
   }
   try {
-    const { checkDomainList } = await import("./logicboxes.server");
-    const offers = await checkDomainList(domains);
+    // The registrar slot (r42) picks Openprovider or the WebHero proxy from this install's settings.
+    const { registrarCheckList } = await import("./registrar/index.server");
+    const offers = await registrarCheckList(domains);
     const byDomain = new Map(offers.map((o) => [o.domain, o.state]));
     return { items: domains.map((domain) => ({ domain, state: byDomain.get(domain) ?? "unknown" })), unchecked: false, reason: "", mock: false };
   } catch (error) {

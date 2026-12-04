@@ -5,3 +5,6 @@ node_modules/
 .env.*
 
 .tanstack/
+
+# Plain-server build (DEPLOY_TARGET=node)
+.output/
