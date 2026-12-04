@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { BrandProvider } from "@/components/brand-context";
 import { getSiteBrand } from "@/lib/site-brand.functions";
-import { isPitchLook, isReimagoLook } from "@/lib/site-brand";
+import { brandTabIcon, brandThemeColor, isPitchLook, isReimagoLook } from "@/lib/site-brand";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -24,10 +24,11 @@ export const Route = createRootRoute({
             ? "Run a real website through the AI builder, then offer it under your own brand. A storefront, the builder and hosting, with no coding."
             : "See your website reimagined. Enter your site and get fresh design looks in minutes.",
       },
-      { name: "theme-color", content: "#ffffff" },
+      { name: "theme-color", content: loaderData ? brandThemeColor(loaderData) : "#ffffff" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: loaderData && isPitchLook(loaderData) ? "/onesite-icon.svg" : "/favicon.svg" },
+      // r43: a plain-look site (an install or a storefront with its own name) gets a tab icon in its own color.
+      { rel: "icon", type: "image/svg+xml", href: !loaderData || isReimagoLook(loaderData) ? "/favicon.svg" : isPitchLook(loaderData) ? "/onesite-icon.svg" : brandTabIcon(loaderData) },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

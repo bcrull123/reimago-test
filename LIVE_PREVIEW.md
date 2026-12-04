@@ -1377,3 +1377,13 @@ Bob (4 Dec): the same code will run as two installs under two names, one on a ne
 - **Plain-server build.** `DEPLOY_TARGET=node npm run build` makes `.output/server/index.mjs` (Nitro `node-server`) instead of the Vercel output. Started locally it served the home page, the portal and assets. Unset, the build is unchanged.
 - Not done yet: the response shape of Openprovider's check was written from its documentation and a stand-in, not from a live call (no login on this machine). On our own server the app still calls itself a "workspace preview" because that test looks for Grok's project id; the Grok sign-in gate and that split need a pass during the server rehearsal.
 - Tests: `src/lib/registrar/openprovider.test.ts` (6). Main group 608 pass; `tsc` still 21 old errors.
+
+### Round 43: a tab you can tell apart, and a deploy script for our own servers
+
+Bob (4 Dec) claimed the control panel on bob.me and asked for the brand from his "Bob.me branding and ads" chat, with the color showing in the browser tab so he can tell his sites apart.
+
+- **Tab icon from the brand.** `brandTabIcon()` in `src/lib/site-brand.ts` draws a rounded square in the brand color with the first letter of the name, as a `data:` address (no file, no route). A plain-look site uses it; the Reimago design keeps `/favicon.svg` and the ONEsite look keeps `/onesite-icon.svg`. So every install and every storefront has its own tab from its name and color alone.
+- **Tab color.** `theme-color` is the brand color on every look except the Reimago design (browsers that tint the tab strip or address bar use it).
+- **bob.me settings** (on the server, not in code): `HOUSE_LOOK=plain`, `HOUSE_NAME=bob.me`, `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE=Your web guy.` The home page wording is still the stock wording; bob.me's own copy is not written yet.
+- **`deploy/engine-deploy.sh`**: fetches a branch or tag from GitHub, builds with `DEPLOY_TARGET=node`, runs the database step, restarts the service only if the build produced a server, and prints the release it deployed. Installed on the server as `/usr/local/bin/engine-deploy`.
+- Tests: `src/lib/brand.test.ts` (2 new). Main group 610 pass; `tsc` still 21 old errors. Checked in a local browser with the bob.me settings: yellow mark and accents, title "bob.me".

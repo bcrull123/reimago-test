@@ -119,3 +119,32 @@ export function houseBrandFromEnv(env: Record<string, string | undefined>): Site
 export function hasContact(brand: Pick<SiteBrand, "contactEmail" | "contactPhone" | "contactAddress">): boolean {
   return Boolean(brand.contactEmail || brand.contactPhone || brand.contactAddress);
 }
+
+/** Black or white, whichever reads better on this color. */
+export function inkOn(color: string): "#111111" | "#ffffff" {
+  if (!HEX.test(color)) return "#ffffff";
+  const n = parseInt(color.slice(1), 16);
+  const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return lum > 0.4 ? "#111111" : "#ffffff";
+}
+
+/**
+ * Round 43: the browser-tab icon for a site with no icon of its own: a rounded square in the brand color with
+ * the first letter of the name. Every install and every storefront gets a different-looking tab from its two
+ * settings alone (Bob runs several side by side and must tell them apart). Returned as a data: address, so
+ * there is no file to upload and nothing to serve.
+ */
+export function brandTabIcon(brand: Pick<SiteBrand, "name" | "color">): string {
+  const color = HEX.test(brand.color) ? brand.color.toLowerCase() : NEUTRAL_RESELLER_BRAND.color;
+  const letter = (brand.name.match(/[a-z0-9]/i)?.[0] ?? "w").toUpperCase();
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${color}"/>` +
+    `<text x="32" y="45" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="38" font-weight="700" fill="${inkOn(color)}">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** The color a browser may tint its tab strip or address bar with: white for the Reimago design, else the brand's. */
+export function brandThemeColor(brand: Pick<SiteBrand, "reseller" | "look" | "color">): string {
+  return isReimagoLook(brand) || !HEX.test(brand.color) ? "#ffffff" : brand.color.toLowerCase();
+}

@@ -37,6 +37,18 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
   (`https://cloud.digitalocean.com/droplets/626402757/terminal/ui/`), which needs no password. Move to an SSH key
   and turn password login off later. Secrets are pasted there by Bob only.
 - Build for our own servers: `DEPLOY_TARGET=node npm run build`, then `node .output/server/index.mjs`.
+- **State on the server (4 Dec):** live at https://bob.me (Caddy does HTTPS and passes to the engine on
+  127.0.0.1:3000; service `engine`, code in `/srv/engine/app`, settings in `/etc/engine/env`, copy in
+  `/root/engine-env.backup`). Postgres is local, password generated on the server. Bob claimed the control
+  panel through `/setup` (owner email is his own inbox, not bob@bob.me). Release there with `engine-deploy`
+  (`deploy/engine-deploy.sh`); no Grok step. Brand settings: `HOUSE_LOOK=plain`, `HOUSE_NAME=bob.me`,
+  `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE`. Not on the server yet: AI, Firecrawl, Serper, Resend and Openprovider
+  keys (Bob types them in the console), so it cannot build a site yet. sitesucker.com resolves there but is
+  not switched on (needs its site key from the control panel, then a Caddy block that adds the storefront
+  headers).
+- Resend (team "onesite"): bob.me added 4 Dec with sending and receiving on. DNS records given to Bob: TXT
+  `resend._domainkey`, CNAME `rsend` and `send` to `*.forge.rmta.net`, TXT `_dmarc`, MX `@` to
+  `receive.forge.rmta.net` priority 9 (remove the old `mail.bob.me` MX). Not verified yet.
 - Registrar: `REGISTRAR`, `OPENPROVIDER_USERNAME`, `OPENPROVIDER_PASSWORD` (see Round 42). API access must be
   switched on in Openprovider (Account overview → Contact persons → API tab).
 
@@ -104,7 +116,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r42)
+## How the product works today (r43)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

@@ -14,7 +14,7 @@ describe("round 10e: clone brand config", () => {
   });
 });
 
-import { HOUSE_BRAND, houseBrandFromEnv, isPitchLook, isReimagoLook, lookOf } from "./site-brand.ts";
+import { brandTabIcon, brandThemeColor, HOUSE_BRAND, houseBrandFromEnv, inkOn, isPitchLook, isReimagoLook, lookOf } from "./site-brand.ts";
 
 describe("looks: the master's brand comes from settings, and the look is separate from being a tenant", () => {
   it("is Reimago, unchanged, when nothing is set or the look is reimago or unknown", () => {
@@ -78,3 +78,23 @@ describe("contact details: the master's from settings, a white-label site's from
   });
 });
 
+
+describe("r43: a tab you can tell apart", () => {
+  it("draws the tab icon from the name and color alone", () => {
+    const icon = decodeURIComponent(brandTabIcon({ name: "bob.me", color: "#FFC400" }));
+    assert.ok(icon.startsWith("data:image/svg+xml,<svg"));
+    assert.ok(icon.includes('fill="#ffc400"'));
+    assert.ok(icon.includes(">B</text>"));
+    assert.ok(icon.includes('fill="#111111"'), "dark letter on a light color");
+    const dark = decodeURIComponent(brandTabIcon({ name: "  sitesucker.com", color: "#1a2b6c" }));
+    assert.ok(dark.includes(">S</text>") && dark.includes('fill="#ffffff"'));
+    assert.ok(decodeURIComponent(brandTabIcon({ name: "<script>", color: "red" })).includes(">S</text>"));
+    assert.ok(!brandTabIcon({ name: "x", color: '"/><script>' }).includes("script"));
+  });
+  it("picks readable ink and a tab color", () => {
+    assert.equal(inkOn("#ffffff"), "#111111");
+    assert.equal(inkOn("#000000"), "#ffffff");
+    assert.equal(brandThemeColor(HOUSE_BRAND), "#ffffff");
+    assert.equal(brandThemeColor(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_NAME: "bob.me", HOUSE_COLOR: "#FFC400" })), "#ffc400");
+  });
+});
