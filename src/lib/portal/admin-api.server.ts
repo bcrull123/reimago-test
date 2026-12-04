@@ -17,6 +17,41 @@ import type { CustomerPublic, SitePublic } from "./types.ts";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
+/** "house" (the engine's own storefront) or the id of an existing reseller site; undefined for anything else. */
+async function cleanOwner(raw: unknown): Promise<string | undefined> {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value || value === "house") return "house";
+  try {
+    const site = await (await import("../reseller/sites.server.ts")).getSite(value);
+    return site ? site.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A reseller's public address (its first domain), or "" for the engine's own customers. */
+async function ownerOrigin(owner: string | undefined): Promise<string> {
+  if (!owner || owner === "house") return "";
+  try {
+    const site = await (await import("../reseller/sites.server.ts")).getSite(owner);
+    const domain = site?.domains?.[0];
+    return domain ? `https://${domain}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The choices for "belongs to" in the control panel: the engine's own site first, then each reseller. */
+async function ownerChoices(): Promise<{ id: string; name: string }[]> {
+  const own = { id: "house", name: (await import("../site-brand.ts")).houseBrandFromEnv(process.env).name || "This site" };
+  try {
+    const sites = await (await import("../reseller/sites.server.ts")).listSites();
+    return [own, ...sites.filter((s) => s.status !== "revoked").map((s) => ({ id: s.id, name: s.name }))];
+  } catch {
+    return [own];
+  }
+}
+
 function publicOnly(c: CustomerPublic & { password_cipher?: string }): CustomerPublic {
   const { password_cipher: _drop, ...rest } = c as CustomerPublic & { password_cipher?: string };
   return rest;
@@ -69,6 +104,7 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
     return json({
       customers: await Promise.all(rows.map(withUsage)),
       accounts: await listAccounts(),
+      owners: await ownerChoices(),
       store_problem: store,
       session_problem: portalSessionProblem(),
       cred_problem: credKeyProblem(),
@@ -83,7 +119,9 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
     const enc = encryptPassword(parsed.data.password);
     if (!enc.ok) return json({ error: enc.error }, 503);
     try {
-      const customer = publicOnly(await createCustomer(parsed.data, enc.cipher ?? ""));
+      const owner = await cleanOwner(body.owner);
+      if (!owner) return json({ error: "Choose which site this customer belongs to." }, 400);
+      const customer = publicOnly(await createCustomer(parsed.data, enc.cipher ?? "", owner));
       await writeAudit(customer.id, "admin", "customer.create", customer.email);
       return json({ ok: true, customer: await withUsage(customer) });
     } catch (err) {
@@ -105,6 +143,10 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
     if (action === "link" && method === "POST") {
       const body = (await request.json().catch(() => ({}))) as { customer_id?: unknown };
       const customerId = typeof body.customer_id === "string" ? body.customer_id : "";
+      const target = customerId ? await getCustomer(customerId) : undefined;
+      if (target && (target.owner ?? "house") !== (account.owner ?? "house")) {
+        return json({ error: "That login and that customer belong to different sites, so they cannot be linked." }, 400);
+      }
       try {
         const next = await linkAccount(accountId, customerId);
         if (!next) return json({ error: "No such account." }, 404);
@@ -235,7 +277,9 @@ export async function handleCustomersAdmin(request: Request, route: string, meth
   if (action === "code" && method === "POST") {
     const row = await getCustomer(id);
     if (!row) return json({ error: "No such customer." }, 404);
-    const result = await requestLoginCode({ email: row.email, ip: "admin", origin: requestOrigin(request), admin: true });
+    // A reseller's customer signs in on the reseller's own domain, so the link points there.
+    const origin = (await ownerOrigin(row.owner)) || requestOrigin(request);
+    const result = await requestLoginCode({ email: row.email, ip: "admin", origin, admin: true, owner: row.owner });
     if (!result.ok) return json({ error: result.error }, result.status);
     return json({ ok: true, message: result.message, code: result.adminCode, link: result.adminLink, channel: result.channel });
   }

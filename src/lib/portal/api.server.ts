@@ -94,7 +94,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const body = (await request.json().catch(() => ({}))) as { email?: unknown; channel?: unknown };
     const email = typeof body.email === "string" ? body.email : "";
     const channel = body.channel === "sms" ? "sms" : "email";
-    const result = await requestLoginCode({ email, channel, ip: clientIp(request), origin: new URL(request.url).origin });
+    const result = await requestLoginCode({ email, channel, ip: clientIp(request), origin: (await (await import("./owner.server.ts")).storefrontOrigin()) || new URL(request.url).origin });
     if (!result.ok) return json({ error: result.error }, result.status);
     return json({ ok: true, message: result.message, channel: result.channel, sms_available: providersStatus().sms });
   }

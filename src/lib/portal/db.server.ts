@@ -8,6 +8,7 @@ import { env } from "@/lib/env.server";
 import type { AccountPublic, ChangeRequestPublic, CustomerPublic, PortalFile, RequestStatus, SitePublic, VersionKind, VersionPublic } from "./types.ts";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_MONTHLY_LIMIT, sitePreviewOnly } from "./types.ts";
 import { fileSha256, newId, normalizeEmail, normalizePhone, EMAIL_RE } from "./crypto.ts";
+import { HOUSE, portalOwner } from "./owner.server.ts";
 
 export function portalStoreProblem(): string | null {
   if (env("DATABASE_URL")) return null;
@@ -131,6 +132,7 @@ export async function portalSql(): Promise<Sql> {
     await migrateToSites(sql);
     await migrateAccounts(sql);
     await sql.query(`alter table portal_requests add column if not exists preview_path text not null default ''`);
+    await migrateOwners(sql);
     return sql;
   })().catch((err) => {
     ready = null;
@@ -139,8 +141,22 @@ export async function portalSql(): Promise<Sql> {
   return ready;
 }
 
+/**
+ * r41: every customer and login belongs to an owner (a reseller's site id, or "house"). Existing rows become the
+ * engine's own. An email address is unique per owner, not across the whole engine. Idempotent; no data loss.
+ */
+export async function migrateOwners(sql: Sql): Promise<void> {
+  await sql.query(`alter table portal_customers add column if not exists owner text not null default 'house'`);
+  await sql.query(`alter table portal_accounts add column if not exists owner text not null default 'house'`);
+  await sql.query(`alter table portal_customers drop constraint if exists portal_customers_email_key`);
+  await sql.query(`alter table portal_accounts drop constraint if exists portal_accounts_email_key`);
+  await sql.query(`create unique index if not exists portal_customers_owner_email on portal_customers (owner, email)`);
+  await sql.query(`create unique index if not exists portal_accounts_owner_email on portal_accounts (owner, email)`);
+}
+
 function rowToCustomer(r: Record<string, unknown>): CustomerPublic {
   return {
+    owner: String(r.owner || HOUSE),
     id: String(r.id),
     name: String(r.name ?? ""),
     email: String(r.email ?? ""),
@@ -390,22 +406,22 @@ export async function getCustomer(id: string): Promise<(CustomerPublic & { passw
   return { ...merged, site_count: sites.length, sites };
 }
 
-export async function getCustomerByEmail(email: string): Promise<(CustomerPublic & { password_cipher: string; site_count: number; sites: SitePublic[] }) | undefined> {
+export async function getCustomerByEmail(email: string, owner?: string): Promise<(CustomerPublic & { password_cipher: string; site_count: number; sites: SitePublic[] }) | undefined> {
   const sql = await portalSql();
-  const rows = await sql.query("select * from portal_customers where email = $1", [normalizeEmail(email)]);
+  const rows = await sql.query("select * from portal_customers where email = $1 and owner = $2", [normalizeEmail(email), owner ?? (await portalOwner())]);
   const r = rows[0];
   if (!r) return undefined;
   return getCustomer(String(r.id));
 }
 
-export async function createCustomer(data: ParsedCustomer, cipher: string): Promise<CustomerPublic> {
+export async function createCustomer(data: ParsedCustomer, cipher: string, owner?: string): Promise<CustomerPublic> {
   const sql = await portalSql();
   const id = newId(8);
   try {
     await sql.query(
-      `insert into portal_customers (id, name, email, phone, made_site_id, live_domain, host, protocol, port, username, password_cipher, web_root, daily_limit, monthly_limit)
-       values ($1,$2,$3,$4,$5,$6,$7,'sftp',$8,$9,$10,$11,$12,$13)`,
-      [id, data.name, data.email, data.phone, data.made_site_id, data.live_domain, data.host, data.port, data.username, cipher, data.web_root, data.daily_limit, data.monthly_limit],
+      `insert into portal_customers (id, name, email, phone, made_site_id, live_domain, host, protocol, port, username, password_cipher, web_root, daily_limit, monthly_limit, owner)
+       values ($1,$2,$3,$4,$5,$6,$7,'sftp',$8,$9,$10,$11,$12,$13,$14)`,
+      [id, data.name, data.email, data.phone, data.made_site_id, data.live_domain, data.host, data.port, data.username, cipher, data.web_root, data.daily_limit, data.monthly_limit, owner ?? (await portalOwner())],
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -666,6 +682,7 @@ export async function migrateAccounts(sql: Sql): Promise<void> {
 function rowToAccount(r: Record<string, unknown>): AccountPublic {
   const customer_id = String(r.customer_id ?? "");
   return {
+    owner: String(r.owner || HOUSE),
     id: String(r.id),
     name: String(r.name ?? ""),
     email: String(r.email ?? ""),
@@ -692,9 +709,9 @@ export async function getAccount(id: string): Promise<(AccountPublic & { passwor
   return r ? { ...rowToAccount(r), password_hash: String(r.password_hash ?? "") } : undefined;
 }
 
-export async function getAccountByEmail(email: string): Promise<(AccountPublic & { password_hash: string }) | undefined> {
+export async function getAccountByEmail(email: string, owner?: string): Promise<(AccountPublic & { password_hash: string }) | undefined> {
   const sql = await portalSql();
-  const rows = await sql.query("select * from portal_accounts where email = $1", [normalizeEmail(email)]);
+  const rows = await sql.query("select * from portal_accounts where email = $1 and owner = $2", [normalizeEmail(email), owner ?? (await portalOwner())]);
   const r = rows[0];
   return r ? { ...rowToAccount(r), password_hash: String(r.password_hash ?? "") } : undefined;
 }
@@ -706,15 +723,15 @@ export async function getAccountByCustomer(customerId: string): Promise<AccountP
   return r ? rowToAccount(r) : undefined;
 }
 
-export async function createAccount(opts: { name: string; email: string; passwordHash: string }): Promise<AccountPublic> {
+export async function createAccount(opts: { name: string; email: string; passwordHash: string; owner?: string }): Promise<AccountPublic> {
   const sql = await portalSql();
   const email = normalizeEmail(opts.email);
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
   const id = newId(8);
   try {
     await sql.query(
-      `insert into portal_accounts (id, name, email, password_hash) values ($1,$2,$3,$4)`,
-      [id, opts.name.trim().slice(0, 80), email, opts.passwordHash],
+      `insert into portal_accounts (id, name, email, password_hash, owner) values ($1,$2,$3,$4,$5)`,
+      [id, opts.name.trim().slice(0, 80), email, opts.passwordHash, opts.owner ?? (await portalOwner())],
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -800,7 +817,7 @@ export async function updateAccountProfile(id: string, patch: { name?: string; e
   if (patch.email !== undefined && !EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
   if (patch.phone !== undefined && String(patch.phone).trim() && !phone) throw new Error("Enter a valid phone number, or leave it blank.");
   if (email !== current.email) {
-    const taken = await getAccountByEmail(email);
+    const taken = await getAccountByEmail(email, current.owner);
     if (taken && taken.id !== id) throw new Error("That email already has an account.");
   }
   await sql.query(`update portal_accounts set name=$2, email=$3, phone=$4 where id=$1`, [id, name, email, phone]);

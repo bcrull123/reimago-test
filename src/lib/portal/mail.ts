@@ -5,13 +5,22 @@
  */
 import { env } from "@/lib/env.server";
 
-export type MailMessage = { to: string; subject: string; text: string; html?: string };
+export type MailMessage = { to: string; subject: string; text: string; html?: string; /** Sent on behalf of a reseller: its name replaces ours as the sender's display name. */ fromName?: string };
 export type MailResult = { ok: true; id?: string } | { ok: false; error: string; configured: boolean };
 
 export type MailProvider = { name: string; configured: boolean; send(msg: MailMessage): Promise<MailResult> };
 
 export function resendFrom(): string {
   return env("RESEND_FROM") || "Reimago <noreply@reimago.ai>";
+}
+
+/** The sender line, with a reseller's name in place of ours when the message goes out on its behalf. */
+export function fromLine(fromName?: string): string {
+  const base = resendFrom();
+  const name = (fromName ?? "").replace(/[<>"\r\n]/g, "").trim().slice(0, 60);
+  if (!name) return base;
+  const address = /<([^>]+)>/.exec(base)?.[1] ?? base.trim();
+  return `${name} <${address}>`;
 }
 
 export function resendConfigured(): boolean {
@@ -34,7 +43,7 @@ export const resendProvider: MailProvider = {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: resendFrom(), to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
+        body: JSON.stringify({ from: fromLine(msg.fromName), to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
       });
       if (!res.ok) return { ok: false, configured: true, error: "The sign-in email could not be sent. Try again shortly." };
       const body = (await res.json().catch(() => ({}))) as { id?: string };

@@ -1354,3 +1354,15 @@ Bob's r36 measurements: almost 4 minutes to three cards, about $0.27 of Claude p
 
 - Bob: "Let's do the cheaper model on sub pages." `claudePagesModel()` now defaults to `claude-haiku-5-5`; the homepage design and Claude's art direction stay on the main model (`claude-sonnet-5-5`). No setting is needed. To go back, set `CLAUDE_PAGES_MODEL=claude-sonnet-5-5`.
 - If the smaller model's page fails its checks, that page stays a template page, as before. Bob judges the quality by eye; cost and time not yet measured.
+
+### Round 41: the customer portal on reseller storefronts
+
+Bob (4 Dec): resellers' customers must be able to work on their sites. The portal existed but nothing recorded which reseller a customer belongs to, so it was blocked on storefronts.
+
+- **Owner on every customer and login.** `portal_customers.owner` and `portal_accounts.owner` (`migrateOwners`, idempotent): a reseller's site id, or `house` for the engine's own storefront. Every existing row becomes `house` (rocketsalsa.com is the one real customer). An email is unique per owner (`(owner, email)` indexes replace the old unique-email constraints). Sites, versions, requests and audit rows hang off the customer, so they follow it.
+- **Scoping.** `portalOwner()` (`src/lib/portal/owner.server.ts`) is the storefront's site id for a storefront request, else `house`. Lookups by email (`getCustomerByEmail`, `getAccountByEmail`), sign-up (`createAccount`) and customer creation use it. `resolveActor` treats a session whose customer or login belongs to a different owner as signed out, so a cookie from one site is worthless on another.
+- **Open through storefronts.** `/portal` is no longer in `blockedForStorefront`. The portal page already takes its name and look from `siteBrand()`. The same-origin check accepts the reseller's own domain when the storefront vouches for it (`x-wl-public-base`, set only by the storefront).
+- **Messages.** Sign-in emails go out under the reseller's name (`fromLine`), and sign-in links use the reseller's address.
+- **Control panel → Customers.** A new customer gets a "Belongs to" choice (this site or a white-label site); rows and logins show who they belong to; a login can only be linked to a customer of the same owner; the one-time sign-in link for a reseller's customer points at the reseller's first domain.
+- Not built yet: a reseller's own screen to add and manage their customers (today Bob does it in the control panel), and automatic creation of a portal customer when someone chooses a site.
+- Tests: `src/lib/portal/owner.test.ts` (same email under three owners, a sign-in that works on one site only, the origin check, the sender name). The existing 75 portal tests still pass.

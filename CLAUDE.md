@@ -71,7 +71,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r40)
+## How the product works today (r41)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -86,7 +86,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
   portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control
-  panel, `/setup`, `/portal` and `/api` are refused through a storefront. Usage per site per month (builds, AI
+  panel, `/setup` and `/api` are refused through a storefront. The customer portal (`/portal`) is served there
+  since r41: every portal customer and login has an owner (a reseller's site id or `house`) and only sees its own. Usage per site per month (builds, AI
   tokens and estimated cost, images, site reads, photo searches, sites chosen) is under control panel → White-label.
 - Engine settings in use: `HOUSE_LOOK=onesite`, `HOUSE_CONTACT_EMAIL`, `BACKUP_DATABASE_URL`, `ANTHROPIC_API_KEY`,
   plus the xAI, Serper, Firecrawl, email and admin keys.
@@ -94,12 +95,17 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 ## Open work, roughly in Bob's order
 
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
-2. **Customer portal on reseller storefronts** (Bob, 4 Dec: resellers' customers must be able to work on their
-   sites). The portal exists (`src/lib/portal/`); it needs every customer, site and request tagged with its
-   reseller, then `/portal` opened through storefronts in the reseller's brand.
-3. The share-card tag `@onesite` shows in reimago.ai's page metadata: a white label must not carry it.
-5. "Become a reseller" at checkout, reseller sign-up and brand setup, provisioning fee.
-6. Give Grok's card the same freedom Claude's has; Gemini as a third AI.
-7. Move the engine to a WebHero server (see the architecture PDF Bob has: what changes is packaging, not services).
+2. Portal follow-ups: a reseller's own screen to add and manage their customers (Bob does it in the control panel
+   today), and creating the portal customer automatically when a site is chosen.
+3. **Simple built-in accounting** (Bob, 4 Dec): rate card, monthly statement per reseller from the usage already
+   counted, an append-only ledger, export. Payments later through Bob's ONEsite merchant account; cards never
+   touch our server. Open questions: what resellers pay for, who bills the end customer.
+4. **WebHero server** (Bob sent ops the request 4 Dec): one clean Ubuntu 24.04 machine (4 cores, 8 GB, 80 GB), no
+   control panel, web terminal in Chrome; test names `engine2.onesite.com` and `wl-test.onesite.com`. Claude sets
+   it up through the terminal mostly by script; Bob pastes secrets himself. Rehearse there, then switch DNS.
+5. The share-card tag `@onesite` on reimago.ai comes from the engine's Grok project share settings (its cover art
+   also still says reimago.ai). Goes away on our own server; Bob can regenerate the cover meanwhile.
+6. "Become a reseller" at checkout, reseller sign-up and brand setup, provisioning fee.
+7. Give Grok's card the same freedom Claude's has; Gemini as a third AI.
 8. Housekeeping Bob knows about: repo is public, the admin password was once pasted in a chat (rotate it), Grok's
    "Download backup" button fails on size (the mirror to his own Neon works).

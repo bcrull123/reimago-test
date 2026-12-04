@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
 
 type Customer = {
+  /** Which site this customer belongs to: "house" (this site) or a white-label site's id. */
+  owner?: string;
   id: string;
   name: string;
   email: string;
@@ -25,6 +27,7 @@ type Customer = {
 };
 
 type Account = {
+  owner?: string;
   id: string;
   name: string;
   email: string;
@@ -150,17 +153,21 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
   const [siteForm, setSiteForm] = useState<SiteForm>(BLANK_SITE);
   const [editingSite, setEditingSite] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([]);
+  const [owner, setOwner] = useState("house");
+  const ownerName = (id: string | undefined) => owners.find((o) => o.id === (id || "house"))?.name ?? (id && id !== "house" ? "a white-label site" : "this site");
   const [linkFor, setLinkFor] = useState<Record<string, string>>({});
   const [tempPassword, setTempPassword] = useState<{ email: string; password: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await call<{ customers: Customer[]; accounts?: Account[]; error?: string; store_problem?: string | null; session_problem?: string | null; cred_problem?: string | null; providers?: { email: boolean; sms: boolean; session: boolean; creds: boolean } }>("customers");
+      const res = await call<{ customers: Customer[]; accounts?: Account[]; owners?: { id: string; name: string }[]; error?: string; store_problem?: string | null; session_problem?: string | null; cred_problem?: string | null; providers?: { email: boolean; sms: boolean; session: boolean; creds: boolean } }>("customers");
       if (res.status === 401) return onSignedOut();
       if (!res.ok) throw new Error((res.data as { error?: string }).error ?? "Could not load customers.");
       setRows(res.data.customers ?? []);
       setAccounts(res.data.accounts ?? []);
+      setOwners(res.data.owners ?? []);
       setProblems({ store: res.data.store_problem, session: res.data.session_problem, cred: res.data.cred_problem, providers: res.data.providers });
       setError("");
     } catch (err) {
@@ -188,7 +195,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
     setBusy(true);
     setError("");
     try {
-      const body = { ...form, port: Number(form.port), daily_limit: Number(form.daily_limit), monthly_limit: Number(form.monthly_limit) };
+      const body = { ...form, port: Number(form.port), daily_limit: Number(form.daily_limit), monthly_limit: Number(form.monthly_limit), ...(editing === "new" ? { owner } : {}) };
       const res =
         editing === "new"
           ? await call<{ customer?: Customer; error?: string }>("customers", { method: "POST", body })
@@ -380,6 +387,17 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
       {editing ? (
         <form onSubmit={(e) => void save(e)} className="mt-6 space-y-4 rounded-xl border border-border bg-surface p-5" data-customer-form>
           <h2 className="font-display text-xl text-ink">{editing === "new" ? "New customer" : "Edit customer"}</h2>
+          {editing === "new" && owners.length > 1 ? (
+            <label className="block text-sm" data-customer-owner>
+              <span className="font-medium text-ink">Belongs to</span>
+              <select value={owner} onChange={(e) => setOwner(e.target.value)} className="mt-1 block h-10 w-full rounded-md border border-border bg-background px-2 text-sm sm:w-80">
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id}>{o.id === "house" ? `${o.name} (this site)` : `${o.name} (white label)`}</option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-muted">The customer signs in on that site's own address and never sees another site's customers. This cannot be changed later.</span>
+            </label>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             {field("name", "Name")}
             {field("email", "Email", "", "email")}
@@ -494,6 +512,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
                   <td className="px-3 py-3">
                     <p className="font-medium">{c.name}</p>
                     <p className="text-xs text-muted">{c.email}{c.phone ? ` · ${c.phone}` : ""}</p>
+                    {owners.length > 1 ? <p className="text-xs text-muted" data-customer-owner-name>Belongs to {ownerName(c.owner)}</p> : null}
                     <p className="mt-2 md:hidden">
                       <button type="button" onClick={() => open(c.id)} className="mr-3 text-sm underline">Edit</button>
                       <button type="button" onClick={() => void issue(c.id, c.email)} disabled={busy} data-customer-issue={c.id} className="text-sm underline disabled:opacity-40">Issue login code</button>
@@ -553,6 +572,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
                   <tr key={a.id} className="border-t border-border align-top" data-admin-account={a.id} data-account-email={a.email}>
                     <td className="px-3 py-3">
                       <span className="font-medium">{a.email}</span>
+                      {owners.length > 1 ? <span className="block text-xs text-muted">Signed up on {ownerName(a.owner)}</span> : null}
                       {a.name ? <span className="block text-xs text-muted">{a.name}</span> : null}
                       {a.disabled ? <span className="mt-1 inline-block text-xs font-medium text-red-800">Disabled</span> : null}
                       {a.must_change_password ? <span className="mt-1 block text-xs text-muted">Must change password</span> : null}
@@ -576,7 +596,7 @@ export function CustomersPanel({ call, onSignedOut }: { call: Call; onSignedOut:
                           <span className="flex flex-wrap items-center justify-end gap-1">
                             <select value={linkFor[a.id] ?? ""} onChange={(e) => setLinkFor((m) => ({ ...m, [a.id]: e.target.value }))} data-account-link-customer={a.id} className="h-8 max-w-[10rem] rounded-md border border-border bg-bg px-2 text-xs">
                               <option value="">Customer…</option>
-                              {rows.map((c) => (
+                              {rows.filter((c) => (c.owner || "house") === (a.owner || "house")).map((c) => (
                                 <option key={c.id} value={c.id}>{c.name || c.email}</option>
                               ))}
                             </select>

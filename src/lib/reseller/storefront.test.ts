@@ -7,9 +7,9 @@ import { costMillis, priceFor } from "../usage-meter.server.ts";
 import { engineOrigin, outgoingHeaders, publicOrigin } from "../../../storefront/src/lib/forward.ts";
 
 describe("thin storefront: what the engine refuses and trusts", () => {
-  it("never serves the control panel, setup, portal or APIs through a storefront", () => {
-    for (const path of ["/setup", "/portal", "/portal/preview/x", "/api/site/v1/brand", "/Secret-Panel", "/secret-panel/api/leads"]) assert.equal(blockedForStorefront(path, "secret-panel"), true, path);
-    for (const path of ["/", "/contact", "/terms", "/made/abc", "/_serverFn/xyz", "/assets/app.js"]) assert.equal(blockedForStorefront(path, "secret-panel"), false, path);
+  it("never serves the control panel, setup or APIs through a storefront, and does serve the portal", () => {
+    for (const path of ["/setup", "/api/site/v1/brand", "/Secret-Panel", "/secret-panel/api/leads"]) assert.equal(blockedForStorefront(path, "secret-panel"), true, path);
+    for (const path of ["/", "/contact", "/terms", "/made/abc", "/_engine/fn/xyz", "/assets/app.js", "/portal", "/portal/api/me", "/portal/preview/x"]) assert.equal(blockedForStorefront(path, "secret-panel"), false, path);
     assert.equal(blockedForStorefront("/anything", ""), false);
   });
   it("only accepts a reseller's real https address for links", () => {

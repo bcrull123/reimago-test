@@ -11,6 +11,7 @@ import { equalSecret, hashCode, hashIp, hmacCheck, hmacSign, newId } from "./cry
 import { LOGIN_GENERIC, RATE_GENERIC, VERIFY_GENERIC, issueCode, redeemCode, type IssuedCode } from "./codes.ts";
 import { createAccount, getAccount, getAccountByEmail, getCustomer, getCustomerByEmail, loadOpenCodes, saveCode, touchAccountLogin, updateAccountPassword, updateCode, writeAudit } from "./db.server.ts";
 import { mailProvider, loginCodeEmail, resendConfigured } from "./mail.ts";
+import { HOUSE, portalOwner, storefrontName } from "./owner.server.ts";
 import { smsProvider, loginCodeSms, twilioConfigured } from "./sms.ts";
 
 export function portalSessionProblem(): string | null {
@@ -167,6 +168,16 @@ export function csrfOk(request: Request): boolean {
   }
   if (!from) return false;
   if (requestHosts(request).has(from)) return true;
+  // Through a reseller's storefront the browser's Origin is the reseller's own domain, which the storefront
+  // reports with its site key (x-wl-public-base; a visitor cannot set that header).
+  if (request.headers.get("x-wl-site-key")) {
+    const base = request.headers.get("x-wl-public-base") ?? "";
+    try {
+      if (base && normalizeHost(new URL(base).host) === from) return true;
+    } catch {
+      /* fall through */
+    }
+  }
   // Host rewritten to *.vercel.app (documented Grok Build / Vercel behavior):
   // still accept the browser Origin if it is this app's public hostname.
   if (configuredPublicHosts().has(from)) return true;
@@ -200,6 +211,8 @@ export async function requestLoginCode(opts: {
   origin: string;
   /** Admin-issued: return the code once. Never tell the public visitor. */
   admin?: boolean;
+  /** Admin-issued for a reseller's customer: that customer's owner (the control panel is not on a storefront). */
+  owner?: string;
 }): Promise<SendCodeResult> {
   const problem = portalSessionProblem();
   if (problem) return { ok: false, error: problem, status: 503 };
@@ -207,7 +220,8 @@ export async function requestLoginCode(opts: {
   if (hit(`code-ip:${hashIp(opts.ip)}`, opts.admin ? 30 : 10, HOUR) || hit(`code-email:${email}`, opts.admin ? 20 : 5, HOUR)) {
     return { ok: false, error: RATE_GENERIC, status: 429 };
   }
-  const customer = await getCustomerByEmail(email).catch(() => undefined);
+  const customer = await getCustomerByEmail(email, opts.owner).catch(() => undefined);
+  const fromName = await storefrontName();
   if (!customer) {
     if (opts.admin) return { ok: false, error: "No customer with that email.", status: 404 };
     // Same message as a success — no enumeration.
@@ -229,10 +243,10 @@ export async function requestLoginCode(opts: {
     const sent = await smsProvider().send(customer.phone, loginCodeSms(code, customer.name || "your site"));
     if (!sent.ok && sent.configured) {
       // Fall back to email if possible, still without enumerating.
-      if (resendConfigured()) await mailProvider().send({ to: customer.email, subject: "Your sign-in code", text: loginCodeEmail(code, customer.name || "your site") });
+      if (resendConfigured()) await mailProvider().send({ to: customer.email, subject: "Your sign-in code", text: loginCodeEmail(code, customer.name || "your site"), fromName });
     }
   } else if (resendConfigured()) {
-    await mailProvider().send({ to: customer.email, subject: "Your sign-in code", text: loginCodeEmail(code, customer.name || "your site") });
+    await mailProvider().send({ to: customer.email, subject: "Your sign-in code", text: loginCodeEmail(code, customer.name || "your site"), fromName });
   } else {
     // No email provider: still issue the code (admin can send it). Public message stays generic.
     console.info("[portal] login code issued but email is not configured (RESEND_API_KEY missing)");
@@ -287,12 +301,15 @@ export async function verifyLoginCode(opts: { email: string; code: string; ip: s
 }
 
 export async function resolveActor(session: PortalSession): Promise<{ accountId?: string; customerId?: string; mustChange: boolean; disabled: boolean; email: string; name: string } | undefined> {
+  // A sign-in belongs to one owner (a reseller, or the engine's own site) and is only valid on that owner's site.
+  const owner = await portalOwner();
   if (session.typ === "account" && session.accountId) {
     const acc = await getAccount(session.accountId);
-    if (!acc) return undefined;
+    if (!acc || (acc.owner ?? HOUSE) !== owner) return undefined;
+    const linked = acc.customer_id ? await getCustomer(acc.customer_id) : undefined;
     return {
       accountId: acc.id,
-      customerId: acc.customer_id || undefined,
+      customerId: linked && (linked.owner ?? HOUSE) === owner ? linked.id : undefined,
       mustChange: acc.must_change_password,
       disabled: acc.disabled,
       email: acc.email,
@@ -301,7 +318,7 @@ export async function resolveActor(session: PortalSession): Promise<{ accountId?
   }
   if (session.customerId) {
     const row = await getCustomer(session.customerId);
-    if (!row) return undefined;
+    if (!row || (row.owner ?? HOUSE) !== owner) return undefined;
     return { customerId: row.id, mustChange: false, disabled: false, email: row.email, name: row.name };
   }
   return undefined;

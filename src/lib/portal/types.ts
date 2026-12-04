@@ -20,6 +20,8 @@ export const FORBIDDEN_REMOTE = [".htaccess", "cgi-bin", ".htpasswd"];
 export type PortalLoginMode = "password" | "code";
 
 export type AccountPublic = {
+  /** Who this login belongs to: a reseller's site id, or "house" (the engine's own storefront). */
+  owner?: string;
   id: string;
   name: string;
   email: string;
@@ -37,6 +39,8 @@ export type RequestStatus = "received" | "preview" | "approved" | "published" | 
 export type VersionKind = "baseline" | "preview" | "published" | "backup" | "import";
 
 export type CustomerPublic = {
+  /** Who this customer belongs to: a reseller's site id, or "house" (the engine's own storefront). */
+  owner?: string;
   id: string;
   name: string;
   email: string;

@@ -7,8 +7,8 @@
  * Nothing about the product lives on the storefront, so it never needs updating.
  *
  * `storefrontFor` is called once per request (src/start.ts). No header → undefined → the engine's own site.
- * A wrong, paused or revoked key → a plain refusal. The control panel, setup, portal and the server-to-server
- * API are never reachable through a storefront.
+ * A wrong, paused or revoked key → a plain refusal. The control panel, setup and the server-to-server API are
+ * never reachable through a storefront. The customer portal is, scoped to that storefront's own customers.
  */
 import type { SiteContext } from "./context.server.ts";
 import { publicBrand } from "./sites.ts";
@@ -35,11 +35,13 @@ export function cleanStorefrontBase(raw: string | null): string {
   }
 }
 
-/** Paths a storefront visitor can never reach: the engine's control panel, setup, customer portal and its APIs. */
+/** Paths a storefront visitor can never reach: the engine's control panel, setup and its server-to-server APIs. */
 export function blockedForStorefront(pathname: string, adminPath: string | undefined): boolean {
   const first = pathname.split("/").filter(Boolean)[0]?.toLowerCase() ?? "";
   if (!first) return false;
-  if (first === "setup" || first === "portal" || first === "api") return true;
+  // The customer portal IS served through a storefront since r41: every customer belongs to one owner
+  // (src/lib/portal/owner.server.ts), and a storefront request only ever sees its own.
+  if (first === "setup" || first === "api") return true;
   const admin = (adminPath ?? "").replace(/^\/+|\/+$/g, "").toLowerCase();
   return Boolean(admin) && first === admin;
 }
