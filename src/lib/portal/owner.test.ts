@@ -44,7 +44,7 @@ test("a sign-in made on one reseller's site is not a sign-in anywhere else", asy
   _resetRateLimits();
   const email = "sam@example.com";
   const password = "correct horse battery 9!";
-  const made = await runAsSite(reimago, () => registerAccount({ name: "Sam", email, password, confirm: password, ip: "203.0.113.9", secure: false }));
+  const made = await runAsSite(reimago, () => registerAccount({ name: "Sam", email, password, confirm: password, marketingConsent: false, marketingConsentText: "", marketingConsentVersion: "", ip: "203.0.113.9", secure: false }));
   assert.equal(made.ok, true);
   // The account exists for Reimago only.
   assert.ok(await runAsSite(reimago, () => getAccountByEmail(email)));
