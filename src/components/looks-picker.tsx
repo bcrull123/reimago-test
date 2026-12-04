@@ -309,9 +309,13 @@ export function LooksPicker({
                     </span>
                   ) : null}
                 </div>
-                {look.writtenBy ? (
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted" data-written-by={look.writtenBy}>
-                    Written by {look.writtenBy}
+                {look.writtenBy || look.directedBy ? (
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted" data-written-by={look.writtenBy} data-directed-by={look.directedBy}>
+                    {look.directedBy && look.writtenBy === look.directedBy
+                      ? `Designed and written by ${look.directedBy}`
+                      : look.directedBy
+                        ? `Designed by ${look.directedBy}${look.writtenBy ? ` · written by ${look.writtenBy}` : ""}`
+                        : `Written by ${look.writtenBy}`}
                   </p>
                 ) : null}
                 {look.mood ? <p className="text-sm leading-relaxed text-muted">{look.mood}</p> : null}

@@ -32,7 +32,7 @@ import { heroSuitability, matchScraped, placeOf, webQueries, type PhotoCredit } 
 import { findGooglePhotos, photoSearchEnabled } from "@/lib/preview/google-photo.server";
 import { cleanImageQueries, defaultImageQueries } from "@/lib/preview/photo-queries";
 import type { TemporaryPhoto } from "@/lib/preview/google-photo";
-import { arrangeSections, diversifyDirections, lookSignature, photoRank } from "@/lib/preview/look-variety";
+import { STYLE_PLAN, arrangeSections, diversifyDirections, lookSignature, photoRank } from "@/lib/preview/look-variety";
 import { findWebPhotos, webPhotosEnabled } from "@/lib/preview/web-photo.server";
 import type { Photo } from "@/lib/preview/images.server";
 import { imagePrompt, isCivic, sceneFor } from "@/lib/preview/image-prompts";
@@ -320,6 +320,8 @@ export async function directionsFor(
   variation = 0,
   opts: { seed?: number; previous?: PreviousRound } = {},
 ): Promise<{ directions: DesignDirection[]; note?: string; mock: boolean }> {
+  // Claude art-directs its own card (r34); asked alongside the main art director so the step takes no longer.
+  const claudeLook = claudeAvailable() ? claudeDirection(facts, variation, opts.previous).catch(() => undefined) : Promise.resolve(undefined);
   const result = await rawDirections(facts, variation, opts);
   const prev = opts.previous;
   let directions = result.directions;
@@ -335,10 +337,67 @@ export async function directionsFor(
   const diverse = enforceDiversity(directions, facts, { seed: opts.seed ?? 0 });
   directions = diverse.directions.map((d) => ({ ...d, mood: finalizeBlurb(d.mood) }));
   directions = assignWriters(directions, claudeAvailable());
+  // Claude's own direction replaces the fixed template on its card. A themed or period request ("scary", "late
+  // 90s") is already forced onto every look above, so the template stays in that case.
+  const mine = directions.findIndex((d) => d.writer === "claude");
+  const own = mine >= 0 && !directions[mine]!.era && !detectTheme(facts) ? await claudeLook : undefined;
+  if (own) {
+    directions = directions.map((d, i) => (i === mine ? { ...own, id: d.id, writer: "claude" as const, directedBy: "Claude" as const } : d));
+    console.info(`[looks] Claude directed card ${mine + 1}: “${own.name}” ${own.archetype}/${own.heroStyle} ${own.palette.primary} on ${own.palette.background} · ${own.fonts.heading} / ${own.fonts.body}`);
+  }
   for (const line of diverse.log) console.info(`[diversity] ${line}`);
   console.info(`[looks] round${prev?.names.length ? " (regenerated)" : ""}: ${directions.map((d) => `“${d.name}” ${d.archetype}/${d.heroStyle}`).join(" · ")}${prev?.names.length ? ` · previous round: ${prev.names.map((n, i) => `“${n}” ${prev.archetypes[i] ?? ""}/${prev.heroStyles[i] ?? ""}`).join(" · ")}` : ""}`);
   console.info(`[stage] art-direction ${directions.length} looks: ${directions.map((d, i) => `“${d.name}” ${d.archetype}/${d.heroStyle ?? d.hero}${d.era ? ` era=${d.era}` : ""}`).join(" · ")}`);
   return { ...result, directions };
+}
+
+const CLAUDE_HERO_STYLES = ["caption", "cinematic", "collage", "poster", "panorama", "framed"] as const;
+const TAKEN_NAMES = /^(your site,? improved|dark premium|sunlit cut|custom design)$/i;
+
+/**
+ * Claude's own design direction for its card: its concept, palette, type, hero treatment and headline, chosen
+ * freely from what the renderer can draw. Undefined on any failure (the card then keeps the fixed template).
+ */
+export async function claudeDirection(facts: SiteFacts, variation = 0, previous?: PreviousRound): Promise<DesignDirection | undefined> {
+  const raw = await chatJson<Record<string, unknown>>({
+    provider: "claude",
+    model: claudeModel(),
+    temperature: 1,
+    maxTokens: 2500,
+    timeoutMs: 40_000,
+    retry: false,
+    messages: [
+      {
+        role: "system",
+        content: `You are the creative director for ONE of three homepage designs a small business will choose between. The other two cards are already decided: (1) a faithful refresh of their current site in their own colors, and (2) "Dark Premium", a near-black cinematic look with a warm gold accent. Yours is the third card and it is entirely your call. Make the design YOU believe is best for this business and its customers: distinctive, confident, something the owner would remember and choose. It must not be dark like card 2 and must not look like a default template. Use color with conviction.
+Return ONLY one JSON object:
+{"name": a 2-3 word style name for the card (Title Case, no business name),
+ "mood": 1-2 sentences for the card describing how the site feels,
+ "rationale": 1 sentence on why it fits this business,
+ "archetype": one of ${JSON.stringify(ARCHETYPES.filter((a) => a !== "dark-premium"))},
+ "palette": {"primary": "#hex", "accent": "#hex", "background": "#hex", "surface": "#hex", "text": "#hex", "muted": "#hex"} (your own colors; text must read clearly on background and on surface; primary is the main brand color for buttons and highlights),
+ "fonts": {"heading": one of ${JSON.stringify(DISPLAY_FONTS)}, "body": one of ${JSON.stringify(TEXT_FONTS)}},
+ "heroStyle": "caption" (text on a light panel beside a captioned photo) | "cinematic" (full-bleed photo, strong side overlay) | "collage" (photo in a tilted rounded frame on color blocks, with a stamp) | "poster" (full-bleed photo, giant centered headline at the bottom) | "panorama" (big type first, a wide photo strip under it) | "framed" (large photo left, copy on a card overlapping it),
+ "buttons": "pill"|"square"|"outline", "radius": "sharp"|"soft"|"round", "footer": "columns"|"minimal"|"statement",
+ "motifs": 1-3 of ["grain","thin-rules","oversized-numbers","diagonal-cuts","soft-blobs","underline-marks","grid-lines","glow","outlined-type","stamp-badges"],
+ "imagery": art direction for the photography in one sentence,
+ "heroSubject": what the hero photograph shows, concretely (no text, signs or logos in the scene),
+ "featureScene": what a second supporting photograph shows,
+ "headline": the hero headline, 3-7 words, specific to this business, may emphasize ONE word with *asterisks*}
+${ARCHETYPE_GUIDE}
+Rules:
+- The headline and mood must not invent facts: no years, awards, prices, guarantees or statistics that are not in the facts.
+- If brand colors are given you may keep, reinterpret or depart from them; the result should still sit well beside their logo.${previous?.names.length ? `\n- The owner already saw these looks and asked for a change: ${previous.names.join(", ")}. Yours must be visibly different from them.` : ""}${variation ? `\n- Variation ${variation}: take a clearly different direction from an obvious first idea.` : ""}${requestBlock(facts)}`,
+      },
+      { role: "user", content: JSON.stringify(factsForPrompt(facts)) },
+    ],
+  });
+  const d = normalizeDirection(raw, 2, facts);
+  if (d.archetype === "dark-premium") return undefined;
+  const style = CLAUDE_HERO_STYLES.find((h) => h === d.heroStyle) ?? "framed";
+  const plan = STYLE_PLAN[style];
+  const name = TAKEN_NAMES.test(d.name) || !d.name ? "Claude’s Pick" : d.name;
+  return { ...d, name, heroStyle: style, hero: plan.hero, header: plan.header, layout: plan.layout, ai: true, improved: undefined, custom: undefined, era: undefined };
 }
 
 /**

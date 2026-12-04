@@ -205,6 +205,7 @@ export const previewLook = createServerFn({ method: "POST" })
         mock: site.mock,
         thumbs: thumbsOf(site),
         writtenBy: site.design?.writtenBy,
+        directedBy: site.design?.directedBy,
         // Improved uses a library homepage by design (ai may be false with no
         // error). Only a real AI failure becomes a card note, and it is friendly.
         aiError: visitorAiError({ mock: site.mock, error: aiError }),

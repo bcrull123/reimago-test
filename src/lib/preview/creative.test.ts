@@ -215,5 +215,6 @@ describe("r32: one look written by Claude", () => {
     assert.equal(normalizeDirection({ archetype: "bold-photo", writer: "claude" }, 2, facts).writer, "claude");
     assert.equal(normalizeDirection({ archetype: "bold-photo", writer: "someone-else" }, 2, facts).writer, undefined);
     assert.equal(normalizeDirection({ archetype: "bold-photo", writtenBy: "Claude" }, 2, facts).writtenBy, "Claude");
+    assert.equal(normalizeDirection({ archetype: "bold-photo", directedBy: "Claude" }, 2, facts).directedBy, "Claude");
   });
 });

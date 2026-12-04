@@ -1298,3 +1298,10 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - **A mood is not a subject.** `isFoodMoodOnly` (`owner-request.ts`): on a food site that has its own photos, a subject made only of general food and appearance words is dropped, so the normal path runs (the business's own photos first, all gated). A named thing ("salsa", "the brick oven") is still searched.
 - **Free-license photos are gated on that branch too.** `gateWebPhotos` (`builder.server.ts`): in color, on-topic, and rated at least `HERO_BAR` for this business by vision; with no vision none are used. Looks left without a real photo get an AI photo, as before.
 - r32's Claude writer worked on the live site (the card read "Written by Claude").
+
+### Round 34: Claude art-directs its own card
+
+- Until now cards 2 and 3 were fixed templates ("Dark Premium", "Sunlit Cut": set palette, fonts, hero and headline in `site-improved.ts` / `look-diversity.ts`); the AI art director's choices were overwritten for both. Claude only wrote the words on card 3.
+- With `ANTHROPIC_API_KEY` set, `claudeDirection` (`builder.server.ts`) asks Claude for its own direction for card 3: a style name, mood, palette, fonts, hero treatment (caption, cinematic, collage, poster, panorama, framed), buttons, corners, footer, motifs, photo direction and headline. It runs alongside the main art-director call. `normalizeDirection` keeps it within what the renderer draws and fixes unreadable color pairs; hero, header and section recipe follow the chosen treatment (`STYLE_PLAN`).
+- The card shows "Designed and written by Claude". If the direction call fails, comes back dark like card 2, or the owner asked for a theme or period style (already forced onto every look), card 3 stays Sunlit Cut and is still written by Claude.
+- The card's name is now Claude's own, so anything that keyed on the name "Sunlit Cut" for card 3 does not apply to it; it uses the general renderer. Checked by rendering two stand-in directions (collage and poster) in a browser; not run against the live Anthropic API from the sandbox.

@@ -305,6 +305,7 @@ export function normalizeDirection(raw: unknown, index: number, facts: Pick<Site
     featureScene: clip(r.featureScene ?? r.feature_scene, 300) || undefined,
     ai: r.ai === true ? true : undefined,
     writer: r.writer === "claude" ? "claude" : undefined,
+    directedBy: r.directedBy === "Claude" ? "Claude" : undefined,
     writtenBy: r.writtenBy === "Claude" || r.writtenBy === "Grok" ? r.writtenBy : undefined,
     motifs: unique.length ? unique : preset.motifs,
     radius: oneOf(r.radius, ["sharp", "soft", "round"] as const, preset.radius),
