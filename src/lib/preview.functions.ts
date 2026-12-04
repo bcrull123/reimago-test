@@ -254,6 +254,8 @@ export const previewImagine = createServerFn({ method: "POST" })
       const { readSite, saveSite } = await import("./pages.server");
       const site = await readSite(data.id);
       if (!site || site.version !== 3 || !site.design?.custom) return { ok: false, error: "That look was not found on this server. Run the site again." };
+      // Claude's card is Claude's own design: no Imagine mockup to copy from.
+      if (site.design.directedBy === "Claude") return { ok: true, note: "Claude designs this page from its own plan" };
       const { imagineMockup, customStepBudgetMs, prepareCustomPhotos } = await import("./preview/custom-design.server");
       // The template's hero (the business's own photo first) becomes the custom page's @img:hero.
       if (await prepareCustomPhotos(site)) await saveSite(site);
@@ -266,6 +268,44 @@ export const previewImagine = createServerFn({ method: "POST" })
     } catch (error) {
       console.error("[imagine] step failed", error instanceof Error ? error.message : error);
       return { ok: true, note: "Grok Imagine failed this time" };
+    }
+  });
+
+/**
+ * Claude's from-scratch card, after its homepage: the pages one level under it, written by Claude in the same
+ * design (r35). Runs on its own request so the cards do not wait for it; a page that fails stays a template page.
+ */
+export const previewCustomPages = createServerFn({ method: "POST" })
+  .validator((input: { id?: string }) => {
+    const id = typeof input?.id === "string" ? input.id.trim() : "";
+    if (!/^[a-f0-9]{16}$/.test(id)) throw new Error("That look was not found. Run the site again.");
+    return { id };
+  })
+  .handler(async ({ data }): Promise<PreviewStepResult<{ built: string[]; failed: string[] }>> => {
+    const relayed = await (await import("./reseller/relay.server")).relayToMaster("previewCustomPages", data);
+    if (relayed) return relayed.value as never;
+    (await import("./env.server")).logKeyPresenceOnce();
+    if (await limited("custompages", 30)) return { ok: false, error: "Too many previews from this network in the last hour. Try again shortly." };
+    try {
+      const { readSite, saveSite } = await import("./pages.server");
+      const site = await readSite(data.id);
+      if (!site || site.version !== 3 || !site.custom || site.design?.directedBy !== "Claude") return { ok: true, built: [], failed: [] };
+      const { designCustomPages, customStepBudgetMs } = await import("./preview/custom-design.server");
+      const made = await designCustomPages(site, Date.now() + customStepBudgetMs());
+      const slugs = Object.keys(made.built);
+      if (slugs.length) {
+        // The owner may have edited or chosen the look meanwhile: add the pages to the newest stored copy.
+        const fresh = (await readSite(data.id)) ?? site;
+        if (fresh.custom && !fresh.design?.custom?.failed) {
+          fresh.pages = fresh.pages.map((p) => (made.built[p.slug] ? { ...p, custom: made.built[p.slug] } : p));
+          await saveSite(fresh);
+        }
+      }
+      console.info(`[scratch] inner pages for ${data.id}: ${slugs.length} built (${slugs.join(", ") || "none"})${Object.keys(made.failed).length ? ` · not built: ${Object.entries(made.failed).map(([k, v]) => `${k} (${v})`).join("; ").slice(0, 400)}` : ""}`);
+      return { ok: true, built: slugs, failed: Object.keys(made.failed) };
+    } catch (error) {
+      console.error("[scratch] inner pages failed", error instanceof Error ? error.message : error);
+      return { ok: true, built: [], failed: [] };
     }
   });
 
@@ -446,6 +486,8 @@ export const previewRefine = createServerFn({ method: "POST" })
           archetype: design.archetype,
           palette: site.palette,
           fonts: design.fonts,
+          writtenBy: design.writtenBy,
+          directedBy: design.directedBy,
           images: { generated: images.filter((img) => img.source === "generated").length, photos },
           mock: site.mock,
           thumbs: thumbsOf(site),

@@ -3,7 +3,7 @@
  * HTML + CSS; we sanitize and validate it, give Grok one repair pass, and fall back to the template look when it
  * is still broken. Logs start with [design]. Pure parts (prompts, sanitizer, validator): custom-design.ts.
  */
-import { aiAvailable, aiModel, chatJson, generateImage, imageModelInfo, imageProvider, isMockMode, type ContentPart } from "@/lib/ai-provider.server";
+import { aiAvailable, aiModel, chatJson, claudeAvailable, claudeModel, generateImage, imageModelInfo, imageProvider, isMockMode, type ContentPart } from "@/lib/ai-provider.server";
 import { customQualityProblems, pickBestSitePhoto, polishedScratchLayout, sampleHeroSubject } from "./custom-quality";
 import {
   CUSTOM_NAME,
@@ -16,6 +16,8 @@ import {
   cleanFontName,
   designPrompt,
   editPrompt,
+  innerPagePrompt,
+  innerPageProblems,
   fallbackBrief,
   repairPrompt,
   sanitizeCss,
@@ -522,6 +524,8 @@ export async function designCustom(site: StoredSite, deadline: number, mockup?: 
   }
   const colorsText = colors ? mockupColorsText(colors) : undefined;
   const mockupPart: ContentPart | undefined = mockupUri ? { type: "image_url", image_url: { url: mockupUri, detail: "high" } } : undefined;
+  // Claude's card (r35): Claude writes the page it planned, with no mockup and no template in between.
+  const byClaude = site.design?.directedBy === "Claude" && claudeAvailable();
   let rawAssets: unknown;
   const ask = async (prompt: { system: string; user: string }, label: string): Promise<Draft | undefined> => {
     const left = deadline - Date.now();
@@ -532,10 +536,12 @@ export async function designCustom(site: StoredSite, deadline: number, mockup?: 
     const t = Date.now();
     try {
       const raw = await chatJson<Record<string, unknown>>({
-        model: fromMockup ? process.env.PREVIEW_VISION_MODEL || aiModel() : aiModel(),
-        temperature: fromMockup ? 0.4 : 0.8,
-        maxTokens: 16_000,
-        timeoutMs: Math.min(fromMockup ? BUILD_MS() : 75_000, left - 4000),
+        model: byClaude ? claudeModel() : fromMockup ? process.env.PREVIEW_VISION_MODEL || aiModel() : aiModel(),
+        provider: byClaude ? "claude" : undefined,
+        temperature: byClaude ? 1 : fromMockup ? 0.4 : 0.8,
+        maxTokens: byClaude ? 24_000 : 16_000,
+        // A whole page takes Claude longer than a template fill; it gets most of the step.
+        timeoutMs: Math.min(byClaude ? 125_000 : fromMockup ? BUILD_MS() : 75_000, left - 4000),
         deadline,
         retry: false,
         reasoningEffort: "high",
@@ -556,7 +562,7 @@ export async function designCustom(site: StoredSite, deadline: number, mockup?: 
   };
   let first = await ask(fromMockup ? mockupBuildPrompt(ctx, brief, colorsText, artReady) : designPrompt(ctx, brief), `“${brief.concept}” ${fromMockup ? "build from mockup" : "draft"}`);
   const madeArt = await artJob;
-  if (!first) return { reason: "Grok did not return a page in time" };
+  if (!first) return { reason: `${byClaude ? "Claude" : "Grok"} did not return a page in time` };
   // Planned art that failed: its tags are dropped; a failed hero artwork -> Google Images, the last resort.
   const missing = planned.map((p) => p.name).filter((n) => !madeArt.includes(n));
   if (sigHero && madeArt.includes("hero") && site.images?.hero) {
@@ -770,10 +776,12 @@ export async function editCustom(site: StoredSite, palette: SitePalette, request
   const deadline = Date.now() + 80_000;
   const t = Date.now();
   try {
+    const byClaude = site.design?.directedBy === "Claude" && claudeAvailable();
     const raw = await chatJson<Record<string, unknown>>({
-      model: aiModel(),
+      model: byClaude ? claudeModel() : aiModel(),
+      provider: byClaude ? "claude" : undefined,
       temperature: 0.4,
-      maxTokens: 16_000,
+      maxTokens: byClaude ? 24_000 : 16_000,
       timeoutMs: 75_000,
       deadline,
       retry: false,
@@ -799,6 +807,66 @@ export async function editCustom(site: StoredSite, palette: SitePalette, request
     console.info(`[design] edit failed (${error instanceof Error ? error.message.slice(0, 120) : "error"}); colors retuned only`);
     return { design: base, palette, how: "colors retuned (the AI edit failed)" };
   }
+}
+
+/**
+ * The from-scratch site's inner pages (r35): one level under the homepage, each written by the model that built
+ * the homepage, in the same design. Pages that fail stay as they were (template pages). Returns what was built.
+ */
+export async function designCustomPages(site: StoredSite, deadline: number): Promise<{ built: Record<string, { html: string; css: string }>; failed: Record<string, string> }> {
+  const built: Record<string, { html: string; css: string }> = {};
+  const failed: Record<string, string> = {};
+  const home = site.custom;
+  const brief = site.design?.custom?.brief;
+  if (!home || !brief || !site.plan || site.design?.directedBy !== "Claude" || !claudeAvailable()) return { built, failed };
+  const ctx = customContext(site);
+  const sctx = { pages: ctx.pages.map((p) => p.slug), cta: ctx.cta.slug, images: ctx.images.map((i) => i.name), social: ctx.social, phone: ctx.phone, email: ctx.email };
+  const f = site.facts;
+  const facts = f ? { about: f.about?.slice(0, 1500), services: f.services?.slice(0, 20), hours: f.hours, address: f.address, testimonials: f.testimonials?.slice(0, 6), pages: f.pages?.slice(0, 8).map((p) => ({ title: p.title, text: p.text?.slice(0, 1800) })) } : {};
+  const todo = site.plan.pages.filter((p) => p.slug !== "home").slice(0, 6);
+  await Promise.all(
+    todo.map(async (page, i) => {
+      // A short stagger keeps five page requests from landing on the API in the same second.
+      await new Promise((r) => setTimeout(r, i * 1500));
+      const left = deadline - Date.now();
+      if (left < 20_000) {
+        failed[page.slug] = "no time left";
+        return;
+      }
+      const t = Date.now();
+      try {
+        const prompt = innerPagePrompt(ctx, { css: home.css, html: home.html }, brief, { slug: page.slug, title: page.title, purpose: page.purpose, sections: page.sections.slice(0, 8) }, facts);
+        const raw = await chatJson<Record<string, unknown>>({
+          provider: "claude",
+          model: claudeModel(),
+          temperature: 1,
+          maxTokens: 14_000,
+          timeoutMs: Math.min(120_000, left - 4000),
+          deadline,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+        });
+        const draft = readDraft(raw);
+        const stripped: string[] = [];
+        const clean = sanitizeCustomHtml(draft.html, sctx);
+        const css = autoFixContrast(`${sanitizeCss(draft.css, sctx, stripped)}\n${clean.css}`, site.palette).css;
+        const problems = innerPageProblems(clean.html);
+        if (problems.length) {
+          failed[page.slug] = problems.join("; ");
+          console.info(`[design] inner page ${page.slug}: rejected (${failed[page.slug]}) after ${secs(Date.now() - t)}`);
+          return;
+        }
+        built[page.slug] = { html: guardedCustomHtml(clean.html, site.facts), css };
+        console.info(`[design] inner page ${page.slug}: ${clean.html.length} chars html + ${css.length} chars css by Claude in ${secs(Date.now() - t)}`);
+      } catch (error) {
+        failed[page.slug] = error instanceof Error ? error.message.slice(0, 160) : "error";
+        console.info(`[design] inner page ${page.slug} failed after ${secs(Date.now() - t)}: ${failed[page.slug]}`);
+      }
+    }),
+  );
+  return { built, failed };
 }
 
 /** Turn one template direction into the from-scratch look: one name, the brief's palette and (curated) fonts. */

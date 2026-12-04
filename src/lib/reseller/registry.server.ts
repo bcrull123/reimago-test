@@ -15,6 +15,7 @@ export async function relayedFunction(name: RelayedName): Promise<AnyFn> {
     case "previewLook":
     case "previewImagine":
     case "previewCustom":
+    case "previewCustomPages":
     case "previewRefine":
     case "previewRetryAi":
     case "previewFinish":

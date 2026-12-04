@@ -10,6 +10,7 @@ export const RELAYED = [
   "previewLook",
   "previewImagine",
   "previewCustom",
+  "previewCustomPages",
   "previewRefine",
   "previewRetryAi",
   "previewFinish",

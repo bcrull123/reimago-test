@@ -363,7 +363,7 @@ export async function claudeDirection(facts: SiteFacts, variation = 0, previous?
     provider: "claude",
     model: claudeModel(),
     temperature: 1,
-    maxTokens: 2500,
+    maxTokens: 3500,
     timeoutMs: 40_000,
     retry: false,
     messages: [
@@ -383,7 +383,9 @@ Return ONLY one JSON object:
  "imagery": art direction for the photography in one sentence,
  "heroSubject": what the hero photograph shows, concretely (no text, signs or logos in the scene),
  "featureScene": what a second supporting photograph shows,
- "headline": the hero headline, 3-7 words, specific to this business, may emphasize ONE word with *asterisks*}
+ "headline": the hero headline, 3-7 words, specific to this business, may emphasize ONE word with *asterisks*,
+ "page": {"metaphor": one sentence: the visual idea the whole homepage is built around, drawn from what this business actually does, "composition": how YOU will lay the homepage out when you build it from scratch next (grid, bands, overlaps, scale, what is big and what is small; be specific and do not describe a stock template), "typography": {"heading": ANY Google Fonts family you want for headings, "body": ANY Google Fonts family for text, "notes": how the type is used}, "motion": one CSS-only motion idea, "illustration": what you will draw with inline SVG or CSS}}
+After this you will write the whole homepage yourself as HTML and CSS from that "page" plan; the fields above it are only the safety net if that page cannot be used.
 ${ARCHETYPE_GUIDE}
 Rules:
 - The headline and mood must not invent facts: no years, awards, prices, guarantees or statistics that are not in the facts.
@@ -397,7 +399,14 @@ Rules:
   const style = CLAUDE_HERO_STYLES.find((h) => h === d.heroStyle) ?? "framed";
   const plan = STYLE_PLAN[style];
   const name = TAKEN_NAMES.test(d.name) || !d.name ? "Claude’s Pick" : d.name;
-  return { ...d, name, heroStyle: style, hero: plan.hero, header: plan.header, layout: plan.layout, ai: true, improved: undefined, custom: undefined, era: undefined };
+  // The from-scratch page (r35): Claude's own plan for a homepage it then writes itself (custom-design.server.ts).
+  const { cleanBrief, fallbackBrief } = await import("@/lib/preview/custom-design");
+  const page = (raw.page && typeof raw.page === "object" ? raw.page : {}) as Record<string, unknown>;
+  const fallback = fallbackBrief(heroBrief(facts).category, facts.name, d.palette);
+  const cleaned = cleanBrief({ ...page, concept: name, mood: d.mood, headline: d.headline.replace(/\*/g, ""), palette: d.palette }, fallback);
+  const scratch = typeof page.composition === "string" && page.composition.trim().length > 20;
+  const custom = scratch ? { brief: { ...cleaned, concept: name, palette: d.palette, by: "ai" as const } } : undefined;
+  return { ...d, name, heroStyle: style, hero: plan.hero, header: plan.header, layout: plan.layout, ai: true, improved: undefined, custom, era: undefined };
 }
 
 /**
@@ -928,7 +937,8 @@ export async function buildLook(
   // The Custom Design look with Grok Imagine on: its imagery comes from the site's own assets (photos, signature
   // graphic, logo) recomposed by Imagine, then Imagine art; Google Images only as a last resort (previewCustom).
   // So this look takes the site's own passing photos here and nothing from Google, the web or a plain AI photo.
-  const imagineFirst = Boolean(design.custom) && (await import("@/lib/preview/custom-design.server")).imagineDesignEnabled();
+  // Claude's from-scratch card keeps the normal photo rules (the business's own photos first), not Imagine-first art.
+  const imagineFirst = Boolean(design.custom) && design.directedBy !== "Claude" && (await import("@/lib/preview/custom-design.server")).imagineDesignEnabled();
   const IMAGINE_NOTE = "Custom Design: Grok Imagine makes this look's imagery from your site's own assets (no Google Images)";
   const keepSubject = want.intent === "keep" ? want.subject : undefined;
   let kept: StoredImage | undefined;

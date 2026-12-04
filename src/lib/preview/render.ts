@@ -19,6 +19,8 @@ export type StoredPage = {
   sections?: Section[];
   /** True while the page has not been built yet (homepage-only looks). */
   pending?: boolean;
+  /** A from-scratch inner page (r35): its own <main> and extra CSS, shown inside the from-scratch homepage's header, footer and CSS. */
+  custom?: { html: string; css: string };
 };
 
 export type PolishInfo = {
@@ -202,6 +204,16 @@ function renderSitePageInner(site: StoredSite, slug: string, options?: RenderOpt
   if (slug === "home" && v3 && site.custom && !site.design?.custom?.failed && !page.pending) {
     return customDocument(site, site.custom, { ribbon: options?.ribbon === false ? "" : ribbon, logoOn, hasLogo, link, year: new Date(site.createdAt).getFullYear(), options });
   }
+  // A from-scratch inner page: the homepage's own header, footer and CSS around this page's <main>.
+  if (slug !== "home" && v3 && site.custom && !site.design?.custom?.failed && page.custom) {
+    const shell = customShell(site.custom.html);
+    if (shell) {
+      const form = slug === "contact" ? `<section class="rx-contact">${contactFormHtml(site).replace(/^<section[^>]*>|<\/section>$/g, "")}</section>` : "";
+      const main = /<\/main>/i.test(page.custom.html) ? page.custom.html.replace(/<\/main>/i, `${form}</main>`) : `${page.custom.html}${form}`;
+      const inner = { ...site.custom, html: `${shell.header}\n${main}\n${shell.footer}`, css: `${site.custom.css}\n${page.custom.css}\n${CUSTOM_FORM_CSS}` };
+      return customDocument(site, inner, { ribbon: options?.ribbon === false ? "" : ribbon, logoOn, hasLogo, link, year: new Date(site.createdAt).getFullYear(), options, title: page.title });
+    }
+  }
 
   let body: string;
   if (page.pending) body = pendingBody(site, page);
@@ -304,11 +316,23 @@ ${footer}
 </html>`;
 }
 
+/** The header and footer of a from-scratch homepage, reused around its inner pages. */
+export function customShell(html: string): { header: string; footer: string } | undefined {
+  const header = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0];
+  const at = html.toLowerCase().lastIndexOf("<footer");
+  const end = html.toLowerCase().lastIndexOf("</footer>");
+  if (!header || at < 0 || end < at) return undefined;
+  return { header, footer: html.slice(at, end + 9) };
+}
+
+/** Plain, palette-driven styling for our own contact form when it sits on a from-scratch page. */
+const CUSTOM_FORM_CSS = `.rx-contact{max-width:720px;margin:0 auto;padding:clamp(2rem,6vw,4rem) 1.25rem}.rx-contact h2{font-family:var(--font-heading);margin:.2em 0}.rx-contact .eyebrow{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}.rx-contact .muted{color:var(--muted)}.rx-contact form{display:grid;gap:1rem;margin-top:1.25rem}.rx-contact .two{display:grid;gap:1rem;grid-template-columns:1fr 1fr}.rx-contact label{display:grid;gap:.35rem;font-size:.9rem;color:var(--text)}.rx-contact input,.rx-contact textarea{font:inherit;padding:.75rem .9rem;border:1px solid color-mix(in srgb,var(--text) 25%,transparent);border-radius:8px;background:var(--surface);color:var(--text);width:100%}.rx-contact textarea{min-height:8rem}.rx-contact .hp{position:absolute;left:-9999px}.rx-contact button{font:inherit;font-weight:600;min-height:44px;padding:.8rem 1.4rem;border:0;border-radius:8px;background:var(--primary);color:var(--on-primary);cursor:pointer}@media (max-width:640px){.rx-contact .two{grid-template-columns:1fr}}`;
+
 /** The from-scratch homepage: our ribbon, Grok's (sanitized) page, then our legal/photo-credit line. */
 function customDocument(
   site: StoredSite,
   custom: CustomDesign,
-  o: { ribbon: string; logoOn: (surface: string) => string; hasLogo: boolean; link: (to: string) => string; year: number; options?: RenderOptions },
+  o: { ribbon: string; logoOn: (surface: string) => string; hasLogo: boolean; link: (to: string) => string; year: number; options?: RenderOptions; title?: string },
 ): string {
   const brand = (surface: "light" | "dark") =>
     o.hasLogo ? o.logoOn(surface === "dark" ? darkSurface(site.palette) : site.palette.background) : `<span class="wordmark">${escapeHtml(site.name)}</span>`;
@@ -321,7 +345,7 @@ function customDocument(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${escapeHtml(site.name)}</title>
+<title>${o.title ? `${escapeHtml(o.title)} · ` : ""}${escapeHtml(site.name)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${escapeHtml(fonts)}">
@@ -336,7 +360,7 @@ ${site.design?.tune ? `<style>${customTuneCss(site.design.tune)}</style>` : ""}
 <body class="custom-look">
 ${o.ribbon ? `<div class="preview-ribbon">${o.ribbon}</div>` : ""}
 ${body}
-<div class="rx-legal"><span>© ${o.year} ${escapeHtml(site.name)}</span>${photoCredit(site)}<span>Preview by Reimago · designed from scratch (“${escapeHtml(custom.brief.concept)}”)</span></div>
+<div class="rx-legal"><span>© ${o.year} ${escapeHtml(site.name)}</span>${photoCredit(site)}<span>${site.design?.directedBy === "Claude" ? "Designed and built from scratch by Claude" : "Preview by Reimago · designed from scratch"} (“${escapeHtml(custom.brief.concept)}”)</span></div>
 </body>
 </html>`;
 }

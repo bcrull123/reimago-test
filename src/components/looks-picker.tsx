@@ -380,7 +380,7 @@ export function LooksPicker({
                   <p className={`text-[11px] leading-snug ${look.custom.status === "fallback" ? "text-amber-800" : "text-muted"}`} data-look-custom={look.custom.status} data-look-custom-source={look.custom.source ?? ""}>
                     {look.custom.status === "fallback"
                       ? look.custom.note
-                      : `${look.custom.source === "imagine" ? "Designed by Grok Imagine, built by Grok" : "Designed from scratch by Grok"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
+                      : `${look.directedBy === "Claude" ? "Designed and built from scratch by Claude" : look.custom.source === "imagine" ? "Designed by Grok Imagine, built by Grok" : "Designed from scratch by Grok"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
                   </p>
                 ) : null}
                 {look.trace && (look.trace.request.note || look.trace.request.feedback.length) ? (

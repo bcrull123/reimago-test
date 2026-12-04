@@ -222,6 +222,8 @@ async function claudeText(options: ChatOptions): Promise<string> {
     if (options.retry === false) throw error;
     const status = error instanceof AiError ? error.status : 0;
     if (status === 408 || status === 413 || (status && status !== 429 && status < 500)) throw error;
+    // Rate limited: a short pause before the one retry (several pages of a site can be asked for at once).
+    if (status === 429) await new Promise((r) => setTimeout(r, 6000));
     return call();
   }
 }

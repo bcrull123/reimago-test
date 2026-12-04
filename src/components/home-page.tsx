@@ -13,7 +13,7 @@ import { bareHost, briefForFacts, emptyNewSite, extraLeadFields, newSiteProblem,
 import { checkSiteReachable, recordRenderTime, renderAverage } from "@/lib/preview.functions";
 import { ProgressRing, RotatingStatus } from "@/components/progress-ring";
 import { statusLines } from "@/lib/status-copy";
-import { previewCustom, previewDirections, previewImagine, previewFinish, previewFromBrief, previewLook, previewRead, previewRefine, previewRetryAi, previewUploadLogo, previewUploadPhotos, savePreviewPicture } from "@/lib/preview.functions";
+import { previewCustom, previewCustomPages, previewDirections, previewImagine, previewFinish, previewFromBrief, previewLook, previewRead, previewRefine, previewRetryAi, previewUploadLogo, previewUploadPhotos, savePreviewPicture } from "@/lib/preview.functions";
 import { capturePreviewPicture, pictureFileName } from "@/lib/preview-picture";
 import { logSubmit, notifyReplyWebhook } from "@/lib/reply-webhook.functions";
 import { submitLeadDelivery } from "@/lib/formcarry.functions";
@@ -298,6 +298,8 @@ export function HomePage() {
           const reason = custom && "error" in custom && custom.error ? ` (${String(custom.error).slice(0, 140)})` : "";
           return { ...built, look: { ...built.look, custom: { concept: direction.custom.brief.concept, status: "fallback" as const, note: `The from-scratch design could not be built this time${reason}, so this card shows a template look.` } } };
         }
+        // Claude's card: its inner pages are written next, on their own request, so the cards are not held up.
+        if (direction.directedBy === "Claude") void previewCustomPages({ data: { id: built.look.id } }).catch(() => undefined);
         // The custom page's own picture line (Imagine art / the site's signature graphic) replaces the template step's.
         return { ...built, look: { ...built.look, name: custom.name, mood: custom.mood ?? built.look.mood, layout: custom.layout ?? built.look.layout, photos: custom.custom.photoLine ?? built.look.photos, custom: custom.custom, rev: (built.look.rev ?? 0) + 1 } };
       }),
