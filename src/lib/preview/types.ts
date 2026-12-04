@@ -116,6 +116,10 @@ export type DesignDirection = {
   featureScene?: string;
   /** Set when the AI art director made this direction (presets leave it unset); for the preview trace. */
   ai?: boolean;
+  /** Which AI is asked to write this look's pages (r32). Unset = the default provider. */
+  writer?: "claude";
+  /** Which AI actually wrote the homepage, for the card ("Written by Claude"). Unset when the section library did. */
+  writtenBy?: "Claude" | "Grok";
   motifs: Motif[];
   radius: "sharp" | "soft" | "round";
   buttons: "pill" | "square" | "outline";
@@ -280,6 +284,8 @@ export type LookInfo = {
   layout?: string;
   /** What this look's build recorded (see PreviewTrace): which AI steps got the owner's request, image prompts. */
   trace?: PreviewTrace;
+  /** Which AI wrote this look's homepage, when one did. */
+  writtenBy?: "Claude" | "Grok";
   /** Why the AI homepage could not be used (the look then uses the section library). */
   aiError?: string;
   /** The AI homepage was used, but some of its sections were dropped (first reasons). */

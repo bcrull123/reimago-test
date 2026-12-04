@@ -1282,3 +1282,12 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - **Sepia.** `isMonochrome` only caught gray photos. `PixelStats.spread` measures how much the colors differ from each other; a one-tint photo (sepia) scores under `MONO_SPREAD`. Measured on sample photos: sepia 0.02 to 0.055, color 0.10 and up.
 - The builder's fallback assignment now uses the stored site kind (`PlannedPhotos.ctx`), so a business never gets the town rules there either.
 - **Home form:** Tab goes website address, email, notes. Layout unchanged.
+
+### Round 32: one look written by Claude
+
+- **New optional secret: `ANTHROPIC_API_KEY`** (from console.anthropic.com; `CLAUDE_API_KEY` also read). With it set, the last AI-written look of a round (Sunlit Cut in the usual order) has its pages and its copy pass written by Claude; Dark Premium stays with the default provider. "Your Site, Improved" is composed from the section library and has no AI writer. Without the key nothing changes.
+- `CLAUDE_MODEL` overrides the model (default `claude-sonnet-5-5`). `CLAUDE_WRITER=off` turns it off without removing the key.
+- If Claude fails or runs long, the default provider's fast model writes that page, as before. The card shows "Written by Claude" or "Written by Grok" from the model that actually wrote the homepage.
+- Code: `chatText({ provider: "claude" })` and `toClaudeRequest` in `ai-provider.server.ts` (Messages API); `assignWriters` and the attempt list in `builder.server.ts`; `DesignDirection.writer` / `writtenBy`; `normalizeDirection` keeps both.
+- Planning, art direction, photo rating, critique and images are unchanged (default provider). Not tested against the live Anthropic API from the build sandbox: checked against a stand-in server only.
+- **Sunlit Cut headline:** the 5-6 word and 7+ word sizes are smaller again (cafe501.com still clipped "yummy" at r30).

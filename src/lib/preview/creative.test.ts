@@ -208,3 +208,12 @@ describe("renderSitePage v3", () => {
     assert.match(html, /href="tel:\+14055550123"/);
   });
 });
+
+describe("r32: one look written by Claude", () => {
+  it("keeps the writer through the browser round trip and drops anything else", () => {
+    const facts = { colors: [], name: "Cafe", industry: "restaurant" } as never;
+    assert.equal(normalizeDirection({ archetype: "bold-photo", writer: "claude" }, 2, facts).writer, "claude");
+    assert.equal(normalizeDirection({ archetype: "bold-photo", writer: "someone-else" }, 2, facts).writer, undefined);
+    assert.equal(normalizeDirection({ archetype: "bold-photo", writtenBy: "Claude" }, 2, facts).writtenBy, "Claude");
+  });
+});

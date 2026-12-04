@@ -3,7 +3,7 @@
  * Receives only the art-direction brief and the current sections (no prior reasoning).
  * Unique H1, meta description, clear CTA, mobile tap-target reminder. Low reasoning effort.
  */
-import { aiAvailable, chatJson, isMockMode } from "@/lib/ai-provider.server";
+import { aiAvailable, chatJson, claudeAvailable, isMockMode } from "@/lib/ai-provider.server";
 import { ownerRequestRule } from "@/lib/preview/owner-request";
 import { normalizeSections, type NormalizeContext } from "@/lib/preview/sections";
 import { briefFromDirection } from "@/lib/preview/stage-brief";
@@ -46,6 +46,8 @@ export async function copySeoPass(site: StoredSite, ctx: NormalizeContext, budge
       timeoutMs: Math.max(8000, budgetMs - 1000),
       retry: false,
       reasoningEffort: "low",
+      // Claude's look keeps Claude's voice through the copy pass too.
+      provider: design.writtenBy === "Claude" && claudeAvailable() ? "claude" : undefined,
       messages: [
         {
           role: "system",

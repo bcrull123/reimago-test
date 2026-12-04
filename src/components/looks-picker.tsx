@@ -309,6 +309,11 @@ export function LooksPicker({
                     </span>
                   ) : null}
                 </div>
+                {look.writtenBy ? (
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted" data-written-by={look.writtenBy}>
+                    Written by {look.writtenBy}
+                  </p>
+                ) : null}
                 {look.mood ? <p className="text-sm leading-relaxed text-muted">{look.mood}</p> : null}
                 <div className="flex items-center gap-1.5" aria-label="Palette">
                   {[look.palette.primary, look.palette.accent, look.palette.background, look.palette.surface, look.palette.text].map((color, i) => (

@@ -10,7 +10,7 @@
  * assemble the same structure from the scraped facts so the preview always
  * renders — and they never invent contact details.
  */
-import { aiAvailable, aiFallbackModel, aiModel, chatJson, isMockMode } from "@/lib/ai-provider.server";
+import { aiAvailable, aiFallbackModel, aiModel, aiProvider, chatJson, claudeAvailable, claudeModel, isClaudeModel, isMockMode } from "@/lib/ai-provider.server";
 import { briefFromDirection } from "@/lib/preview/stage-brief";
 import { enforceDiversity } from "@/lib/preview/look-diversity";
 import { arrangeLooks, improvedSiteCta, isImprovedLook } from "@/lib/preview/site-improved";
@@ -334,10 +334,22 @@ export async function directionsFor(
   // Round 15b/16: hard axes on the two creative looks; Improved keeps the scraped brand.
   const diverse = enforceDiversity(directions, facts, { seed: opts.seed ?? 0 });
   directions = diverse.directions.map((d) => ({ ...d, mood: finalizeBlurb(d.mood) }));
+  directions = assignWriters(directions, claudeAvailable());
   for (const line of diverse.log) console.info(`[diversity] ${line}`);
   console.info(`[looks] round${prev?.names.length ? " (regenerated)" : ""}: ${directions.map((d) => `“${d.name}” ${d.archetype}/${d.heroStyle}`).join(" · ")}${prev?.names.length ? ` · previous round: ${prev.names.map((n, i) => `“${n}” ${prev.archetypes[i] ?? ""}/${prev.heroStyles[i] ?? ""}`).join(" · ")}` : ""}`);
   console.info(`[stage] art-direction ${directions.length} looks: ${directions.map((d, i) => `“${d.name}” ${d.archetype}/${d.heroStyle ?? d.hero}${d.era ? ` era=${d.era}` : ""}`).join(" · ")}`);
   return { ...result, directions };
+}
+
+/**
+ * One look from each AI (r32): when Claude is set up, the last AI-written look is Claude's and the others stay
+ * with the default provider. "Your Site, Improved" is composed from the library, so it is never assigned.
+ */
+export function assignWriters(directions: DesignDirection[], claude: boolean): DesignDirection[] {
+  const cleared = directions.map(({ writer: _w, ...d }) => d as DesignDirection);
+  if (!claude) return cleared;
+  const last = cleared.map((d) => !isImprovedLook(d) && !d.custom).lastIndexOf(true);
+  return cleared.map((d, i) => (i === last ? { ...d, writer: "claude" as const } : d));
 }
 
 /** A regenerated look must not come back with (nearly) the same palette. */
@@ -501,6 +513,7 @@ async function aiSections(
     maxTokens: 16_000,
     timeoutMs,
     model,
+    provider: isClaudeModel(model) ? "claude" : undefined,
     retry: false,
     reasoningEffort: "low",
     messages: [
@@ -586,11 +599,16 @@ export async function sectionsFor(
   let debug: AiDebug | undefined;
   const main = aiModel();
   const fast = aiFallbackModel();
-  const attempts: { model: string; timeoutMs: number }[] = [
-    // Leave the fast model ~25s when there is one.
-    { model: main, timeoutMs: fast ? Math.max(20_000, budgetMs - 25_000) : budgetMs },
-    ...(fast ? [{ model: fast, timeoutMs: budgetMs }] : []),
-  ];
+  // Claude's look: Claude first; if it fails or runs long, the default provider's fast model still writes the page.
+  const claude = design.writer === "claude" && claudeAvailable();
+  const backup = fast ?? main;
+  const attempts: { model: string; timeoutMs: number }[] = claude
+    ? [{ model: claudeModel(), timeoutMs: Math.max(20_000, budgetMs - 25_000) }, { model: backup, timeoutMs: budgetMs }]
+    : [
+        // Leave the fast model ~25s when there is one.
+        { model: main, timeoutMs: fast ? Math.max(20_000, budgetMs - 25_000) : budgetMs },
+        ...(fast ? [{ model: fast, timeoutMs: budgetMs }] : []),
+      ];
   for (const attempt of attempts) {
     const left = deadline - Date.now();
     if (left < 8000) break;
@@ -1274,7 +1292,7 @@ export async function buildLook(
     cta: isImprovedLook(design) ? improvedSiteCta(facts, plan) : plan.cta,
     pages,
     industry: facts.industry,
-    design,
+    design: result.ai ? { ...design, writtenBy: isClaudeModel(result.model) ? ("Claude" as const) : aiProvider() === "xai" ? ("Grok" as const) : undefined } : design,
     images,
     facts,
     plan,

@@ -11,6 +11,12 @@
  *     (REIMAGO_GROK_API_KEY is an alias used when XAI_API_KEY is unset)
  *   PREVIEW_MOCK=1 forces mock mode (no network AI calls; deterministic output for testing)
  *
+ * A second writer (r32): when ANTHROPIC_API_KEY is set, one of the three looks is written by Claude
+ * (chatText({ provider: "claude" })). Everything else still uses AI_PROVIDER.
+ *   ANTHROPIC_API_KEY (or CLAUDE_API_KEY) = the key from console.anthropic.com
+ *   CLAUDE_MODEL = optional model override (default claude-sonnet-5-5)
+ *   CLAUDE_WRITER = off turns the second writer off without removing the key
+ *
  * Images (only for in-site photos — hero, section, service cards; never logos or text):
  *   IMAGE_PROVIDER = xai (default) | openai | none
  *   IMAGE_MODEL    = optional override (default grok-imagine-image-2.0 for xai, gpt-image-1 for openai)
@@ -48,6 +54,8 @@ export type ChatOptions = {
   json?: boolean;
   /** Override AI_REASONING_EFFORT for this call (QA/refine stay low; Custom Design uses high). */
   reasoningEffort?: "low" | "medium" | "high" | "none";
+  /** Send this call to Claude instead of AI_PROVIDER (the caller checks claudeAvailable() first). */
+  provider?: "claude";
 };
 
 const ENDPOINTS: Record<Exclude<AiProvider, "mock">, { url: string; key: string; model: string; fallback?: string }> = {
@@ -118,8 +126,109 @@ function apiErrorText(detail: string): string {
   return redact(detail.replace(/\s+/g, " ")).slice(0, 220);
 }
 
+// ---------------------------------------------------------------- Claude (Anthropic Messages API)
+
+const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
+
+function claudeKey(): string | undefined {
+  return env("ANTHROPIC_API_KEY") || env("CLAUDE_API_KEY");
+}
+
+/** True when a look can be written by Claude: a key is set, not mock mode, not switched off. */
+export function claudeAvailable(): boolean {
+  if (isMockMode() || !claudeKey()) return false;
+  return !/^(off|0|no|false)$/i.test(env("CLAUDE_WRITER") ?? "");
+}
+
+export function claudeModel(): string {
+  return env("CLAUDE_MODEL") ?? CLAUDE_DEFAULT_MODEL;
+}
+
+export function isClaudeModel(model: string | undefined): boolean {
+  return /^claude/i.test(model ?? "");
+}
+
+type ClaudeBlock = { type: "text"; text: string } | { type: "image"; source: { type: "url"; url: string } | { type: "base64"; media_type: string; data: string } };
+
+/** Our OpenAI-style messages in the shape the Messages API takes: system text apart, images as blocks. */
+export function toClaudeRequest(messages: ChatMessage[]): { system: string; messages: { role: "user" | "assistant"; content: string | ClaudeBlock[] }[] } {
+  const text = (c: string | ContentPart[]) => (typeof c === "string" ? c : c.map((p) => (p.type === "text" ? p.text : "")).join("\n"));
+  const system = messages.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n\n");
+  const rest = messages.filter((m) => m.role !== "system").map((m) => {
+    if (typeof m.content === "string") return { role: m.role as "user" | "assistant", content: m.content };
+    const blocks: ClaudeBlock[] = m.content.map((p) => {
+      if (p.type === "text") return { type: "text", text: p.text };
+      const data = /^data:([^;,]+);base64,(.+)$/s.exec(p.image_url.url);
+      return data ? { type: "image", source: { type: "base64", media_type: data[1]!, data: data[2]! } } : { type: "image", source: { type: "url", url: p.image_url.url } };
+    });
+    return { role: m.role as "user" | "assistant", content: blocks };
+  });
+  return { system, messages: rest };
+}
+
+async function claudeText(options: ChatOptions): Promise<string> {
+  const apiKey = claudeKey();
+  if (!apiKey) throw new AiError("Claude is not available (ANTHROPIC_API_KEY is not set).");
+  const model = isClaudeModel(options.model) ? options.model! : claudeModel();
+  const request = toClaudeRequest(options.messages);
+  // The Messages API has no JSON switch; the prompts already say "Return ONLY JSON", and this makes it firm.
+  const system = options.json ? `${request.system}\n\nAnswer with one JSON object only: no markdown fences, no text before or after it.` : request.system;
+  let temperature: number | undefined = Math.min(1, options.temperature ?? 0.4);
+  const call = async (): Promise<string> => {
+    const left = options.deadline ? options.deadline - Date.now() : Infinity;
+    const timeoutMs = Math.min(options.timeoutMs ?? 30_000, left);
+    if (timeoutMs < 3000) throw new AiError(`no time left to call ${model}`);
+    const body: Record<string, unknown> = { model, max_tokens: options.maxTokens ?? 2000, system, messages: request.messages };
+    if (temperature !== undefined) body.temperature = temperature;
+    const started = Date.now();
+    let response: Response;
+    try {
+      response = await fetch(CLAUDE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify(body),
+        signal: stopOrTimeout(timeoutMs),
+      });
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "";
+      if (name === "TimeoutError" || name === "AbortError") throw new AiError(`${model} timed out after ${Math.round((Date.now() - started) / 1000)}s`, 408);
+      throw new AiError(`${model} could not be reached (${redact(error instanceof Error ? error.message : String(error)).slice(0, 120)})`);
+    }
+    if (!response.ok) {
+      const reason = apiErrorText(await response.text().catch(() => ""));
+      console.error(`[ai:claude] ${model}`, response.status, reason);
+      // Some models do not take a temperature: drop it and try once more.
+      if (response.status === 400 && temperature !== undefined && /temperature/i.test(reason)) {
+        temperature = undefined;
+        return call();
+      }
+      throw new AiError(`claude API error ${response.status} from ${model}: ${reason || response.statusText}`, response.status);
+    }
+    let parsed: { content?: { type?: string; text?: string }[]; stop_reason?: string };
+    try {
+      parsed = await response.json();
+    } catch {
+      throw new AiError(`${model} sent an unreadable response`);
+    }
+    const content = (parsed.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    if (parsed.stop_reason === "max_tokens" && !/\}\s*$/.test(content.trim())) throw new AiError(`${model} ran out of tokens before finishing (max_tokens ${body.max_tokens})`, 413);
+    if (!content.trim()) throw new AiError(`${model} returned an empty answer${parsed.stop_reason ? ` (stop_reason ${parsed.stop_reason})` : ""}`);
+    return content;
+  };
+  try {
+    return await call();
+  } catch (error) {
+    if (options.retry === false) throw error;
+    const status = error instanceof AiError ? error.status : 0;
+    if (status === 408 || status === 413 || (status && status !== 429 && status < 500)) throw error;
+    return call();
+  }
+}
+
 /** Plain chat completion. Returns the assistant text. Throws AiError with a readable reason on failure. */
 export async function chatText(options: ChatOptions): Promise<string> {
+  if (options.provider === "claude" && !isMockMode()) return claudeText(options);
   const provider = aiProvider();
   if (provider === "mock") throw new AiError("AI is in mock mode (PREVIEW_MOCK=1).");
   const config = ENDPOINTS[provider];
