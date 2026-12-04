@@ -654,6 +654,13 @@ export async function sectionsFor(
     console.info(`[stage] layout ${page.slug} “${design.name}” 0ms ai=library (faithful refresh)`);
     return { sections: fallback(), ai: false };
   }
+  // Claude's from-scratch card (r39): this version of the page is only the draft shown while Claude designs, and
+  // the safety net behind its own pages, so it is composed from the library with no AI call. If the from-scratch
+  // homepage failed, the AI writer is used after all (the browser asks for a retry).
+  if (design.custom && design.directedBy === "Claude" && !design.custom.failed) {
+    console.info(`[stage] layout ${page.slug} “${design.name}” 0ms ai=library (draft behind Claude's from-scratch page)`);
+    return { sections: fallback(), ai: false };
+  }
   if (!useAi) {
     console.info(`[stage] layout ${page.slug} “${design.name}” 0ms ai=no (mock or unconfigured)`);
     return { sections: fallback(), ai: false };

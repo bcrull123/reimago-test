@@ -3,7 +3,7 @@
  * HTML + CSS; we sanitize and validate it, give Grok one repair pass, and fall back to the template look when it
  * is still broken. Logs start with [design]. Pure parts (prompts, sanitizer, validator): custom-design.ts.
  */
-import { aiAvailable, aiModel, chatJson, claudeAvailable, claudeModel, generateImage, imageModelInfo, imageProvider, isMockMode, type ContentPart } from "@/lib/ai-provider.server";
+import { aiAvailable, aiModel, chatJson, chatText, claudeAvailable, claudeModel, claudePagesModel, generateImage, imageModelInfo, imageProvider, isMockMode, type ContentPart } from "@/lib/ai-provider.server";
 import { customQualityProblems, pickBestSitePhoto, polishedScratchLayout, sampleHeroSubject } from "./custom-quality";
 import {
   CUSTOM_NAME,
@@ -824,10 +824,19 @@ export async function designCustomPages(site: StoredSite, deadline: number): Pro
   const f = site.facts;
   const facts = f ? { about: f.about?.slice(0, 1500), services: f.services?.slice(0, 20), hours: f.hours, address: f.address, testimonials: f.testimonials?.slice(0, 6), pages: f.pages?.slice(0, 8).map((p) => ({ title: p.title, text: p.text?.slice(0, 1800) })) } : {};
   const todo = site.plan.pages.filter((p) => p.slug !== "home").slice(0, 6);
+  const model = claudePagesModel();
+  const promptFor = (page: (typeof todo)[number]) => innerPagePrompt(ctx, { css: home.css, html: home.html }, brief, { slug: page.slug, title: page.title, purpose: page.purpose, sections: page.sections.slice(0, 8) }, facts);
+  // Every page sends the same long text (the rules and the whole homepage). One tiny request first stores it as
+  // reusable, so the pages that follow in parallel each pay a small fraction for it. Failure here costs nothing.
+  if (todo.length > 1) {
+    const tWarm = Date.now();
+    await chatText({ provider: "claude", model, json: true, cacheSystem: true, maxTokens: 1, timeoutMs: 20_000, retry: false, deadline, messages: [{ role: "system", content: promptFor(todo[0]!).system }, { role: "user", content: "Reply with {}" }] }).catch(() => undefined);
+    console.info(`[design] inner pages: shared text stored for reuse in ${secs(Date.now() - tWarm)}`);
+  }
   await Promise.all(
     todo.map(async (page, i) => {
       // A short stagger keeps five page requests from landing on the API in the same second.
-      await new Promise((r) => setTimeout(r, i * 1500));
+      await new Promise((r) => setTimeout(r, i * 700));
       const left = deadline - Date.now();
       if (left < 20_000) {
         failed[page.slug] = "no time left";
@@ -835,12 +844,13 @@ export async function designCustomPages(site: StoredSite, deadline: number): Pro
       }
       const t = Date.now();
       try {
-        const prompt = innerPagePrompt(ctx, { css: home.css, html: home.html }, brief, { slug: page.slug, title: page.title, purpose: page.purpose, sections: page.sections.slice(0, 8) }, facts);
+        const prompt = promptFor(page);
         const raw = await chatJson<Record<string, unknown>>({
           provider: "claude",
-          model: claudeModel(),
+          model,
+          cacheSystem: true,
           temperature: 1,
-          maxTokens: 14_000,
+          maxTokens: 9_000,
           timeoutMs: Math.min(120_000, left - 4000),
           deadline,
           messages: [

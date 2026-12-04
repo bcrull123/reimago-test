@@ -285,8 +285,11 @@ export function HomePage() {
       planned.directions.map(async (direction, index) => {
         const built = await previewLook({ data: { facts: nextFacts, plan: planned.plan, direction, index, variation: nextVariation, siblings: planned.directions.filter((_, j) => j !== index) }, signal });
         stop();
-        // The from-scratch look: its template build first (images, sub-pages, the fallback), then Grok's own design.
+        // The from-scratch look: its template build first (images, sub-pages, the fallback), then the AI's own design.
         if (!built.ok || !direction.custom) return built;
+        const custom0 = direction.custom;
+        const byClaude = direction.directedBy === "Claude";
+        const finishCustom = async () => {
         // Grok Imagine designs it first (the mockup), then Grok builds the page to match (or from the text brief).
         await previewImagine({ data: { id: built.look.id }, signal }).catch(() => undefined);
         stop();
@@ -300,10 +303,23 @@ export function HomePage() {
         }
         if (!custom?.ok) {
           const reason = custom && "error" in custom && custom.error ? ` (${String(custom.error).slice(0, 140)})` : "";
-          return { ...built, look: { ...built.look, custom: { concept: direction.custom.brief.concept, status: "fallback" as const, note: `The from-scratch design could not be built this time${reason}, so this card shows a template look.` } } };
+          return { ...built, look: { ...built.look, custom: { concept: custom0.brief.concept, status: "fallback" as const, note: `The from-scratch design could not be built this time${reason}, so this card shows a template look.` } } };
         }
         // The custom page's own picture line (Imagine art / the site's signature graphic) replaces the template step's.
         return { ...built, look: { ...built.look, name: custom.name, mood: custom.mood ?? built.look.mood, layout: custom.layout ?? built.look.layout, photos: custom.custom.photoLine ?? built.look.photos, custom: custom.custom, rev: (built.look.rev ?? 0) + 1 } };
+
+        };
+        if (!byClaude) return finishCustom();
+        // Claude's card (r39): the other cards are not held up. A draft shows now; Claude's own page replaces it
+        // when it is ready. If that page cannot be used, the AI-written template version is asked for instead.
+        void finishCustom()
+          .then(async (final) => {
+            if (signal?.aborted || !final.ok) return;
+            if (final.look.custom?.status === "fallback") await previewRetryAi({ data: { id: final.look.id } }).catch(() => undefined);
+            upgradeLook({ ...final.look, writtenBy: final.look.custom?.status === "fallback" ? final.look.writtenBy : "Claude" });
+          })
+          .catch(() => upgradeLook(built.look));
+        return { ...built, look: { ...built.look, pending: "Claude is designing this page from scratch. It will replace this draft in a minute or two." } };
       }),
     );
     const made: LookInfo[] = [];
@@ -323,6 +339,11 @@ export function HomePage() {
     made.sort((a, b) => a.index - b.index);
     const note = notes.filter(Boolean).filter((v, i, list) => list.indexOf(v) === i).join(" ");
     return { looks: made, note };
+  }
+
+  /** A card that finished after the others were shown (Claude's from-scratch page): swap it in where it stands. */
+  function upgradeLook(next: LookInfo) {
+    setLooks((prev) => (prev ? prev.map((l) => (l.id === next.id ? { ...next, pending: undefined, rev: (l.rev ?? 0) + 1 } : l)) : prev));
   }
 
   function showLooks(nextLooks: LookInfo[], note: string) {

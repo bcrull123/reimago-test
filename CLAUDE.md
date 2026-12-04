@@ -28,7 +28,7 @@ Bob ran a real build through reimago.ai on r38 (3 Dec 2026) and it worked. reima
 ## Where the detail lives
 
 - `LIVE_PREVIEW.md`: one section per release ("Round NN") saying what changed and why. Read the last few rounds.
-- `PARKED-claude-card-cost-and-speed.md`: unfinished cost and speed work on Claude's card (proposed r37 items).
+- `PARKED-claude-card-cost-and-speed.md`: the cost and speed plan for Claude's card; items 1 to 5 shipped in r39.
 - `storefront/README.md`: the thin storefront.
 - `HANDOFF-neutral-master.md`, `BACKUP.md`: brand settings and the database mirror.
 
@@ -71,15 +71,19 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r38)
+## How the product works today (r39)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
   and shows **three cards**: "Your Site, Improved" (rules, no AI writer), "Dark Premium" (fixed template, written by
   Grok), and **Claude's card** (needs `ANTHROPIC_API_KEY`): Claude picks the design and writes the homepage from
   scratch; when that card is chosen, Claude writes the pages one level under it. Nothing deeper is built.
-- Measured on cafe501.com: about $0.27 of Claude per run, about $0.76 more when Claude's card is chosen. Cards take
-  up to 4 minutes. Grok and other costs were not measured.
+- Measured on cafe501.com at r36: about $0.27 of Claude per run, about $0.76 more when Claude's card is chosen, and
+  almost 4 minutes to three cards. r39 changed all three (cards 1 and 2 show first, Claude's card swaps in when
+  ready; no AI-written draft; sub-pages reuse a stored homepage and are shorter): **not re-measured yet**.
+  `CLAUDE_PAGES_MODEL` can point sub-pages at a cheaper model. Grok and other costs were not measured.
+- rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
+  portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control
   panel, `/setup`, `/portal` and `/api` are refused through a storefront. Usage per site per month (builds, AI
   tokens and estimated cost, images, site reads, photo searches, sites chosen) is under control panel → White-label.
@@ -88,10 +92,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 
 ## Open work, roughly in Bob's order
 
-1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it).
-2. Parked Claude-card cost and speed fixes (see the PARKED file).
+1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
+2. **Customer portal on reseller storefronts** (Bob, 4 Dec: resellers' customers must be able to work on their
+   sites). The portal exists (`src/lib/portal/`); it needs every customer, site and request tagged with its
+   reseller, then `/portal` opened through storefronts in the reseller's brand.
 3. The share-card tag `@onesite` shows in reimago.ai's page metadata: a white label must not carry it.
-4. Customer portal on storefronts (needs an owner column on customer data).
 5. "Become a reseller" at checkout, reseller sign-up and brand setup, provisioning fee.
 6. Give Grok's card the same freedom Claude's has; Gemini as a third AI.
 7. Move the engine to a WebHero server (see the architecture PDF Bob has: what changes is packaging, not services).

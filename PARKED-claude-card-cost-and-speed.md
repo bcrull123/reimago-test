@@ -1,4 +1,7 @@
-# Parked: Claude's card, cost and speed (pick this up later)
+# Claude's card, cost and speed
+
+**Update 4 December 2026: items 1 to 5 below shipped in r39 (see LIVE_PREVIEW.md, Round 39). Still to do: measure
+the new cost and time on the live site, and try `CLAUDE_PAGES_MODEL`.**
 
 Saved 3 December 2026 at Bob's request, so this work can be resumed. State of the code: release **r36**
 (`4e619cb`, branch `live-preview`, tag `r36-stable`). Bob was running r36 on engine.onesite.com when this was written.

@@ -57,6 +57,11 @@ export type ChatOptions = {
   reasoningEffort?: "low" | "medium" | "high" | "none";
   /** Send this call to Claude instead of AI_PROVIDER (the caller checks claudeAvailable() first). */
   provider?: "claude";
+  /**
+   * Claude only: mark the system text as reusable, so several calls that share it (a site's inner pages all
+   * carry the same homepage) pay for it once at full price and a small fraction after that.
+   */
+  cacheSystem?: boolean;
 };
 
 const ENDPOINTS: Record<Exclude<AiProvider, "mock">, { url: string; key: string; model: string; fallback?: string }> = {
@@ -146,6 +151,12 @@ export function claudeModel(): string {
   return env("CLAUDE_MODEL") ?? CLAUDE_DEFAULT_MODEL;
 }
 
+/** The model for a from-scratch site's inner pages: CLAUDE_PAGES_MODEL (e.g. a smaller, cheaper one), else the main one. */
+export function claudePagesModel(): string {
+  const m = env("CLAUDE_PAGES_MODEL");
+  return m && isClaudeModel(m) ? m : claudeModel();
+}
+
 export function isClaudeModel(model: string | undefined): boolean {
   return /^claude/i.test(model ?? "");
 }
@@ -180,7 +191,7 @@ async function claudeText(options: ChatOptions): Promise<string> {
     const left = options.deadline ? options.deadline - Date.now() : Infinity;
     const timeoutMs = Math.min(options.timeoutMs ?? 30_000, left);
     if (timeoutMs < 3000) throw new AiError(`no time left to call ${model}`);
-    const body: Record<string, unknown> = { model, max_tokens: options.maxTokens ?? 2000, system, messages: request.messages };
+    const body: Record<string, unknown> = { model, max_tokens: options.maxTokens ?? 2000, system: options.cacheSystem ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system, messages: request.messages };
     if (temperature !== undefined) body.temperature = temperature;
     const started = Date.now();
     let response: Response;
@@ -212,7 +223,11 @@ async function claudeText(options: ChatOptions): Promise<string> {
     } catch {
       throw new AiError(`${model} sent an unreadable response`);
     }
-    recordAiCall("claude", model, (parsed.usage?.input_tokens ?? 0) + (parsed.usage?.cache_read_input_tokens ?? 0) + (parsed.usage?.cache_creation_input_tokens ?? 0), parsed.usage?.output_tokens);
+    // Priced the way Anthropic bills it: writing reusable text costs 1.25x, reading it back a small fraction.
+    const reused = parsed.usage?.cache_read_input_tokens ?? 0;
+    const stored = parsed.usage?.cache_creation_input_tokens ?? 0;
+    if (reused || stored) console.info(`[ai:claude] ${model} reusable text: ${stored} stored, ${reused} reused`);
+    recordAiCall("claude", model, (parsed.usage?.input_tokens ?? 0) + stored * 1.25 + reused * (/^claude-(sonnet|opus)-5-5/.test(model) ? 0.05 : 0.1), parsed.usage?.output_tokens);
     const content = (parsed.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
     if (parsed.stop_reason === "max_tokens" && !/\}\s*$/.test(content.trim())) throw new AiError(`${model} ran out of tokens before finishing (max_tokens ${body.max_tokens})`, 413);
     if (!content.trim()) throw new AiError(`${model} returned an empty answer${parsed.stop_reason ? ` (stop_reason ${parsed.stop_reason})` : ""}`);

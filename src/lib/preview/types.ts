@@ -290,6 +290,8 @@ export type LookInfo = {
   writtenBy?: "Claude" | "Grok";
   /** Set when Claude also chose the look's design (colors, type, hero treatment). */
   directedBy?: "Claude";
+  /** Shown on the card while a later step is still replacing this draft (Claude's from-scratch page); the card cannot be chosen yet. */
+  pending?: string;
   /** Why the AI homepage could not be used (the look then uses the section library). */
   aiError?: string;
   /** The AI homepage was used, but some of its sections were dropped (first reasons). */

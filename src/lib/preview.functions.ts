@@ -377,6 +377,7 @@ export const previewCustom = createServerFn({ method: "POST" })
         } catch (error) {
           console.error("[qa] custom score failed", error instanceof Error ? error.message : error);
         }
+        if (site.design.directedBy === "Claude") site.design = { ...site.design, writtenBy: "Claude" };
         await saveSite(site);
         const d = made.design;
         return {

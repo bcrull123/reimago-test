@@ -241,26 +241,30 @@ export const INNER_MARKER = "Build an INNER PAGE of the site you designed";
 /**
  * One inner page of a from-scratch site (r35): the model that designed the homepage writes this page's <main>
  * in the same design, reusing the homepage's CSS. The header and footer are the homepage's own, added by us.
+ *
+ * r39: `system` is the same for every page of a site (the rules plus the homepage itself), so it can be marked
+ * reusable and paid for once; only `user` names the page.
  */
 export function innerPagePrompt(ctx: CustomContext, home: { css: string; html: string }, brief: CustomBrief, page: { slug: string; title: string; purpose: string; sections: { kind: string; heading: string; brief: string }[] }, facts: unknown): { system: string; user: string } {
-  const system = `${INNER_MARKER}. You designed and built this site's homepage from scratch (its CSS and HTML are below). Now build its "${page.title}" page so it is unmistakably the same site: the same visual language, type, spacing, shapes and color use. Give this page the same care as the homepage: a real composition, not a stack of plain text blocks.
+  const system = `${INNER_MARKER}. You designed and built this site's homepage from scratch (its CSS and HTML are below). You will be asked for one inner page at a time. Build it so it is unmistakably the same site: the same visual language, type, spacing, shapes and color use. Give it the same care as the homepage: a real composition, not a stack of plain text blocks.
 Return ONLY JSON: {"css": "...", "html": "..."}.
 Technical contract (the page is rejected otherwise):
-- "html" is ONLY this page's <main>...</main>. Do not write a <header>, <nav> or <footer>: the homepage's own are placed around your <main> automatically.
-- Inside <main>: a short page hero with exactly one <h1> (this page's title or a better headline for it), then 2-5 more <section>s that fully cover the page's purpose with the real content given.
-- "css" is ONLY the extra rules this page needs. The homepage's CSS is already loaded, so reuse its classes and variables wherever they fit; prefix new class names with "p-${page.slug}-" so they cannot collide.
+- "html" is ONLY the page's <main>...</main>. Do not write a <header>, <nav> or <footer>: the homepage's own are placed around your <main> automatically.
+- Inside <main>: a short page hero with exactly one <h1> (the page's title or a better headline for it), then 2-4 more <section>s that cover the page's purpose with the real content given. Say it once and well; do not pad.
+- "css" is ONLY the extra rules the page needs. The homepage's CSS is already loaded, so reuse its classes and variables wherever they fit; prefix new class names with "p-<page slug>-" so they cannot collide.
 - Use ONLY the facts given. Never invent phone numbers, emails, addresses, prices, hours, reviews, awards, staff names or statistics. If something is not in the facts, leave it out.
 - Links: other pages as href="@page:<slug>" exactly as listed; a phone as a tel: link. Images: only the given "@img:<name>" sources, with alt text.
-- No <script>, no on* attributes, no <form>/<input> (${page.slug === "contact" ? "a working contact form is added under your content for you, so write the details and the invitation around it" : "none is needed"}), no iframes, no external URLs, no @import, no @font-face.
+- No <script>, no on* attributes, no <form> or <input>, no iframes, no external URLs, no @import, no @font-face.
 - Colors: the CSS variables var(--background), var(--surface), var(--text), var(--muted), var(--primary), var(--on-primary), var(--accent), var(--on-accent); declare color and background together on a rule.
 - Responsive: nothing wider than the screen; @media (max-width: 720px) rules where the layout needs them.
-- Keep it lean: html under 16000 characters, css under 8000.`;
-  const user = `This page: ${JSON.stringify(page)}
+- Keep it lean: html under 11000 characters, css under 5000.
+
 Design concept: ${JSON.stringify({ concept: brief.concept, metaphor: brief.metaphor, composition: brief.composition, typography: brief.typography })}
 Site: ${contextJson(ctx)}
 More facts you may use: ${JSON.stringify(facts)}
 The homepage you built:
 ${JSON.stringify({ css: home.css.slice(0, 20000), html: home.html.slice(0, 30000) })}`;
+  const user = `Build this page now: ${JSON.stringify(page)}${page.slug === "contact" ? "\nA working contact form is added under your content for you, so write the details and the invitation around it." : ""}`;
   return { system, user };
 }
 

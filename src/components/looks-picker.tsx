@@ -309,6 +309,12 @@ export function LooksPicker({
                     </span>
                   ) : null}
                 </div>
+                {look.pending ? (
+                  <p className="flex items-start gap-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm leading-snug text-ink" data-look-pending aria-live="polite">
+                    <span className="mt-1 inline-block size-3 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
+                    {look.pending}
+                  </p>
+                ) : null}
                 {look.writtenBy || look.directedBy ? (
                   <p className="text-xs font-medium uppercase tracking-wide text-muted" data-written-by={look.writtenBy} data-directed-by={look.directedBy}>
                     {look.directedBy && look.writtenBy === look.directedBy
@@ -426,12 +432,12 @@ export function LooksPicker({
                 <div className="mt-auto flex flex-col gap-2 pt-1">
                   <button
                     type="button"
-                    disabled={busy || (isChosen && sent)}
+                    disabled={busy || (isChosen && sent) || Boolean(look.pending)}
                     onClick={() => onChoose(look)}
                     className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-lg font-semibold text-primary-fg shadow-md transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-primary/40 disabled:opacity-60"
                   >
                     {isChosen ? <Check className="size-5" aria-hidden /> : null}
-                    {isChosen ? "Chosen" : "Choose this look"}
+                    {isChosen ? "Chosen" : look.pending ? "Still designing…" : "Choose this look"}
                   </button>
                   <button
                     type="button"

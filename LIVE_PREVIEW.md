@@ -1338,3 +1338,14 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - First live run on reimago.ai (thin storefront, r37): the page loaded, then "Cannot read properties of undefined (reading 'ms')" when the form was submitted. Cause: the storefront is itself a TanStack Start app, and the framework answers `/_serverFn/*` on its own before the forward-everything route runs, so the engine's steps never arrived (500 from the storefront).
 - Fix on the engine only: `tanstackStart({ serverFns: { base: "/_engine/fn" } })` in `vite.config.ts`. The storefront has no handler for that path, so it forwards it. Storefronts need no change. Please keep this option.
 - The progress-time lookup no longer breaks the page if its answer is missing (`home-page.tsx`).
+
+### Round 39: Claude's card no longer holds up the others; cheaper sub-pages
+
+Bob's r36 measurements: almost 4 minutes to three cards, about $0.27 of Claude per run and $0.76 more when Claude's card is chosen.
+
+- **Cards appear as they finish.** `makeLooks` (`home-page.tsx`) returns as soon as the three template builds are done. Claude's card shows its draft with a note ("Claude is designing this page from scratch…", `LookInfo.pending`) and cannot be chosen yet; `upgradeLook` swaps in the from-scratch page when `previewCustom` finishes.
+- **No AI-written safety net for Claude's card.** `sectionsFor` composes that card's template pages from the section library when the look has a from-scratch plan (`design.custom`, `directedBy: "Claude"`). Before, Claude wrote a full template homepage and copy pass that was then replaced. If the from-scratch homepage fails, the browser asks for the AI-written template version (`previewRetryAi`; `design.custom.failed` switches the AI writer back on).
+- **Sub-pages share one stored copy of the homepage.** `innerPagePrompt` now puts everything that is the same for every page (rules, concept, facts, the homepage) in the system text, marked reusable (`cacheSystem` → Anthropic prompt caching). One one-token request stores it; the pages then run in parallel and read it at a fraction of the price. Usage estimates price stored and reused text the way Anthropic bills it.
+- **Shorter sub-pages:** html under 11,000 characters (was 16,000), css under 5,000, 2 to 4 sections after the hero, `maxTokens` 9,000.
+- **Optional setting `CLAUDE_PAGES_MODEL`:** a different Claude model for sub-pages only (for example `claude-haiku-5-5`), to compare cost and quality. Unset = the main model.
+- Checked with a stand-in for the Anthropic API in a browser: cards at 3 s with Claude's pending, swap when ready, label correct, choose disabled while pending; three sub-pages built reading the stored text. Not measured on the live API.
