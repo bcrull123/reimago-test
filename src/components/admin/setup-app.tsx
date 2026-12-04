@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { BRAND } from "@/lib/brand";
+import { AdminBrandName, useAdminBrand } from "@/components/admin/admin-brand";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
 import { AdminUrlCard } from "@/components/admin/admin-url";
 
@@ -11,8 +11,9 @@ import { AdminUrlCard } from "@/components/admin/admin-url";
 type SetupView = { status: "no-store" } | { status: "unclaimed"; needsCode: boolean; brandName: string; brandColor: string };
 
 export function SetupApp({ state }: { state: SetupView }) {
+  const adminBrand = useAdminBrand();
   return (
-    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: BRAND.color } as CSSProperties} data-setup-root>
+    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: adminBrand.color } as CSSProperties} data-setup-root>
       <main className="mx-auto flex min-h-screen max-w-lg items-center px-5 py-10">
         {state.status === "no-store" ? <NoStore /> : <Form needsCode={state.needsCode} brandName={state.brandName} brandColor={state.brandColor} />}
       </main>
@@ -28,7 +29,7 @@ function NoStore() {
   return (
     <Card>
       <p className="text-sm font-semibold tracking-tight text-ink">
-        {BRAND.name} <span className="text-faint">· control panel</span>
+        <AdminBrandName /> <span className="text-faint">· control panel</span>
       </p>
       <h1 className="mt-4 font-display text-2xl text-ink">Setup needs a database</h1>
       <p role="alert" data-setup-no-store className="mt-4 text-sm leading-relaxed text-fg">
@@ -92,7 +93,7 @@ function Form({ needsCode, brandName: startName, brandColor: startColor }: { nee
     <Card>
       <form onSubmit={submit} data-setup-form>
         <p className="text-sm font-semibold tracking-tight text-ink">
-          {BRAND.name} <span className="text-faint">· control panel</span>
+          <AdminBrandName /> <span className="text-faint">· control panel</span>
         </p>
         <h1 className="mt-4 font-display text-2xl text-ink">Create your admin password</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">This is a one-time setup. You’ll get a private address for the control panel — bookmark it, there is no link to it from the site.</p>
@@ -157,7 +158,7 @@ function SaveScreen({ url, email }: { url: string; email: string }) {
   return (
     <Card>
       <p className="text-sm font-semibold tracking-tight text-ink">
-        {BRAND.name} <span className="text-faint">· control panel</span>
+        <AdminBrandName /> <span className="text-faint">· control panel</span>
       </p>
       <h1 className="mt-4 font-display text-2xl text-ink">Save this address</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted">

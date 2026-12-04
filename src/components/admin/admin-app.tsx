@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { BRAND } from "@/lib/brand";
+import { AdminBrandName, useAdminBrand } from "@/components/admin/admin-brand";
 import { chicagoShort, chicagoTime, LEAD_STATUSES, pickNames, type Lead, type LeadStatus } from "@/lib/leads";
 import { AdminUrlCard } from "@/components/admin/admin-url";
 import { MIN_PASSWORD } from "@/lib/admin-constants";
@@ -12,7 +12,7 @@ import { assembleBackupFromParts, parseBackupIndex, parseBackupPart, type Backup
 /**
  * Round 12 — the back-end control panel (admin). Mounted only at the secret ADMIN_PATH; every request here goes to
  * `/<ADMIN_PATH>/api/...` with the `rmg_admin` cookie. Sections other than Leads are greyed placeholders.
- * Colors come from the site's `--brand` variable (BRAND.color), so a clone's brand carries over.
+ * Colors come from the site's `--brand` variable (the site's brand color), so a clone's brand carries over.
  */
 type Store = { store: "postgres" | "memory"; published: boolean; total: number; formcarry_backfill: boolean; reply_webhook?: { configured: boolean; problem?: string }; preview_store?: { durable: boolean; kind: "postgres" | "files"; problem?: string } };
 type Filters = { q: string; mode: string; status: string; from: string; to: string };
@@ -135,8 +135,9 @@ async function downloadAdminBackup(base: string, onProgress: (message: string) =
 export function AdminApp({ cp, authed: startAuthed }: { cp: string; authed: boolean }) {
   const [authed, setAuthed] = useState(startAuthed);
   const { call } = useApi(cp);
+  const adminBrand = useAdminBrand();
   return (
-    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: BRAND.color } as CSSProperties} data-admin-root>
+    <div className="min-h-screen bg-surface-2/50 text-fg" style={{ ["--brand" as string]: adminBrand.color } as CSSProperties} data-admin-root>
       {authed ? <Panel cp={cp} onSignedOut={() => setAuthed(false)} /> : <Login call={call} onDone={() => setAuthed(true)} />}
     </div>
   );
@@ -166,7 +167,7 @@ function Login({ call, onDone }: { call: ReturnType<typeof useApi>["call"]; onDo
     <main className="flex min-h-screen items-center justify-center px-5 py-10">
       <form onSubmit={submit} data-admin-login className="w-full max-w-sm rounded-xl border border-border bg-bg p-6 shadow-sm">
         <p className="text-sm font-semibold tracking-tight text-ink">
-          {BRAND.name} <span className="text-faint">· control panel</span>
+          <AdminBrandName /> <span className="text-faint">· control panel</span>
         </p>
         <h1 className="mt-4 font-display text-2xl text-ink">Sign in</h1>
         <label htmlFor="admin-password" className="mt-5 block text-sm font-medium text-ink">
@@ -300,7 +301,7 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
       <aside className="shrink-0 border-b border-white/10 bg-ink text-white md:w-56 md:border-b-0 md:border-r" data-admin-nav>
         <div className="flex items-center justify-between px-4 py-3 md:block md:px-5 md:py-5">
           <p className="text-base font-semibold tracking-tight">
-            {BRAND.name}
+            <AdminBrandName />
             <span className="block text-xs font-normal text-white/60">control panel</span>
           </p>
           <button type="button" onClick={() => void signOut()} data-admin-signout className="rounded-md px-3 py-2 text-sm text-white/70 hover:text-white md:hidden">
