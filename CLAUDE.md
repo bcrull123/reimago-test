@@ -49,7 +49,8 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
   must not screenshot the console while he does). **sitesucker.com is live** as the
   first reseller of this install (record made by SQL on the server, key generated there and held only in
   `/etc/caddy/Caddyfile`, which adds `x-wl-site-key`, `x-wl-public-base` and the visitor headers): SiteSucker,
-  teal `#00c2a8`, contact and leads to robert@crull.com. Claude chose the name styling, color and tagline.
+  sherbet orange `#ff9e57` with the bold theme (Bob asked, r46; it was teal first), contact and leads to
+  robert@crull.com. Claude chose the tagline.
 - Resend (team "onesite"): bob.me added 4 Dec with sending and receiving on. DNS records given to Bob: TXT
   `resend._domainkey`, CNAME `rsend` and `send` to `*.forge.rmta.net`, TXT `_dmarc`, MX `@` to
   `receive.forge.rmta.net` priority 9. **Verified 4 Dec** (ready to send and receive).
@@ -120,7 +121,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r45)
+## How the product works today (r46)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

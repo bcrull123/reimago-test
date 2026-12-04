@@ -23,6 +23,8 @@ export type SiteRecord = {
   legal_name: string;
   tagline: string;
   look: TenantLook;
+  /** r46: "bold" = the page is the brand color with black type and white cards; "" = the usual dark home. */
+  theme: SiteTheme;
   soft_cap: number;
   hard_cap: number;
   status: SiteStatus;
@@ -59,6 +61,8 @@ export function usageSummary(all: Record<string, number> | undefined): string {
 export type PublicBrand = {
   reseller: true;
   look: TenantLook;
+  /** r46: "bold" = the page is the brand color with black type and white cards; "" = the usual dark home. */
+  theme: SiteTheme;
   name: string;
   color: string;
   logoUrl: string;
@@ -88,11 +92,14 @@ export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "site";
 }
 
-export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "contact_phone" | "contact_address" | "lead_email" | "legal_name" | "tagline" | "look" | "soft_cap" | "hard_cap">;
+export type SiteTheme = "" | "bold";
+export const siteTheme = (v: unknown): SiteTheme => (String(v ?? "").trim().toLowerCase() === "bold" ? "bold" : "");
+
+export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "contact_phone" | "contact_address" | "lead_email" | "legal_name" | "tagline" | "look" | "theme" | "soft_cap" | "hard_cap">;
 
 /** Validate the admin form. Returns the cleaned input or the first problem in plain words. */
 export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInput): { ok: true; value: SiteInput } | { ok: false; error: string } {
-  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
+  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", look: "plain", theme: "", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
   const has = (k: string) => Object.prototype.hasOwnProperty.call(raw ?? {}, k);
   const name = has("name") ? str(raw.name, 80) : base.name;
   if (!name) return { ok: false, error: "Give the site a name (what visitors see in the header)." };
@@ -134,16 +141,18 @@ export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInpu
       legal_name: has("legal_name") ? str(raw.legal_name, 120) : base.legal_name,
       tagline: has("tagline") ? str(raw.tagline, 200) : base.tagline,
       look: has("look") ? tenantLook(raw.look) : tenantLook(base.look),
+      theme: has("theme") ? siteTheme(raw.theme) : siteTheme(base.theme),
       soft_cap: soft,
       hard_cap: hard,
     },
   };
 }
 
-export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline"> & { look?: TenantLook; contact_phone?: string; contact_address?: string }): PublicBrand {
+export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline"> & { look?: TenantLook; theme?: SiteTheme; contact_phone?: string; contact_address?: string }): PublicBrand {
   return {
     reseller: true,
     look: tenantLook(site.look),
+    theme: siteTheme(site.theme),
     name: site.name,
     color: HEX.test(site.color) ? site.color : DEFAULT_SITE_COLOR,
     logoUrl: site.logo_url,

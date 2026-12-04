@@ -1403,3 +1403,12 @@ Bob (4 Dec): "on bob.me make the background yellow and contrast with black", the
 - **`deploy/engine-secrets.sh`** (installed as `engine-secrets`): asks for the xAI, Anthropic, Firecrawl, Serper and Resend keys and the Openprovider login in the server console. Input is hidden, Enter skips, a value is stored single-quoted in `/etc/engine/env`, and the only thing printed is how many characters were saved and a true or false per key. It then restarts the engine.
 - **`engine-deploy` no longer runs the settings file as shell.** It reads only `DATABASE_URL` out of it, so a password with `$` or a quote in it cannot break a release. It also reinstalls both scripts from the code it just deployed.
 - No change to the app itself.
+
+### Round 46: the bold theme for reseller sites (SiteSucker in sherbet orange)
+
+Bob (4 Dec): "change sitesucker.com to be a sherbert orange with black and white buttons and text."
+
+- **A reseller site has a theme.** New column `reseller_sites.theme` (`''` or `bold`), in `SiteRecord`, `SiteInput`, `PublicBrand` and the brand a storefront request wears. `bold` is the r44 treatment: the page is the brand color, with black type, white cards and a black main button.
+- **Control panel → White-label → a site:** a "Color use" choice (dark page with the color as an accent, or the color as the page).
+- **SiteSucker** on the bob.me install is set to `#ff9e57` with `bold` (a database change on that server, not code).
+- Tests: 1 new in `src/lib/reseller/reseller.test.ts`. Main group 612 pass; `tsc` still 21 old errors.

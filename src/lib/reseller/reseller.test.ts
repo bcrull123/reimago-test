@@ -180,3 +180,17 @@ describe("round 18: reseller settings", () => {
     assert.equal(relayHeader(new Headers(), "country"), null);
   });
 });
+
+describe("r46: a reseller site can use the bold theme", () => {
+  it("keeps only bold, and carries it into the public brand", () => {
+    const made = cleanSiteInput({ name: "SiteSucker", color: "#FF9E57", theme: "Bold" });
+    assert.ok(made.ok);
+    if (!made.ok) return;
+    assert.equal(made.value.theme, "bold");
+    assert.equal(publicBrand({ ...made.value }).theme, "bold");
+    const plain = cleanSiteInput({ name: "x", theme: "sparkly" });
+    assert.ok(plain.ok && plain.value.theme === "");
+    const kept = cleanSiteInput({ name: "y" }, made.value);
+    assert.ok(kept.ok && kept.value.theme === "bold", "an edit that does not mention the theme keeps it");
+  });
+});

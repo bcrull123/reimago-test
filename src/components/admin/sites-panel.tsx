@@ -10,9 +10,9 @@ import { usageSummary, type SiteRecord, type SiteUsage } from "@/lib/reseller/si
 type Row = SiteRecord & { usage: SiteUsage; cap: "ok" | "soft" | "hard" };
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
 
-type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; contact_phone: string; contact_address: string; lead_email: string; legal_name: string; tagline: string; look: string; soft_cap: string; hard_cap: string };
-const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: "100", hard_cap: "300" };
-const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, contact_phone: s.contact_phone ?? "", contact_address: s.contact_address ?? "", lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, look: s.look || "plain", soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
+type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; contact_phone: string; contact_address: string; lead_email: string; legal_name: string; tagline: string; look: string; theme: string; soft_cap: string; hard_cap: string };
+const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", theme: "", look: "plain", soft_cap: "100", hard_cap: "300" };
+const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, contact_phone: s.contact_phone ?? "", contact_address: s.contact_address ?? "", lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, theme: s.theme ?? "", look: s.look || "plain", soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
 const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg";
 
 export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
@@ -179,6 +179,14 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
               <option value="reimago">Reimago design (only for Reimago's own storefront)</option>
             </select>
             <span className="mt-1 block text-xs font-normal text-muted">Plain for every reseller. The Reimago design shows the Reimago name, story and contact details.</span>
+          </label>
+          <label className="block text-sm font-medium text-ink">
+            Color use
+            <select value={form.theme} onChange={(e) => setForm((f) => ({ ...f, theme: e.target.value }))} className={input} data-site-field="theme">
+              <option value="">Dark page, brand color as the accent</option>
+              <option value="bold">Brand color as the page, black and white on top</option>
+            </select>
+            <span className="mt-1 block text-xs font-normal text-muted">The second choice suits a bright brand color. Plain storefronts only.</span>
           </label>
           {field("soft_cap", "Monthly redesigns: soft cap", "Over this the site keeps working and is flagged here", "number")}
           {field("hard_cap", "Monthly redesigns: hard stop", "New redesigns stop at this number (0 = no hard stop)", "number")}
