@@ -30,7 +30,7 @@ await page.context().route("**/formcarry.com/**", async (route) => {
 });
 // Slow the server steps a little during the refine, so its loading state can be screenshotted.
 let slow = false;
-await page.route("**/_serverFn/**", async (route) => {
+await page.route("**/_engine/fn/**", async (route) => {
   if (slow) await new Promise((r) => setTimeout(r, 1500));
   await route.continue();
 });

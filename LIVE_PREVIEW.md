@@ -1332,3 +1332,9 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - Known wart: on Grok, the engine's own share-card head tags are added to pages before the storefront adds its own.
 
 **Usage per site.** `src/lib/usage-meter.server.ts` records, per site per month in `reseller_usage`: AI calls with the token counts each provider reports and an estimated cost from list prices (`AI_PRICES` overrides), AI images made, Firecrawl site reads, photo searches, and sites chosen. Requests that are not from a reseller are recorded under the id `house`. Control panel → White-label shows a line per site and one for the engine's own visitors. Estimates only; image prices are not included.
+
+### Round 38: server steps move to /_engine/fn so storefronts can forward them
+
+- First live run on reimago.ai (thin storefront, r37): the page loaded, then "Cannot read properties of undefined (reading 'ms')" when the form was submitted. Cause: the storefront is itself a TanStack Start app, and the framework answers `/_serverFn/*` on its own before the forward-everything route runs, so the engine's steps never arrived (500 from the storefront).
+- Fix on the engine only: `tanstackStart({ serverFns: { base: "/_engine/fn" } })` in `vite.config.ts`. The storefront has no handler for that path, so it forwards it. Storefronts need no change. Please keep this option.
+- The progress-time lookup no longer breaks the page if its answer is missing (`home-page.tsx`).

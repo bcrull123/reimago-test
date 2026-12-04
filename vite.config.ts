@@ -198,7 +198,10 @@ export default defineConfig(({ command, isPreview }) => ({
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
     tailwindcss(),
-    tanstackStart(),
+    // Server steps are called at /_engine/fn/... , not the framework's default /_serverFn/... : a thin
+    // white-label storefront (storefront/) is itself a TanStack Start app and answers /_serverFn on its own
+    // domain before its forward-everything route can pass the call to this engine (r38).
+    tanstackStart({ serverFns: { base: "/_engine/fn" } }),
     ...(command === "build" || isPreview
       ? [
           nitro({

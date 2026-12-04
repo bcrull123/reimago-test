@@ -232,7 +232,11 @@ export function HomePage() {
     runRef.current = { kind, start, signal: controller.signal };
     setRun({ kind, start, avg: kind === "edit" ? 25_000 : kind === "newsite" ? 80_000 : 95_000 });
     renderAverage({ data: { kind } })
-      .then((a) => setRun((r) => (r && r.start === start ? { ...r, avg: a.ms } : r)))
+      .then((a) => {
+        // Only a real number replaces the default: a bad answer must never break the page.
+        const ms = typeof a?.ms === "number" && a.ms > 0 ? a.ms : undefined;
+        if (ms) setRun((r) => (r && r.start === start ? { ...r, avg: ms } : r));
+      })
       .catch(() => undefined);
     return controller.signal;
   }
