@@ -5,6 +5,7 @@ import { SiteShell } from "@/components/site-shell";
 import { useBrand } from "@/components/brand-context";
 import { isPitchLook, isReimagoLook } from "@/lib/site-brand";
 import { PITCH_HERO } from "@/components/reseller-pitch";
+import { HowItWorks, Pricing, WhiteLabelLine } from "@/components/onesite-sections";
 import { DomainChip, DomainPicker } from "@/components/domain-picker";
 import { DomainToggle, ModeChoices, NewSiteForm, REIMAGINE_DOMAIN_OPTIONS, type DomainChoiceValue, type LogoSource, type ModeChoice } from "@/components/new-site-form";
 import { SELECTED_NOT_REGISTERED } from "@/lib/domain-ideas";
@@ -892,6 +893,7 @@ export function HomePage() {
             <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
               {pitch ? PITCH_HERO.lede : "Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place."}
             </p>
+            {pitch ? <WhiteLabelLine /> : null}
           </div>
           <div className="relative mx-auto mt-12 w-full max-w-[52rem] px-4 sm:mt-14 sm:px-6">
             <form onSubmit={onSubmit} className="night-glass relative rounded-2xl px-4 pt-10 pb-5 text-left sm:px-6 sm:pt-11 sm:pb-6" data-hero-form>
@@ -1285,9 +1287,14 @@ export function HomePage() {
           </ol>
         </section>
 
-        {/* r28a (Bob): on the ONEsite look the page ends after the three steps. The reseller pitch
-            (reseller-pitch.tsx) and the "Four Things" section are parked until the design pass. */}
-        {pitch ? <div className="h-16" aria-hidden /> : (
+        {/* r29 (Bob): on the ONEsite look the three steps are followed by How it works and Pricing
+            (onesite-sections.tsx). The "Four Things" section stays off for this look. */}
+        {pitch ? (
+          <>
+            <HowItWorks />
+            <Pricing contactEmail={brand.contactEmail} />
+          </>
+        ) : (
         <section id="rebuild" className="relative scroll-mt-20" data-rebuild>
           <div className={`mx-auto grid max-w-6xl gap-8 px-4 pt-10 sm:px-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-10 lg:pb-28 ${plain ? "pb-16" : "pb-36"}`}>
             <h2 className="text-[2rem] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[2.4rem] lg:pt-3">

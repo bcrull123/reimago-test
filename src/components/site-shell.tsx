@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useBrand } from "@/components/brand-context";
 import { isPitchLook, isReimagoLook, type SiteBrand } from "@/lib/site-brand";
 import { OnesiteLogo } from "@/components/onesite-logo";
+import { FOOTER_LINKS } from "@/lib/onesite-pricing";
 
 export function Wordmark({ className = "size-[250px]" }: { className?: string }) {
   return (
@@ -96,7 +97,16 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
             <Link to="/" hash="how-it-works" className={linkClass}>
               How it works
             </Link>
-            {pitch ? null : (
+            {pitch ? (
+              <>
+                <Link to="/" hash="white-label" className={linkClass}>
+                  White label
+                </Link>
+                <Link to="/" hash="pricing" className={linkClass}>
+                  Pricing
+                </Link>
+              </>
+            ) : (
               <Link to="/" hash="rebuild" className={linkClass}>
                 What we rebuild
               </Link>
@@ -188,7 +198,7 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
           </div>
         </div>
       </footer>
-      ) : <ResellerFooter />}
+      ) : pitch ? <OnesiteFooter /> : <ResellerFooter />}
     </div>
   );
 }
@@ -248,6 +258,70 @@ function ResellerFooter() {
           <p>
             © {year} {brand.legalName || brand.name}. All rights reserved.
           </p>
+          <p data-build-stamp className="font-mono text-[10px] text-faint">Build {typeof __BUILD_STAMP__ === "string" ? __BUILD_STAMP__ : "dev"}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/** r29: the ONEsite footer, with the link groups from the footer of onesite.com. Only on the "onesite" look. */
+function FooterLink({ label, href }: { label: string; href: string }) {
+  const cls = "text-muted hover:text-fg";
+  return (
+    <li>
+      {href.startsWith("/") ? (
+        <a href={href} className={cls}>
+          {label}
+        </a>
+      ) : (
+        <a href={href} className={cls} target="_blank" rel="noopener noreferrer">
+          {label}
+        </a>
+      )}
+    </li>
+  );
+}
+
+function OnesiteFooter() {
+  const brand = useBrand();
+  const year = new Date().getFullYear();
+  const heading = "text-xs font-medium uppercase tracking-eyebrow text-faint";
+  return (
+    <footer className="border-t-4 border-accent bg-bg" data-onesite-footer>
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="space-y-4">
+          {brand.logoUrl ? <BrandMark /> : <OnesiteLogo className="h-9 w-auto" />}
+          <p className="max-w-xs text-sm leading-relaxed text-muted">
+            {brand.tagline || "ONEsite is for brands, agencies and anyone starting a web design business. Tell us what you need."}
+          </p>
+          {brand.contactEmail ? (
+            <p className="text-sm">
+              <a href={`mailto:${brand.contactEmail}`} className="font-medium text-fg hover:text-primary">
+                {brand.contactEmail}
+              </a>
+            </p>
+          ) : null}
+        </div>
+        <nav aria-label="Navigate">
+          <p className={heading}>Navigate</p>
+          <ul className="mt-3 space-y-2 text-sm">{FOOTER_LINKS.navigate.map((l) => <FooterLink key={l.label} {...l} />)}</ul>
+        </nav>
+        <nav aria-label="Resources">
+          <p className={heading}>Resources</p>
+          <ul className="mt-3 space-y-2 text-sm">{FOOTER_LINKS.resources.map((l) => <FooterLink key={l.label} {...l} />)}</ul>
+        </nav>
+        <nav aria-label="Social">
+          <p className={heading}>We&apos;re social</p>
+          <ul className="mt-3 space-y-2 text-sm">{FOOTER_LINKS.social.map((l) => <FooterLink key={l.label} {...l} />)}</ul>
+        </nav>
+      </div>
+      <div className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 text-xs text-faint sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <p>
+            © {year} {brand.legalName || brand.name}. All rights reserved.
+          </p>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">{FOOTER_LINKS.legal.map((l) => <FooterLink key={l.label} {...l} />)}</ul>
           <p data-build-stamp className="font-mono text-[10px] text-faint">Build {typeof __BUILD_STAMP__ === "string" ? __BUILD_STAMP__ : "dev"}</p>
         </div>
       </div>

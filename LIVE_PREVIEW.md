@@ -1254,3 +1254,16 @@ On the `onesite` look the home page now stops after the three steps under the fo
 
 No code change. A new stamp so the master can be published again with the setting `HOUSE_LOOK=onesite`, which was left off the r28a publish.
 
+### Round 29: ONEsite white-label line, How it works, Pricing and footer links
+
+ONEsite look only. Reimago and plain storefronts are unchanged.
+
+- **Under the headline:** one line about white label with a jump to that section.
+- **How it works:** two tracks side by side, "For your own site" and "White label" (`#how`, `#white-label`).
+- **Pricing (`#pricing`):** white label first, then hosting, then domain names. All numbers live in `src/lib/onesite-pricing.ts`.
+  - White-label prices are **Claude's proposal, not final** (market check 2026-12-03: Duda White Label $149/mo yearly with 4 sites then $17/site; Brizy $159/mo with 10 sites then $8/site; 10Web Agency Core $80/mo yearly for 20 sites; Simvoly white label from $59/mo). Billing is not built; nothing is charged.
+  - Hosting and domain prices are WebHero's published retail prices as read from webhero.com on 2026-12-03. Confirm with WebHero.
+- **Footer:** the link groups from the footer of onesite.com (Navigate, Resources, social, legal). Some point at pages on onesite.com that still describe the old product.
+- **Header:** White label and Pricing links.
+- The page describes the reseller offer; the reseller sign-up itself is not built yet.
+
