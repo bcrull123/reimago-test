@@ -644,6 +644,33 @@ export async function sectionsFor(
   return { sections: fallback(), ai: false, error: errors.join("; then "), debug, ownerRequest };
 }
 
+/**
+ * Free-license photos that may lead a homepage: in color (unless the brief welcomes old photos), not off-topic by
+ * title, and rated at least HERO_BAR for this business by the vision model. Without vision none qualify.
+ */
+export async function gateWebPhotos<T extends { photo: { bytes: Buffer; type: string }; credit: { title: string; provider: string } }>(
+  web: T[],
+  facts: SiteFacts,
+  useVision: boolean,
+  deadline: number,
+  rate?: typeof import("@/lib/preview/google-photo.server").rateHeroes,
+): Promise<T[]> {
+  if (!web.length || !useVision) return [];
+  const { measurePhoto } = await import("@/lib/preview/hero-pick.server");
+  const { isMonochrome, HERO_BAR } = await import("@/lib/preview/hero-pick");
+  const { businessAbout } = await import("@/lib/preview/hero-brief");
+  const brief = heroBrief(facts);
+  const ok = web.filter((w) => !brief.offTopic.test(w.credit.title) && (brief.allowVintage || !isMonochrome(measurePhoto(w.photo.bytes, w.photo.type)?.stats)));
+  if (!ok.length) return [];
+  const rateHeroes = rate ?? (await import("@/lib/preview/google-photo.server")).rateHeroes;
+  const ratings = await rateHeroes(brief, facts.name, businessAbout(facts, brief), ok.map((w) => ({ bytes: w.photo.bytes, type: w.photo.type, title: w.credit.title, source: `free-license photo, ${w.credit.provider}` })), Math.max(deadline, Date.now() + 9000)).catch(() => undefined);
+  if (!ratings) return [];
+  return ok.filter((_, i) => {
+    const r = ratings[i];
+    return Boolean(r) && r!.rating >= HERO_BAR && !r!.sign && !r!.watermark;
+  });
+}
+
 /** Point image references at images that really exist (generation can fail): real photos first, else placeholder. */
 function resolveImages(sections: Section[], available: string[]): Section[] {
   const photos = available.filter((n) => n.startsWith("photo-"));
@@ -982,7 +1009,12 @@ export async function buildLook(
       if (real.length < want && webPhotosEnabled() && !imagineFirst) {
         const web = await findWebPhotos(scene, place, 8_000, want - real.length).catch(() => []);
         entry.search = `${entry.search ? `${entry.search} · ` : ""}web search ${webQueries(scene, place).map((x) => `“${x.q}”`).join(" / ")} (Openverse, Wikimedia Commons; CC0 / public domain / CC BY / CC BY-SA): ${web.length ? `${web.length} matching photo${web.length > 1 ? "s" : ""}` : "no matching photo"}`;
-        for (const w of web) real.push({ photo: w.photo, source: "web", alt: w.credit.title, credit: w.credit });
+        // The same gate as every other hero: a free-license photo matched by title words alone proves nothing
+        // ("food" found a 1918 Food Administration photo and a conference group shot for a café). It must be
+        // in color (unless old photos are welcome), on-topic, and rated a good hero for THIS business by vision.
+        const usable = await gateWebPhotos(web, facts, useAi, photoDeadline);
+        if (usable.length < web.length) entry.search += ` · ${web.length - usable.length} left out by the quality check`;
+        for (const w of usable) real.push({ photo: w.photo, source: "web", alt: w.credit.title, credit: w.credit });
       }
       if (!real.length) return false;
       if (avoid) {

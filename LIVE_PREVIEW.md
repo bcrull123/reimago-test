@@ -1291,3 +1291,10 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - Code: `chatText({ provider: "claude" })` and `toClaudeRequest` in `ai-provider.server.ts` (Messages API); `assignWriters` and the attempt list in `builder.server.ts`; `DesignDirection.writer` / `writtenBy`; `normalizeDirection` keeps both.
 - Planning, art direction, photo rating, critique and images are unchanged (default provider). Not tested against the live Anthropic API from the build sandbox: checked against a stand-in server only.
 - **Sunlit Cut headline:** the 5-6 word and 7+ word sizes are smaller again (cafe501.com still clipped "yummy" at r30).
+
+### Round 33: the real cause of the cafe501.com photos
+
+- r30 and r31 fixed the wrong code path. Bob's note was "Make it yummy". The planner turned that into a photo subject, and a named subject takes the `findReal` branch in `buildLook`, which searches Google, then Openverse / Wikimedia, and hands each look the next result with **no quality gate**. Wikimedia matched "food" to a 1918 Food Administration photo and a conference group photo.
+- **A mood is not a subject.** `isFoodMoodOnly` (`owner-request.ts`): on a food site that has its own photos, a subject made only of general food and appearance words is dropped, so the normal path runs (the business's own photos first, all gated). A named thing ("salsa", "the brick oven") is still searched.
+- **Free-license photos are gated on that branch too.** `gateWebPhotos` (`builder.server.ts`): in color, on-topic, and rated at least `HERO_BAR` for this business by vision; with no vision none are used. Looks left without a real photo get an AI photo, as before.
+- r32's Claude writer worked on the live site (the card read "Written by Claude").

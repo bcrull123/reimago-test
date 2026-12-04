@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cleanFeedback, cleanRequest, latestRequest, ownerRequestRule, parseOwnerIntents, requestHints, requestedPhoto, requestedScene, sceneToFind, findSceneForSearch } from "./owner-request.ts";
+import { cleanFeedback, cleanRequest, latestRequest, ownerRequestRule, parseOwnerIntents, requestHints, requestedPhoto, requestedScene, sceneToFind, findSceneForSearch, isFoodMoodOnly } from "./owner-request.ts";
 import { mockDirections } from "./design.ts";
 import { composeMockPage } from "./sections.ts";
 import type { SiteFacts, SitePlan } from "./types.ts";
@@ -149,5 +149,17 @@ describe("r16b request intents", () => {
     const moody = requestHints({ notes: "make it dark and moody" });
     assert.ok(moody.applied.some((a) => /dark/i.test(a)));
     assert.ok(!moody.applied.some((a) => /horror|macabre/i.test(a)), moody.applied.join(" · "));
+  });
+});
+
+describe("r33: a mood is not a photo subject (Bob, cafe501.com)", () => {
+  it("leaves the planner's wording of “make it yummy” to the restaurant's own photos", () => {
+    for (const subject of ["yummy plated dishes up close", "crisp glossy food close-ups", "appetizing sunlit plates", "delicious food"]) {
+      assert.equal(isFoodMoodOnly(subject), true, subject);
+      assert.equal(findSceneForSearch({ notes: "Make it yummy", photoSubject: subject, photoIntent: "find" }, { foodSite: true, siteHasPhoto: true }), undefined, subject);
+    }
+  });
+  it("still searches for a named thing", () => {
+    for (const subject of ["salsa", "the brick oven", "coyote chicken salad", "our patio"]) assert.equal(isFoodMoodOnly(subject), false, subject);
   });
 });

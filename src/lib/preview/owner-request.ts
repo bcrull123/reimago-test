@@ -452,9 +452,22 @@ export function sceneToFind(facts: RequestFacts): string | undefined {
 export function findSceneForSearch(facts: RequestFacts, opts: { foodSite?: boolean; siteHasPhoto?: boolean } = {}): string | undefined {
   const want = requestedPhoto(facts);
   if (want.intent !== "find") return undefined;
-  const genericFoodAsk = /^(?:the\s+|some\s+)?(?:appetizing\s+)?food$/.test(want.subject.trim());
-  if (genericFoodAsk && opts.foodSite && opts.siteHasPhoto) return undefined;
+  // A mood, not a thing ("yummy", "glossy plates up close", "appetizing dishes"): on a food site with its own photos
+  // that is a wish about how the food looks, so the business's own photos are used. Only a named thing ("salsa",
+  // "the brick oven", "our patio") is searched for. (Bob, cafe501.com r32: "Make it yummy" reached Wikimedia through
+  // the planner's wording and came back with a 1918 Food Administration photo and a conference group shot.)
+  if (opts.foodSite && opts.siteHasPhoto && isFoodMoodOnly(want.subject ?? "")) return undefined;
   return specializeFoodScene(want.subject, facts) ?? want.subject;
+}
+
+const FOOD_MOOD_WORDS = new Set(
+  "a an the some our their your of and with that for in on at up to more very really looking look looks made make it is are so as by from food foods dish dishes plate plates plated plating meal meals cuisine menu item items bite bites flavor flavors flavour flavours taste tasty tastes yummy yum delicious appetizing appetising mouthwatering mouth watering craveable crave craving cravings worthy savory savoury fresh hot warm crisp crispy glossy juicy golden seared saucy sauce sauces skin rich vibrant colorful colourful bright sunlit glowing glow inviting beautiful gorgeous good great best close closeup closeups ups shot shots photo photos picture pictures photography image images hero background lunch dinner brunch breakfast".split(" "),
+);
+
+/** True when every word is about food in general or how it should look, and none names a particular thing. */
+export function isFoodMoodOnly(subject: string): boolean {
+  const words = subject.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => FOOD_MOOD_WORDS.has(w));
 }
 
 /** The owner's photo subject as the AI planner read it ("red brick streets"); cleaned, or "" if it isn't a subject. */
