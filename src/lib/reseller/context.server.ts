@@ -16,6 +16,11 @@ export type SiteContext = {
   visitorIp: string;
   userAgent: string;
   country: string;
+  /**
+   * Set when the WHOLE request came through a thin storefront (r37): the master renders the pages too, wearing
+   * this site's brand. Unset for a single relayed step from a full-code reseller deployment.
+   */
+  storefront?: { brand: import("./sites.ts").PublicBrand; softCap: number; hardCap: number };
 };
 
 const store = new AsyncLocalStorage<SiteContext>();

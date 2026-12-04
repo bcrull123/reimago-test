@@ -136,6 +136,9 @@ export async function handleSiteApi(request: Request, splat: string): Promise<Re
 
 /** Master: the reseller name for "Preview by …" on /made pages requested by a reseller (else undefined). */
 export async function bylineFor(request: Request): Promise<string | undefined> {
+  // A preview page asked for through a thin storefront carries that reseller's name.
+  const viaStorefront = (await import("./context.server.ts")).currentSite();
+  if (viaStorefront?.storefront) return viaStorefront.name;
   if (!bearer(request)) {
     // The master's own previews: its house name when it is not wearing the Reimago look (e.g. ONEsite).
     const { siteBrand } = await import("@/lib/site-brand.server");

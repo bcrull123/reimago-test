@@ -1319,3 +1319,16 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 
 - r35 wrote the pages under Claude's homepage as soon as the cards appeared, for every run. Now the browser calls `previewCustomPages` after `previewFinish`, only when the owner chooses Claude's card (and its from-scratch homepage was used). Runs where another card is chosen, or none, spend nothing on those pages.
 - Rough cost per run at list prices for the default model (estimates, not measured): about a quarter of a dollar for Claude's card without inner pages; roughly half a dollar more when it is chosen and the inner pages are written.
+
+### Round 37: thin storefronts and usage per site
+
+**Thin storefront.** A white-label site can now be three small files (`storefront/` in this repo: `src/lib/forward.ts`, `src/routes/index.tsx`, `src/routes/$.ts`). It forwards every request to the engine with one secret, `WL_SITE_KEY`, in the header `x-wl-site-key`. No product code, no database, no other keys. Engine releases reach every storefront at once.
+
+- Engine side: `src/start.ts` (app-wide request middleware) → `storefrontFor` in `src/lib/reseller/storefront.server.ts`. A valid key runs the whole request inside the site context (`runAsSite`), so `siteBrand()` returns that site's brand (the engine renders the reseller's pages itself), links use the reseller's address (`x-wl-public-base`), rate limits key on the reseller's visitor, and leads and email carry the site.
+- Refused through a storefront: the control panel path, `/setup`, `/portal`, `/api/*` (404). Unknown or revoked key: 401. Paused: 403. A visitor cannot supply `x-wl-*` headers: the storefront drops them and sets its own.
+- Steps are counted and capped in `meterStorefrontStep` (`storefront-usage.server.ts`), called from `relayToMaster` when the engine is serving a storefront: same monthly soft and hard caps and hourly limits as the full-code relay.
+- The full-code reseller mode (same repo deployed with `WL_MASTER_URL` + `WL_SITE_KEY`, relaying step by step) still works and is unchanged.
+- Not on a storefront yet: the customer portal (customer data has no per-reseller owner column).
+- Known wart: on Grok, the engine's own share-card head tags are added to pages before the storefront adds its own.
+
+**Usage per site.** `src/lib/usage-meter.server.ts` records, per site per month in `reseller_usage`: AI calls with the token counts each provider reports and an estimated cost from list prices (`AI_PRICES` overrides), AI images made, Firecrawl site reads, photo searches, and sites chosen. Requests that are not from a reseller are recorded under the id `house`. Control panel → White-label shows a line per site and one for the engine's own visitors. Estimates only; image prices are not included.

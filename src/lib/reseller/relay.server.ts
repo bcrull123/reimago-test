@@ -60,7 +60,12 @@ async function stopSignal(): Promise<AbortSignal | undefined> {
 
 export async function relayToMaster(name: RelayedName, data: unknown): Promise<{ value: unknown } | undefined> {
   const cfg = resellerConfig();
-  if (!cfg) return undefined;
+  if (!cfg) {
+    // On the engine: a step called through a thin storefront is counted and capped here, the same way a step
+    // relayed by a full-code reseller is in master-api.server.ts. Any other call runs untouched.
+    const { meterStorefrontStep } = await import("./storefront-usage.server.ts");
+    return meterStorefrontStep(name);
+  }
   const facts = await visitorFacts();
   const stop = await stopSignal();
   const timeout = AbortSignal.timeout(RELAY_TIMEOUT_MS);

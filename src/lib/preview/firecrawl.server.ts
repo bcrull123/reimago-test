@@ -198,6 +198,8 @@ export async function readSite(rawUrl: string, notes: string, options: ScrapeOpt
     log("[firecrawl] fallback reason=no key · using built-in scraper");
     return fallback(rawUrl, notes, options);
   }
+  // Counted per site for the usage report (only real Firecrawl reads; tests pass their own client).
+  if (key && !deps.client) void import("../usage-meter.server.ts").then((m) => m.recordEvent("site_reads")).catch(() => undefined);
   try {
     const facts = await scrapeWithFirecrawl(rawUrl, notes, options, { ...deps, key: key ?? "test", jsonHome, log });
     if (facts) return facts;

@@ -29,6 +29,7 @@
 import { stopOrTimeout } from "@/lib/abort.server";
 import { env, getXaiKey } from "@/lib/env.server";
 import { AiError, parseJsonObject, redact } from "@/lib/ai-json";
+import { recordAiCall, recordEvent } from "@/lib/usage-meter.server";
 
 export { AiError, parseJsonObject };
 
@@ -205,12 +206,13 @@ async function claudeText(options: ChatOptions): Promise<string> {
       }
       throw new AiError(`claude API error ${response.status} from ${model}: ${reason || response.statusText}`, response.status);
     }
-    let parsed: { content?: { type?: string; text?: string }[]; stop_reason?: string };
+    let parsed: { content?: { type?: string; text?: string }[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
     try {
       parsed = await response.json();
     } catch {
       throw new AiError(`${model} sent an unreadable response`);
     }
+    recordAiCall("claude", model, (parsed.usage?.input_tokens ?? 0) + (parsed.usage?.cache_read_input_tokens ?? 0) + (parsed.usage?.cache_creation_input_tokens ?? 0), parsed.usage?.output_tokens);
     const content = (parsed.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
     if (parsed.stop_reason === "max_tokens" && !/\}\s*$/.test(content.trim())) throw new AiError(`${model} ran out of tokens before finishing (max_tokens ${body.max_tokens})`, 413);
     if (!content.trim()) throw new AiError(`${model} returned an empty answer${parsed.stop_reason ? ` (stop_reason ${parsed.stop_reason})` : ""}`);
@@ -281,12 +283,13 @@ export async function chatText(options: ChatOptions): Promise<string> {
       }
       throw new AiError(`${provider} API error ${response.status} from ${model}: ${reason || response.statusText}`, response.status);
     }
-    let parsed: { choices?: { message?: { content?: string | null }; finish_reason?: string }[] };
+    let parsed: { choices?: { message?: { content?: string | null }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     try {
       parsed = await response.json();
     } catch {
       throw new AiError(`${model} sent an unreadable response`);
     }
+    recordAiCall(provider, model, parsed.usage?.prompt_tokens, parsed.usage?.completion_tokens);
     const choice = parsed.choices?.[0];
     const content = choice?.message?.content ?? "";
     if (choice?.finish_reason === "length" && !/\}\s*$/.test(content.trim())) {
@@ -395,6 +398,7 @@ export async function generateImage(options: {
     }
     const json = (await response.json()) as { data?: { b64_json?: string; url?: string }[] };
     const item = json.data?.[0];
+    if (item?.b64_json || item?.url) recordEvent("images");
     if (item?.b64_json) {
       const bytes = Buffer.from(item.b64_json, "base64");
       return bytes.length > 1000 ? { bytes, type: sniffImageType(bytes) } : undefined;

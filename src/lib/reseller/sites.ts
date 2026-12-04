@@ -33,7 +33,27 @@ export type SiteRecord = {
   last_used_at: string;
 };
 
-export type SiteUsage = { month: string; redesigns: number; refines: number; leads: number; calls: number };
+export type SiteUsage = { month: string; redesigns: number; refines: number; leads: number; calls: number; /** Every counter for the month, including AI tokens and estimated cost (usage-meter.server.ts). */ all?: Record<string, number> };
+
+/** "$1.24 est. AI · 3 chosen · 41k in / 18k out tokens · 6 images · 4 site reads · 9 photo searches" for the admin. */
+export function usageSummary(all: Record<string, number> | undefined): string {
+  const a = all ?? {};
+  const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+  const tokensIn = (a.xai_tokens_in ?? 0) + (a.claude_tokens_in ?? 0) + (a.openai_tokens_in ?? 0);
+  const tokensOut = (a.xai_tokens_out ?? 0) + (a.claude_tokens_out ?? 0) + (a.openai_tokens_out ?? 0);
+  const dollars = (millis: number) => `$${(millis / 1000).toFixed(2)}`;
+  const parts: string[] = [];
+  if (a.ai_calls) {
+    const split = [a.xai_cost_millis ? `Grok ${dollars(a.xai_cost_millis)}` : "", a.claude_cost_millis ? `Claude ${dollars(a.claude_cost_millis)}` : "", a.openai_cost_millis ? `OpenAI ${dollars(a.openai_cost_millis)}` : ""].filter(Boolean).join(", ");
+    parts.push(`${dollars(a.ai_cost_millis ?? 0)} est. AI text${split ? ` (${split})` : ""}${a.ai_unpriced_calls ? `, ${a.ai_unpriced_calls} call${a.ai_unpriced_calls === 1 ? "" : "s"} with no price set` : ""}`);
+    parts.push(`${k(tokensIn)} in / ${k(tokensOut)} out tokens`);
+  }
+  if (a.chosen) parts.push(`${a.chosen} chosen`);
+  if (a.images) parts.push(`${a.images} AI image${a.images === 1 ? "" : "s"}`);
+  if (a.site_reads) parts.push(`${a.site_reads} site read${a.site_reads === 1 ? "" : "s"}`);
+  if (a.photo_searches) parts.push(`${a.photo_searches} photo search${a.photo_searches === 1 ? "" : "es"}`);
+  return parts.join(" · ");
+}
 
 /** What a reseller deployment may know about itself (no key, no usage, no lead routing). */
 export type PublicBrand = {

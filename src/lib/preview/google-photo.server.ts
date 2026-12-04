@@ -76,6 +76,7 @@ export async function serperImages(q: string, key: string, base: string, timeout
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`Serper ${res.status}`);
+  void import("../usage-meter.server.ts").then((m) => m.recordEvent("photo_searches")).catch(() => undefined);
   return normalizeImages(await res.json());
 }
 

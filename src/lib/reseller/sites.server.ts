@@ -118,11 +118,12 @@ export async function listSites(): Promise<(SiteRecord & { usage: SiteUsage; cap
   const usageRows = await sql.query<Record<string, unknown>>("select site_id, kind, count from reseller_usage where month = $1", [month]);
   return rows.map((row) => {
     const site = strip(toSite(row));
-    const usage: SiteUsage = { month, redesigns: 0, refines: 0, leads: 0, calls: 0 };
+    const usage: SiteUsage = { month, redesigns: 0, refines: 0, leads: 0, calls: 0, all: {} };
     for (const u of usageRows) {
       if (String(u.site_id) !== site.id) continue;
-      const kind = String(u.kind) as keyof Omit<SiteUsage, "month">;
-      if (kind in usage) (usage as Record<string, number | string>)[kind] = Number(u.count) || 0;
+      const kind = String(u.kind) as keyof Omit<SiteUsage, "month" | "all">;
+      usage.all![String(u.kind)] = Number(u.count) || 0;
+      if (kind in usage) (usage as Record<string, unknown>)[kind] = Number(u.count) || 0;
     }
     return { ...site, usage, cap: capState(site, usage.redesigns) };
   });
@@ -224,6 +225,31 @@ export async function bumpUsage(siteId: string, kinds: string[]): Promise<void> 
   } catch (error) {
     console.warn(`[sites] usage not recorded for ${siteId}: ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
   }
+}
+
+/** Add amounts (tokens, cost, counted events) to this month's totals for a site. Used by usage-meter.server.ts. */
+export async function addUsage(siteId: string, amounts: Record<string, number>): Promise<void> {
+  const entries = Object.entries(amounts).filter(([k, v]) => /^[a-z_]{2,40}$/.test(k) && Number.isFinite(v) && v > 0);
+  if (!entries.length) return;
+  try {
+    const sql = await table();
+    const month = monthKey();
+    for (const [kind, amount] of entries) {
+      await sql.query(
+        "insert into reseller_usage (site_id, month, kind, count) values ($1,$2,$3,$4) on conflict (site_id, month, kind) do update set count = reseller_usage.count + $4",
+        [siteId, month, kind, Math.min(2_000_000_000, Math.round(amount))],
+      );
+    }
+  } catch (error) {
+    console.warn(`[sites] usage not recorded for ${siteId}: ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
+  }
+}
+
+/** Every counter for one site (or the engine's own, "house") for a month, e.g. { redesigns: 12, ai_cost_millis: 3410 }. */
+export async function usageFor(siteId: string, month = monthKey()): Promise<Record<string, number>> {
+  const sql = await table();
+  const rows = await sql.query<Record<string, unknown>>("select kind, count from reseller_usage where site_id=$1 and month=$2", [siteId, month]);
+  return Object.fromEntries(rows.map((r) => [String(r.kind), Number(r.count) || 0]));
 }
 
 export async function monthUsage(siteId: string, kind: string): Promise<number> {

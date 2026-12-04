@@ -43,6 +43,7 @@ export function usageKinds(name: RelayedName): string[] {
   if (name === "previewRead" || name === "previewFromBrief") kinds.push("redesigns");
   if (name === "previewRefine") kinds.push("refines");
   if (name === "saveLead") kinds.push("leads");
+  if (name === "previewFinish") kinds.push("chosen");
   return kinds;
 }
 

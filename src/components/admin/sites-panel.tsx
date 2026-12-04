@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { chicagoShort } from "@/lib/leads";
-import type { SiteRecord, SiteUsage } from "@/lib/reseller/sites";
+import { usageSummary, type SiteRecord, type SiteUsage } from "@/lib/reseller/sites";
 
 /**
  * Round 18 — admin → White-label (reseller sites): create a keyless reseller site, show its site code ONCE, edit branding, pause, revoke,
@@ -17,6 +17,7 @@ const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-
 
 export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
   const [sites, setSites] = useState<Row[]>([]);
+  const [houseUsage, setHouseUsage] = useState<Record<string, number>>({});
   const [masterUrl, setMasterUrl] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -29,11 +30,12 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await call<{ sites: Row[]; master_url: string; error?: string }>("sites");
+      const res = await call<{ sites: Row[]; master_url: string; house_usage?: Record<string, number>; error?: string }>("sites");
       if (res.status === 401) return onSignedOut();
       if (!res.ok) throw new Error(res.data.error ?? "Could not load sites.");
       setSites(res.data.sites);
       setMasterUrl(res.data.master_url);
+      setHouseUsage(res.data.house_usage ?? {});
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load sites.");
@@ -122,6 +124,11 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
         </button>
       </div>
 
+      <p className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted" data-house-usage>
+        <span className="font-medium text-ink">This site's own visitors, this month:</span>{" "}
+        {usageSummary(houseUsage) || "nothing recorded yet"}. Estimates from list prices; the providers' invoices are the real figures.
+      </p>
+
       {shown ? (
         <div role="status" data-site-key-shown className="mt-5 rounded-xl border-2 border-brand bg-brand-wash/40 p-4 text-sm">
           <p className="font-semibold text-ink">Site code for {shown.name} — copy it now. It is shown only this once.</p>
@@ -207,6 +214,11 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
                   This month: {site.usage.redesigns} redesign{site.usage.redesigns === 1 ? "" : "s"} of {site.soft_cap} (soft){site.hard_cap ? ` / ${site.hard_cap} (stop)` : ""} · {site.usage.refines} refines · {site.usage.leads} leads · {site.usage.calls} calls
                   {site.cap === "soft" ? " — over the soft cap" : site.cap === "hard" ? " — new redesigns stopped" : ""}
                 </p>
+                {usageSummary(site.usage.all) ? (
+                  <p className="mt-1 text-sm text-muted" data-site-cost>
+                    Outside services this month: {usageSummary(site.usage.all)}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2 text-sm">
                 <button type="button" onClick={() => open(site.id)} disabled={busy} className="h-9 rounded-md border border-border px-3">Edit</button>

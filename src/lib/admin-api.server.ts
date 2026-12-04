@@ -247,7 +247,9 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
         const origin = requestOrigin(request);
         const u = new URL(origin);
         const masterUrl = publicAbsoluteBaseFrom({ protocol: u.protocol, hostname: u.hostname, host: u.host, pathname: "/" }, undefined, readPublicBaseEnv());
-        return json({ sites: await sites.listSites(), master_url: masterUrl.replace(/\/$/, "") });
+        const { HOUSE_SITE_ID } = await import("@/lib/usage-meter.server");
+        const house = await sites.usageFor(HOUSE_SITE_ID).catch(() => ({}));
+        return json({ sites: await sites.listSites(), master_url: masterUrl.replace(/\/$/, ""), house_usage: house });
       }
       if (route === "sites" && method === "POST") {
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
