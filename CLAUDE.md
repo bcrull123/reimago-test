@@ -22,7 +22,7 @@ commit.
 | engine.onesite.com | The engine, its control panel, and ONEsite's own storefront | TestReimago, chat "Reimago Site Test" |
 | reimago.ai | Thin white-label storefront: three files that forward every request to the engine (`storefront/`) | Reimago |
 
-reimago.ai has one secret, `WL_SITE_KEY`. Its footer build number is the engine's. It never needs a release unless
+Bob ran a real build through reimago.ai on r38 (3 Dec 2026) and it worked. reimago.ai has one secret, `WL_SITE_KEY`. Its footer build number is the engine's. It never needs a release unless
 `storefront/` itself changes.
 
 ## Where the detail lives
