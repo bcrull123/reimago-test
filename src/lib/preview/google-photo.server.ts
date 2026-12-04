@@ -166,7 +166,7 @@ export async function rateHeroes(brief: HeroBrief, name: string, about: string, 
       text:
         `Rate EVERY photo as a homepage hero. The site: ${name ? `"${name}", ` : ""}${about || brief.kind}. ` +
         `Judge BUSINESS FIT first: would this photo make a visitor understand what THIS business does? A photo that only shares a word with the business NAME (a person, pet or place that happens to be called the same), ${brief.allowVintage ? "a portrait of an unrelated person" : "a vintage/archival photo, or a portrait of an unrelated person"} is off-topic: rate it 1-3 however good it looks. ` +
-        `A great hero for this kind of business shows ${brief.good}. Rate low: ${brief.avoid}; also anything dim, murky, flat or low-saturation, blurry or low-resolution, cluttered, mostly sky/grass/pavement, a sign, logo or text, a stock-looking scene unrelated to this business, or an off-topic subject for it. ` +
+        `A great hero for this kind of business shows ${brief.good}. Rate low: ${brief.avoid}; also ${brief.allowVintage ? "" : "any black-and-white, sepia or archival photo, "}a posed group photo of people that does not show what the business sells, anything dim, murky, flat or low-saturation, blurry or low-resolution, cluttered, mostly sky/grass/pavement, a sign, logo or text, a stock-looking scene unrelated to this business, or an off-topic subject for it. ` +
         `For each photo give "rating" 1-10 = would a top designer use this as the hero of a beautiful homepage for THIS business (${HERO_BAR}+ = yes, gladly), a 2-5 word "subject", a 2-6 word "note" on why, "sign" (true when it is mainly a sign, plaque, logo, wordmark, typographic banner, cropped lettering, or text graphic — these must never be a hero background), and "watermark" (true when a stock-photo watermark or a stock site's name/logo is visible anywhere on the photo, e.g. Vecteezy, Shutterstock, iStock, Getty Images, Alamy, Dreamstime, Adobe Stock: such a photo can never be used). ` +
         `Photos from "the business's own site" are the real business: rate them on the same scale; ${SITE_BAR}+ means usable, and the owner wants their own photos used, so rate one low only when it is truly bad (blurry, a screenshot of text or a document, a visible stock watermark, a sign, logo, typographic banner or cropped lettering, or off-topic for the business). ` +
         `Answer only JSON: {"photos": [{"n": 1, "rating": 8, "subject": "...", "note": "...", "sign": false, "watermark": false}, ...]}.`,
@@ -392,6 +392,9 @@ export async function prefetchPlannedPhotos(
   ]);
   const site = sitePhotos.map((p) => p.candidate);
   const brief = heroBrief(facts);
+  // What kind of site this is decides which scene and mood bonuses apply (hero-pick.ts HeroContext).
+  const heroCtx = { town: brief.category === "town", vintageOk: Boolean(brief.allowVintage) };
+  const score = (c: HeroCandidate) => heroScore(c, heroCtx);
   const photos: PlannedPhoto[] = found.photos.map((p) => {
     const m = measurePhoto(p.photo.bytes, p.photo.type);
     const candidate: HeroCandidate = {
@@ -442,7 +445,7 @@ export async function prefetchPlannedPhotos(
   console.info(`[timing] photos: ${google ? "Google + " : ""}site photos ${tFound - t0}ms, vision gate ${Date.now() - tFound}ms (${rateItems.length} photos)`);
   // Too few good photos: free-license photos of the brief's best scene, rated the same way.
   let web: NonNullable<PlannedPhotos["web"]> = [];
-  const goodCount = () => [...photos.map((p) => p.candidate!), ...site, ...web.map((w) => w.candidate)].map(heroScore).filter(passesBar).length;
+  const goodCount = () => [...photos.map((p) => p.candidate!), ...site, ...web.map((w) => w.candidate)].map(score).filter(passesBar).length;
   if (goodCount() < 3 && Date.now() < deadline - 9000) {
     const { findWebPhotos, webPhotosEnabled } = await import("./web-photo.server.ts");
     const { briefQueries } = await import("./hero-brief.ts");
@@ -461,14 +464,14 @@ export async function prefetchPlannedPhotos(
         .filter((x) => x.entry.url);
       web = pairs.map((x) => x.entry);
       await applyRatings(pairs.map((x) => ({ c: x.entry.candidate, bytes: x.w.photo.bytes, type: x.w.photo.type, title: x.w.credit.title, source: `free-license photo, ${x.w.credit.provider}` })));
-      console.info(`[photo-search] quality gate: only ${goodCount() - web.map((w) => heroScore(w.candidate)).filter(passesBar).length} candidates passed; free-license search “${scene}”: ${web.length} found`);
+      console.info(`[photo-search] quality gate: only ${goodCount() - web.map((w) => score(w.candidate)).filter(passesBar).length} candidates passed; free-license search “${scene}”: ${web.length} found`);
     }
   }
   // The looks' archetypes (from the directions step, running alongside) let each photo suit its look's mood.
   const archetypes = ((await opts.archetypes?.catch(() => undefined)) ?? [undefined, undefined, undefined]).slice(0, 3);
   const all = [...photos.map((p) => p.candidate!), ...site, ...web.map((w) => w.candidate)];
-  const picks = assignHeroes(all, archetypes);
-  const scoredAll = all.map(heroScore);
+  const picks = assignHeroes(all, archetypes, heroCtx);
+  const scoredAll = all.map(score);
   const bar = { passed: scoredAll.filter(passesBar).map((c) => c.id), failed: scoredAll.filter((c) => !passesBar(c)).map((c) => c.id), rated, brief: `${brief.category}: ${brief.kind}` };
   const planned: PlannedPhotos = {
     queries: found.queries,
@@ -484,7 +487,7 @@ export async function prefetchPlannedPhotos(
   };
   console.info(`[photo-search] proactive ${JSON.stringify(found.queries)}: ${found.seen} results, ${planned.photos.length} usable (${found.ranking ?? "score"})${Object.keys(found.rejected).length ? `; skipped ${JSON.stringify(found.rejected)}` : ""}; ${site.length} site photo${site.length === 1 ? "" : "s"}${web.length ? ` + ${web.length} free-license` : ""} competing`);
   console.info(`[photo-search] quality gate (${bar.brief}): ${rated ? `vision-rated, bar ${HERO_BAR}/10 (the site's own photos ${SITE_BAR}/10, preferred +${SITE_BONUS})` : "no vision rating; keyword + light/contrast rules"} · ${bar.passed.length} passed, ${bar.failed.length} failed`);
-  for (const c of withDuplicateSigns(all.map(heroScore)).sort((a, b) => b.score - a.score)) {
+  for (const c of withDuplicateSigns(all.map(score)).sort((a, b) => b.score - a.score)) {
     console.info(`[photo-search]   candidate ${c.source} ${passesBar(c) ? "PASS" : "FAIL"}${c.appeal !== undefined ? ` rating ${c.appeal}/10${c.appealNote ? ` “${c.appealNote}”` : ""}` : ""} score ${c.score}${c.sign ? " SIGN" : ""}${c.offTopic ? " OFF-TOPIC" : ""}${c.watermark ? " WATERMARK" : ""}${c.shownBefore ? " SHOWN-BEFORE" : ""} subject "${c.subject || "?"}" “${(c.visionSubject ? `${c.visionSubject} / ` : "") + c.text.slice(0, 60)}”${c.stats ? ` brightness ${c.stats.mean} contrast ${c.stats.contrast}` : ""}`);
   }
   for (const p of picks) console.info(`[photo-search] pick look ${p.index + 1}${archetypes[p.index] ? ` (${archetypes[p.index]})` : ""}: ${p.source} “${all.find((c) => c.id === p.id)?.text.slice(0, 60)}” · ${p.reason}`);

@@ -73,12 +73,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v: string | undefined, max: number) => (v ?? "").replace(/[\u0000-\u001f<>]+/g, " ").trim().slice(0, max);
 
 /** Defaults for the master when HOUSE_LOOK=onesite and nothing else is set. */
-/** ONEsite's own details, as published in the footer of onesite.com. Each can be replaced by a HOUSE_* setting. */
+/** ONEsite's own details, as given by Bob on 2026-12-03. Each can be replaced by a HOUSE_* setting. */
 export const ONESITE_DEFAULTS = {
   name: "ONEsite",
   color: "#1a5fe8",
-  phone: "(405) 753-5300",
-  address: "14000 Quail Springs Parkway, Suite 3600, Oklahoma City, OK 73134",
+  phone: "405-753-5300",
+  address: "7725 West Reno Ave, Oklahoma City, OK 73127",
 } as const;
 
 /**

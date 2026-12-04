@@ -737,7 +737,10 @@ export function renderSection(section: Section, ctx: RenderContext): string {
           : section.variant === "bleed"
             ? `<div class="frame bleed-frame rv">${media(section.image, ctx, "media bleed-photo")}${tile}</div>`
             : `<div class="frame rv">${badge(ctx)}${media(section.image, ctx)}${tile}</div>`;
-      return `${open}<div class="wrap grid"><div class="hero-copy">${section.eyebrow ? `<span class="eyebrow">${esc(section.eyebrow)}</span>` : ""}<h1>${rich(section.heading || ctx.name)}</h1>${paragraphs(section.text, "lead")}${actions(section, ctx)}</div>${visual}</div></section>`;
+      // r30: the bleed hero's giant type fits 2-4 words; a longer headline gets a smaller size class (theme.ts).
+      const words = (section.heading || ctx.name).trim().split(/\s+/).filter(Boolean).length;
+      const fit = section.variant === "bleed" ? (words >= 7 ? ' class="h-long"' : words >= 5 ? ' class="h-mid"' : "") : "";
+      return `${open}<div class="wrap grid"><div class="hero-copy">${section.eyebrow ? `<span class="eyebrow">${esc(section.eyebrow)}</span>` : ""}<h1${fit}>${rich(section.heading || ctx.name)}</h1>${paragraphs(section.text, "lead")}${actions(section, ctx)}</div>${visual}</div></section>`;
     }
     case "hero-photo":
       return `<section class="sec s-hero-photo t-dark${section.variant ? ` v-${esc(section.variant)}` : ""}"><div class="bgimg">${

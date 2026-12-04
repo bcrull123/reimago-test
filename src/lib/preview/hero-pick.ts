@@ -271,18 +271,38 @@ export function barFor(c: Pick<HeroCandidate, "source">): number {
 /** Good enough to be a homepage hero: rated ≥ the bar by vision (6 for the site's own photos, 7 for others), or (no rating) a clean on-topic scene. */
 export function passesBar(c: Scored): boolean {
   if (c.sign || c.watermark) return false;
+  // A black-and-white / archival picture is never a hero unless the owner asked for a vintage look.
+  if (c.mono) return false;
   if (c.appeal !== undefined) return c.appeal >= barFor(c) && !c.offTopic;
   // A free-license photo matched by title words alone can't prove it fits the business: vision must rate it.
   if (c.source === "web") return false;
   return !c.offTopic && !LOW_QUALITY.test(`${c.visionSubject ?? ""} ${c.text}`) && c.score >= (c.source === "site" ? 3 + SITE_BONUS - 2 : 3);
 }
 
-export type Scored = HeroCandidate & { score: number; subject: string; sign: boolean; why: string[] };
+export type Scored = HeroCandidate & { score: number; subject: string; sign: boolean; why: string[]; mono?: boolean };
+
+/**
+ * What kind of site the heroes are for. The scene and mood bonuses below were written for TOWN sites (a main
+ * street, a historic building, a lively street scene, a landmark at dusk). For a business they pick the wrong
+ * picture: a café's old black-and-white photo scored as "a dusk scene for a dark look", and a staff group photo
+ * as "lively people for a bold look" (Bob, cafe501.com, r29). So they apply only when `town` is true; a business
+ * gets mood from the photo's light and color instead, and never from who or what is in it.
+ * Default town=true keeps callers that pass nothing behaving as before.
+ */
+export type HeroContext = { town?: boolean; vintageOk?: boolean };
+
+/** Near-grayscale pixels: an old black-and-white or sepia-free archival photo. (Average max-min channel spread.) */
+export const MONO_SATURATION = 0.045;
+export function isMonochrome(stats: PixelStats | undefined): boolean {
+  return Boolean(stats) && stats!.saturation < MONO_SATURATION;
+}
 
 const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 /** One hero score per candidate, with the reasons (for the log and the card trace). */
-export function heroScore(c: HeroCandidate): Scored {
+export function heroScore(c: HeroCandidate, ctx: HeroContext = {}): Scored {
+  const town = ctx.town !== false;
+  const mono = !ctx.vintageOk && isMonochrome(c.stats);
   const words = `${c.visionSubject ?? ""} ${c.text}`;
   // A typographic banner / logo is never a hero, even if vision gave it a high "designer" rating
   // (those graphics look striking but they are cropped letters, not a photograph). A park photo that
@@ -308,7 +328,9 @@ export function heroScore(c: HeroCandidate): Scored {
     why.push(`${reason} ${fmt(Math.round(n * 10) / 10)}`);
   };
   const scene = new Set((words.match(SCENE_GOOD) ?? []).map((w) => w.toLowerCase())).size;
-  add(Math.min(3, scene) * 1.2, "street/building/landmark scene");
+  // Street / building / landmark words are a plus for a town's site only (see HeroContext).
+  add(town ? Math.min(3, scene) * 1.2 : 0, "street/building/landmark scene");
+  add(mono ? -8 : 0, "black-and-white or archival photo");
   add(sign ? -5 : 0, "sign, plaque or text");
   add(c.shownBefore ? -8 : 0, "shown in an earlier round");
   if (c.appeal !== undefined) add((c.appeal - 6) * 1.5, `designer rating ${c.appeal}/10${c.appealNote ? ` (${c.appealNote})` : ""}`);
@@ -334,14 +356,34 @@ export function heroScore(c: HeroCandidate): Scored {
     if (s.sky > 0.5) add(-2, `mostly sky (${Math.round(s.sky * 100)}%)`);
     if (s.green > 0.5) add(-2, `mostly grass/trees (${Math.round(s.green * 100)}%)`);
   }
-  return { ...c, score: Math.round(score * 10) / 10, subject, sign, why };
+  return { ...c, score: Math.round(score * 10) / 10, subject, sign, why, mono };
 }
 
 /** How well a photo suits a look's mood (0 = neutral). */
-export function moodFit(c: Scored, archetype: Archetype | undefined): { fit: number; why: string } {
+export function moodFit(c: Scored, archetype: Archetype | undefined, ctx: HeroContext = {}): { fit: number; why: string } {
   if (!archetype) return { fit: 0, why: "" };
   const words = `${c.visionSubject ?? ""} ${c.text}`;
   const s = c.stats;
+  if (ctx.town === false) {
+    // A business: mood comes from light and color only. A dim or colorless photo is never "moody".
+    if (!s || c.mono) return { fit: 0, why: "" };
+    switch (archetype) {
+      case "dark-premium":
+        return s.mean < 0.4 && s.mean >= 0.16 && s.contrast >= 0.16 && s.saturation >= 0.1
+          ? { fit: 2.5, why: "rich low-key photo for a dark look" }
+          : s.mean > 0.6
+            ? { fit: -1, why: "very bright photo for a dark look" }
+            : { fit: 0, why: "" };
+      case "editorial":
+      case "playful":
+      case "bold-photo":
+        return s.saturation >= 0.2 && s.mean >= 0.35 ? { fit: 2, why: "bright, colorful photo for a sunlit look" } : s.mean < 0.25 ? { fit: -1, why: "dim photo for a sunlit look" } : { fit: 0, why: "" };
+      case "warm-craft":
+        return s.warm > 0.06 ? { fit: 1.5, why: "warm light for a warm look" } : { fit: 0, why: "" };
+      default:
+        return { fit: 0, why: "" };
+    }
+  }
   const night = NIGHT.test(words) || (s ? s.mean < 0.28 && s.contrast >= 0.16 : false);
   const day = !NIGHT.test(words) && (s ? s.mean >= 0.3 : true);
   switch (archetype) {
@@ -392,13 +434,13 @@ export type HeroPick = { index: number; id: string; source: "google" | "site" | 
  * over the best candidates (3 looks × ≤12 candidates). Looks whose archetype is unknown only use the score.
  * With fewer distinct subjects than looks, the remaining looks get no pick (they fall back to the old path).
  */
-export function assignHeroes(candidates: HeroCandidate[], archetypes: (Archetype | undefined)[]): HeroPick[] {
-  const all = withDuplicateSigns(candidates.map(heroScore)).sort((a, b) => b.score - a.score);
+export function assignHeroes(candidates: HeroCandidate[], archetypes: (Archetype | undefined)[], ctx: HeroContext = {}): HeroPick[] {
+  const all = withDuplicateSigns(candidates.map((c) => heroScore(c, ctx))).sort((a, b) => b.score - a.score);
   // The quality bar: only photos a designer would use compete; below-bar ones only when nothing passes.
   const passing = all.filter(passesBar);
   const scored = (passing.length ? passing : all).slice(0, 12);
   const n = archetypes.length;
-  const fits = scored.map((c) => archetypes.map((a) => moodFit(c, a)));
+  const fits = scored.map((c) => archetypes.map((a) => moodFit(c, a, ctx)));
   // Site photos first: every passing photo of the business's own is placed before any Google / free-license one
   // (each on its own look; the score and mood fit decide which look).
   const ownFirst = scored.map((c) => (c.source === "site" && passesBar(c) ? 15 : 0));

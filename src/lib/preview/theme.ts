@@ -228,6 +228,10 @@ p{margin:0 0 1em}
 .s-hero-photo.v-improved .actions .btn.primary{font-size:1.05rem;padding:.95rem 1.4rem}
 .a-site-improved .s-hero-photo.v-improved .hero-copy{max-width:22rem}
 .a-sunlit-cut .s-hero-split.v-bleed h1{font-weight:700}
+/* r30: the bleed headline is sized for 2-4 words. A longer one steps down so it is never cut off (Bob, cafe501.com). */
+.s-hero-split.v-bleed .hero-copy h1.h-mid{font-size:clamp(2.9rem,7vw,5.6rem);line-height:.92;max-width:9ch}
+.s-hero-split.v-bleed .hero-copy h1.h-long{font-size:clamp(2.3rem,5vw,4rem);line-height:.98;letter-spacing:-0.035em;max-width:12ch}
+@media (max-width:820px){.s-hero-split.v-bleed .hero-copy h1.h-mid{font-size:clamp(2.6rem,13vw,4.4rem)}.s-hero-split.v-bleed .hero-copy h1.h-long{font-size:clamp(2.2rem,10vw,3.4rem)}}
 .menu-blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:0}
 .menu-blocks .menu-block{padding:clamp(1.4rem,3.5vw,2.4rem) 1.2rem 1.6rem;color:#f6efe4;min-height:9.5rem;display:flex;flex-direction:column;justify-content:flex-end}
 .menu-blocks .menu-block h3{font-family:var(--heading,inherit);font-size:clamp(1.4rem,3vw,2.1rem);line-height:.95;margin:0;letter-spacing:-0.03em}

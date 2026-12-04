@@ -250,3 +250,53 @@ describe("typographic hero rejection", () => {
     assert.ok(foodScore.score > bannerScore.score, `${foodScore.score} vs ${bannerScore.score}`);
   });
 });
+
+describe("r30: a business gets its own photos chosen for what they show, not town-style mood (Bob, cafe501.com)", () => {
+  const dish = (id: string, text: string, over: Partial<HeroCandidate> = {}): HeroCandidate =>
+    c(id, text, { source: "site", appeal: 8, stats: { ...good, mean: 0.5, saturation: 0.3, warm: 0.1 }, ...over });
+  // The café's archive picture: dark, contrasty and gray. Vision even called it interesting.
+  const archive = c("old", "men standing beside a delivery truck", { source: "site", appeal: 6, stats: { ...good, mean: 0.24, contrast: 0.2, saturation: 0.01 } });
+  // The staff photo: bright, people in it.
+  const group = c("team", "group of people smiling at an event", { source: "site", appeal: 6, stats: { ...good, mean: 0.5, saturation: 0.16 } });
+  const dishes = [dish("pad-thai", "pad thai with vegetables"), dish("scallops", "seared scallops on a plate", { stats: { ...good, mean: 0.34, contrast: 0.22, saturation: 0.24 } }), dish("salmon", "pan seared salmon")];
+  const business = { town: false };
+
+  it("a black-and-white photo is marked, penalized and cannot pass the bar for a business", () => {
+    const s = heroScore(archive, business);
+    assert.equal(s.mono, true);
+    assert.ok(s.why.some((w) => w.includes("black-and-white")), s.why.join(" | "));
+    assert.equal(moodFit(s, "dark-premium", business).fit, 0, "a gray photo is never 'moody'");
+  });
+
+  it("the old town-style scoring would have given that photo the dark look (this is the bug)", () => {
+    const s = heroScore(archive);
+    assert.equal(moodFit(s, "dark-premium").fit, 5);
+  });
+
+  it("with good dishes available, all three looks lead with food", () => {
+    const picks = assignHeroes([archive, group, ...dishes], ["warm-craft", "dark-premium", "editorial"], business);
+    assert.equal(picks.length, 3);
+    for (const p of picks) assert.ok(["pad-thai", "scallops", "salmon"].includes(p.id), `look ${p.index} got ${p.id}: ${p.reason}`);
+    assert.equal(new Set(picks.map((p) => p.id)).size, 3, "three different dishes");
+  });
+
+  it("the dark look prefers the richest low-key dish, and people are no bonus for the sunlit look", () => {
+    const [pad, scallops] = dishes.map((d) => heroScore(d, business));
+    assert.ok(moodFit(scallops!, "dark-premium", business).fit > moodFit(pad!, "dark-premium", business).fit);
+    const g = heroScore(group, business);
+    assert.equal(moodFit(g, "bold-photo", business).fit, 0);
+    assert.equal(moodFit(heroScore(group), "bold-photo").fit, 2, "towns keep the lively-people bonus");
+  });
+
+  it("an owner who asked for a vintage look may still lead with an old photo", () => {
+    assert.equal(heroScore(archive, { town: false, vintageOk: true }).mono, false);
+  });
+
+  it("town sites score exactly as before when no context is passed", () => {
+    const a = heroScore(c("d", "Downtown Pauls Valley historic main street"));
+    const b = heroScore(c("d", "Downtown Pauls Valley historic main street"), { town: true });
+    assert.equal(a.score, b.score);
+    assert.ok(a.why.some((w) => w.includes("street/building/landmark")));
+    assert.ok(!heroScore(c("d", "Downtown Pauls Valley historic main street"), { town: false }).why.some((w) => w.includes("street/building/landmark")));
+  });
+});

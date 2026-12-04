@@ -136,7 +136,13 @@ export async function handleSiteApi(request: Request, splat: string): Promise<Re
 
 /** Master: the reseller name for "Preview by …" on /made pages requested by a reseller (else undefined). */
 export async function bylineFor(request: Request): Promise<string | undefined> {
-  if (!bearer(request)) return undefined;
+  if (!bearer(request)) {
+    // The master's own previews: its house name when it is not wearing the Reimago look (e.g. ONEsite).
+    const { siteBrand } = await import("@/lib/site-brand.server");
+    const { isReimagoLook } = await import("@/lib/site-brand");
+    const brand = await siteBrand().catch(() => undefined);
+    return brand && !brand.reseller && !isReimagoLook(brand) && brand.name ? brand.name : undefined;
+  }
   const auth = await authSite(request).catch(() => undefined);
   return auth && "site" in auth ? auth.site.name : undefined;
 }

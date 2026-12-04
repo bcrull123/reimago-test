@@ -156,7 +156,7 @@ export function renderSitePage(site: StoredSite, slug: string, options?: RenderO
   const by = options?.byline?.trim();
   if (!html || !by || by === "Reimago") return html;
   const safe = escapeHtml(by.slice(0, 80));
-  return html.split("Preview by Reimago").join(`Preview by ${safe}`).split("Go back to Reimago").join(`Go back to ${safe}`);
+  return html.split("Preview by Reimago").join(`Preview by ${safe}`).split("Go back to Reimago").join(`Go back to ${safe}`).split("Built by Reimago.").join(`Built by ${safe}.`);
 }
 
 function renderSitePageInner(site: StoredSite, slug: string, options?: RenderOptions): string | undefined {

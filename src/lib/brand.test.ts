@@ -65,8 +65,8 @@ describe("looks: the master's brand comes from settings, and the look is separat
 describe("contact details: the master's from settings, a white-label site's from its own record", () => {
   it("ONEsite gets its published phone and address by default, and settings replace them", () => {
     const d = houseBrandFromEnv({ HOUSE_LOOK: "onesite" });
-    assert.equal(d.contactPhone, "(405) 753-5300");
-    assert.match(d.contactAddress ?? "", /Quail Springs Parkway/);
+    assert.equal(d.contactPhone, "405-753-5300");
+    assert.match(d.contactAddress ?? "", /7725 West Reno Ave/);
     const o = houseBrandFromEnv({ HOUSE_LOOK: "onesite", HOUSE_CONTACT_PHONE: "555 0100", HOUSE_CONTACT_ADDRESS: "1 Main St, Tulsa, OK" });
     assert.equal(o.contactPhone, "555 0100");
     assert.equal(o.contactAddress, "1 Main St, Tulsa, OK");
