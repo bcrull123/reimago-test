@@ -151,10 +151,15 @@ export function claudeModel(): string {
   return env("CLAUDE_MODEL") ?? CLAUDE_DEFAULT_MODEL;
 }
 
-/** The model for a from-scratch site's inner pages: CLAUDE_PAGES_MODEL (e.g. a smaller, cheaper one), else the main one. */
+/**
+ * The model for a from-scratch site's inner pages. r40 (Bob): the smaller, cheaper model by default; the homepage
+ * design stays on the main model. Set CLAUDE_PAGES_MODEL to another Claude model (for example the main one,
+ * claude-sonnet-5-5) to change it without a release.
+ */
+export const CLAUDE_PAGES_DEFAULT_MODEL = "claude-haiku-5-5";
 export function claudePagesModel(): string {
   const m = env("CLAUDE_PAGES_MODEL");
-  return m && isClaudeModel(m) ? m : claudeModel();
+  return m && isClaudeModel(m) ? m : CLAUDE_PAGES_DEFAULT_MODEL;
 }
 
 export function isClaudeModel(model: string | undefined): boolean {

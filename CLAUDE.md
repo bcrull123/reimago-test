@@ -71,7 +71,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r39)
+## How the product works today (r40)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -81,7 +81,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Measured on cafe501.com at r36: about $0.27 of Claude per run, about $0.76 more when Claude's card is chosen, and
   almost 4 minutes to three cards. r39 changed all three (cards 1 and 2 show first, Claude's card swaps in when
   ready; no AI-written draft; sub-pages reuse a stored homepage and are shorter): **not re-measured yet**.
-  `CLAUDE_PAGES_MODEL` can point sub-pages at a cheaper model. Grok and other costs were not measured.
+  Since r40 the sub-pages are written by the smaller model (`claude-haiku-5-5`); Bob is judging the quality.
+  `CLAUDE_PAGES_MODEL=claude-sonnet-5-5` switches them back. Grok and other costs were not measured.
 - rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
   portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control

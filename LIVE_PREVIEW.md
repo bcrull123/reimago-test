@@ -1349,3 +1349,8 @@ Bob's r36 measurements: almost 4 minutes to three cards, about $0.27 of Claude p
 - **Shorter sub-pages:** html under 11,000 characters (was 16,000), css under 5,000, 2 to 4 sections after the hero, `maxTokens` 9,000.
 - **Optional setting `CLAUDE_PAGES_MODEL`:** a different Claude model for sub-pages only (for example `claude-haiku-5-5`), to compare cost and quality. Unset = the main model.
 - Checked with a stand-in for the Anthropic API in a browser: cards at 3 s with Claude's pending, swap when ready, label correct, choose disabled while pending; three sub-pages built reading the stored text. Not measured on the live API.
+
+### Round 40: the smaller Claude model writes the sub-pages
+
+- Bob: "Let's do the cheaper model on sub pages." `claudePagesModel()` now defaults to `claude-haiku-5-5`; the homepage design and Claude's art direction stay on the main model (`claude-sonnet-5-5`). No setting is needed. To go back, set `CLAUDE_PAGES_MODEL=claude-sonnet-5-5`.
+- If the smaller model's page fails its checks, that page stays a template page, as before. Bob judges the quality by eye; cost and time not yet measured.
