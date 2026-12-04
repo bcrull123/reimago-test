@@ -9,19 +9,24 @@ REF="${1:-next-build}"
 APP=/srv/engine/app
 cd "$APP"
 BEFORE="$(cat RELEASE.txt 2>/dev/null || echo none)"
-sudo -H -u engine bash -euo pipefail -c "
-  cd '$APP'
+# Only the database address is needed for the build step. The settings file is NOT run as shell (r45): a key
+# or password in it may hold characters a shell would act on.
+DBURL="$(grep '^DATABASE_URL=' /etc/engine/env | head -1 | cut -d= -f2- | sed "s/^['\"]//;s/['\"]\$//")"
+sudo -H -u engine env "ENGINE_REF=$REF" "ENGINE_DBURL=$DBURL" bash -euo pipefail -c '
+  cd /srv/engine/app
   git fetch -q --tags origin
   git checkout -q -- . && git clean -fdq .vercel
-  git checkout -q '$REF' 2>/dev/null || git checkout -q -b '$REF' 'origin/$REF'
-  if git show-ref -q --verify 'refs/remotes/origin/$REF'; then git reset -q --hard 'origin/$REF'; fi
+  git checkout -q "$ENGINE_REF" 2>/dev/null || git checkout -q -b "$ENGINE_REF" "origin/$ENGINE_REF"
+  if git show-ref -q --verify "refs/remotes/origin/$ENGINE_REF"; then git reset -q --hard "origin/$ENGINE_REF"; fi
   npm ci >/srv/engine/npm.log 2>&1
   rm -rf node_modules/cpu-features
   DEPLOY_TARGET=node npm run build >/srv/engine/build.log 2>&1
-  set -a; . /etc/engine/env; set +a
-  npm run db:migrate >/srv/engine/migrate.log 2>&1
-"
+  DATABASE_URL="$ENGINE_DBURL" npm run db:migrate >/srv/engine/migrate.log 2>&1
+'
 test -s .output/server/index.mjs
+# Keep the installed copies of these two scripts in step with the code just deployed.
+install -m 755 deploy/engine-deploy.sh /usr/local/bin/engine-deploy
+[ -f deploy/engine-secrets.sh ] && install -m 755 deploy/engine-secrets.sh /usr/local/bin/engine-secrets
 systemctl restart engine
 sleep 6
 systemctl is-active --quiet engine

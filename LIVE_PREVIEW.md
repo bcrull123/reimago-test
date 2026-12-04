@@ -1397,3 +1397,9 @@ Bob (4 Dec): "on bob.me make the background yellow and contrast with black", the
 - **SiteSucker** (not code): created on the bob.me server as the first reseller of that install: teal `#00c2a8`, tagline "Your old site goes in. A better one comes out.", contact robert@crull.com, served at sitesucker.com by a Caddy block that adds the storefront headers. The first insert did not take (cause not found); the second did.
 - Not themed yet: the customer portal has its own shell and is still light blue. The hidden share-card title still says reimago.ai (it comes from the Grok PWA middleware).
 - Tests: 1 new in `src/lib/brand.test.ts`. Main group 611 pass; `tsc` still 21 old errors. Checked in a local browser: home, terms.
+
+### Round 45: keys go onto our own server without passing through a chat
+
+- **`deploy/engine-secrets.sh`** (installed as `engine-secrets`): asks for the xAI, Anthropic, Firecrawl, Serper and Resend keys and the Openprovider login in the server console. Input is hidden, Enter skips, a value is stored single-quoted in `/etc/engine/env`, and the only thing printed is how many characters were saved and a true or false per key. It then restarts the engine.
+- **`engine-deploy` no longer runs the settings file as shell.** It reads only `DATABASE_URL` out of it, so a password with `$` or a quote in it cannot break a release. It also reinstalls both scripts from the code it just deployed.
+- No change to the app itself.

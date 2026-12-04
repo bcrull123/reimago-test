@@ -42,8 +42,8 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
   `/root/engine-env.backup`). Postgres is local, password generated on the server. Bob claimed the control
   panel through `/setup` (owner email is his own inbox, not bob@bob.me). Release there with `engine-deploy`
   (`deploy/engine-deploy.sh`); no Grok step. Brand settings: `HOUSE_LOOK=plain`, `HOUSE_NAME=bob.me`,
-  `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE`, `HOUSE_THEME=bold` (yellow page, black and white on top; Bob asked for it). Not on the server yet: AI, Firecrawl, Serper, Resend and Openprovider
-  keys (Bob types them in the console), so it cannot build a site yet. **sitesucker.com is live** as the
+  `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE`, `HOUSE_THEME=bold` (yellow page, black and white on top; Bob asked for it). Keys go in with `engine-secrets` in the
+  console: Bob pastes each one, hidden; Claude must not screenshot the console while he does. **sitesucker.com is live** as the
   first reseller of this install (record made by SQL on the server, key generated there and held only in
   `/etc/caddy/Caddyfile`, which adds `x-wl-site-key`, `x-wl-public-base` and the visitor headers): SiteSucker,
   teal `#00c2a8`, contact and leads to robert@crull.com. Claude chose the name styling, color and tagline.
@@ -118,7 +118,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r44)
+## How the product works today (r45)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
