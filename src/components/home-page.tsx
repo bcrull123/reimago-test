@@ -298,8 +298,6 @@ export function HomePage() {
           const reason = custom && "error" in custom && custom.error ? ` (${String(custom.error).slice(0, 140)})` : "";
           return { ...built, look: { ...built.look, custom: { concept: direction.custom.brief.concept, status: "fallback" as const, note: `The from-scratch design could not be built this time${reason}, so this card shows a template look.` } } };
         }
-        // Claude's card: its inner pages are written next, on their own request, so the cards are not held up.
-        if (direction.directedBy === "Claude") void previewCustomPages({ data: { id: built.look.id } }).catch(() => undefined);
         // The custom page's own picture line (Imagine art / the site's signature graphic) replaces the template step's.
         return { ...built, look: { ...built.look, name: custom.name, mood: custom.mood ?? built.look.mood, layout: custom.layout ?? built.look.layout, photos: custom.custom.photoLine ?? built.look.photos, custom: custom.custom, rev: (built.look.rev ?? 0) + 1 } };
       }),
@@ -377,6 +375,9 @@ export function HomePage() {
         const finished = await previewFinish({ data: { id: look.id } });
         if (!finished.ok) throw new Error(finished.error);
         built = finished.result;
+        // Claude's from-scratch card: the pages under its homepage are written only now that it has been chosen
+        // (r36), after the standard pages are stored so the two steps cannot overwrite each other.
+        if (look.directedBy === "Claude" && look.custom && look.custom.status !== "fallback") await previewCustomPages({ data: { id: look.id } }).catch(() => undefined);
         setChosenLook(look.id);
         setFocusedLook(look.id);
         setResult(finished.result);

@@ -1314,3 +1314,8 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - The per-card edit box uses Claude for this card (`editCustom`). The card keeps its "Designed and written by Claude" line after an edit.
 - Expect card 3 to arrive later than the other two (template build, then the from-scratch homepage).
 - Checked end to end with stand-in pages returned by a fake API (homepage through the real checks, three inner pages, rendered in a browser). Not run against the live Anthropic API.
+
+### Round 36: Claude's inner pages are written only when its card is chosen
+
+- r35 wrote the pages under Claude's homepage as soon as the cards appeared, for every run. Now the browser calls `previewCustomPages` after `previewFinish`, only when the owner chooses Claude's card (and its from-scratch homepage was used). Runs where another card is chosen, or none, spend nothing on those pages.
+- Rough cost per run at list prices for the default model (estimates, not measured): about a quarter of a dollar for Claude's card without inner pages; roughly half a dollar more when it is chosen and the inner pages are written.
