@@ -40,6 +40,24 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
 - Registrar: `REGISTRAR`, `OPENPROVIDER_USERNAME`, `OPENPROVIDER_PASSWORD` (see Round 42). API access must be
   switched on in Openprovider (Account overview → Contact persons → API tab).
 
+Decisions Bob made on 4 Dec 2026 for this install:
+
+- **Name: bob.me.** Brand idea is in his Claude chat "Bob.me branding and ads" (Bob as "your web guy",
+  plain-spoken, "See yours at bob.me", cartoon Bob mark, yellow and black as a placeholder look).
+- **Test white label: sitesucker.com**, pointed at the same server. On our own server a storefront needs no
+  separate app: the web server passes that host to the engine with the reseller's site key.
+- Both names get A records (`@` and `www`) to 137.184.85.40. HTTPS and public access wait for DNS and for an
+  admin password on the server.
+- **No Grok hosting for this install.** GitHub to the server by script. engine.onesite.com and reimago.ai stay
+  on Grok until bob.me is proven, then move; only release to Grok when a change matters there.
+- **Email without a mailbox.** On signup the engine writes the personal email with AI and sends it straight away
+  (no approval step) from bob@bob.me. Replies come back through the sending service's inbound webhook (Resend
+  receiving, MX on the domain points at Resend) and are filed under the customer in the control panel, where Bob
+  answers. Must work per white label when the reseller sets their DNS records; replies are scoped to the owner
+  like the portal. This replaces Formcarry to bob@reimago.ai plus Grok Bot reading the inbox. Not built yet.
+- Openprovider: API access is enabled on Bob's own contact (username is his login). Better before real
+  customers: a separate API-only contact person.
+
 ## Where the detail lives
 
 - `LIVE_PREVIEW.md`: one section per release ("Round NN") saying what changed and why. Read the last few rounds.
