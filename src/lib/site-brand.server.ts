@@ -12,7 +12,7 @@ export async function siteBrand(): Promise<SiteBrand> {
   const res = await masterGet<{ ok?: boolean; brand?: PublicBrand }>("/api/site/v1/brand", 5000);
   if (res?.ok && res.brand) {
     const b = res.brand;
-    const brand: SiteBrand = { reseller: true, look: b.look === "reimago" ? "reimago" : "plain", name: b.name, color: b.color, logoUrl: b.logoUrl, contactEmail: b.contactEmail, legalName: b.legalName, tagline: b.tagline };
+    const brand: SiteBrand = { reseller: true, look: b.look === "reimago" ? "reimago" : "plain", name: b.name, color: b.color, logoUrl: b.logoUrl, contactEmail: b.contactEmail, contactPhone: b.contactPhone ?? "", contactAddress: b.contactAddress ?? "", legalName: b.legalName, tagline: b.tagline };
     cache = { at: Date.now(), ttl: 5 * 60_000, brand };
     return brand;
   }

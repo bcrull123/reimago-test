@@ -17,6 +17,8 @@ export type SiteRecord = {
   color: string;
   logo_url: string;
   contact_email: string;
+  contact_phone: string;
+  contact_address: string;
   lead_email: string;
   legal_name: string;
   tagline: string;
@@ -41,6 +43,8 @@ export type PublicBrand = {
   color: string;
   logoUrl: string;
   contactEmail: string;
+  contactPhone: string;
+  contactAddress: string;
   legalName: string;
   tagline: string;
 };
@@ -64,11 +68,11 @@ export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "site";
 }
 
-export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "lead_email" | "legal_name" | "tagline" | "look" | "soft_cap" | "hard_cap">;
+export type SiteInput = Pick<SiteRecord, "name" | "domains" | "color" | "logo_url" | "contact_email" | "contact_phone" | "contact_address" | "lead_email" | "legal_name" | "tagline" | "look" | "soft_cap" | "hard_cap">;
 
 /** Validate the admin form. Returns the cleaned input or the first problem in plain words. */
 export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInput): { ok: true; value: SiteInput } | { ok: false; error: string } {
-  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
+  const base: SiteInput = existing ?? { name: "", domains: [], color: DEFAULT_SITE_COLOR, logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: DEFAULT_SOFT_CAP, hard_cap: DEFAULT_HARD_CAP };
   const has = (k: string) => Object.prototype.hasOwnProperty.call(raw ?? {}, k);
   const name = has("name") ? str(raw.name, 80) : base.name;
   if (!name) return { ok: false, error: "Give the site a name (what visitors see in the header)." };
@@ -104,6 +108,8 @@ export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInpu
       color: color.toLowerCase(),
       logo_url: logo,
       contact_email: contact,
+      contact_phone: has("contact_phone") ? str(raw.contact_phone, 40) : (base.contact_phone ?? ""),
+      contact_address: has("contact_address") ? str(raw.contact_address, 240) : (base.contact_address ?? ""),
       lead_email: lead,
       legal_name: has("legal_name") ? str(raw.legal_name, 120) : base.legal_name,
       tagline: has("tagline") ? str(raw.tagline, 200) : base.tagline,
@@ -114,7 +120,7 @@ export function cleanSiteInput(raw: Record<string, unknown>, existing?: SiteInpu
   };
 }
 
-export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline"> & { look?: TenantLook }): PublicBrand {
+export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url" | "contact_email" | "legal_name" | "tagline"> & { look?: TenantLook; contact_phone?: string; contact_address?: string }): PublicBrand {
   return {
     reseller: true,
     look: tenantLook(site.look),
@@ -122,6 +128,8 @@ export function publicBrand(site: Pick<SiteRecord, "name" | "color" | "logo_url"
     color: HEX.test(site.color) ? site.color : DEFAULT_SITE_COLOR,
     logoUrl: site.logo_url,
     contactEmail: site.contact_email,
+    contactPhone: site.contact_phone ?? "",
+    contactAddress: site.contact_address ?? "",
     legalName: site.legal_name || site.name,
     tagline: site.tagline,
   };

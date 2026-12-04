@@ -10,9 +10,9 @@ import type { SiteRecord, SiteUsage } from "@/lib/reseller/sites";
 type Row = SiteRecord & { usage: SiteUsage; cap: "ok" | "soft" | "hard" };
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
 
-type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; lead_email: string; legal_name: string; tagline: string; look: string; soft_cap: string; hard_cap: string };
-const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: "100", hard_cap: "300" };
-const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, look: s.look || "plain", soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
+type Form = { name: string; domains: string; color: string; logo_url: string; contact_email: string; contact_phone: string; contact_address: string; lead_email: string; legal_name: string; tagline: string; look: string; soft_cap: string; hard_cap: string };
+const BLANK: Form = { name: "", domains: "", color: "#2563eb", logo_url: "", contact_email: "", contact_phone: "", contact_address: "", lead_email: "", legal_name: "", tagline: "", look: "plain", soft_cap: "100", hard_cap: "300" };
+const toForm = (s: SiteRecord): Form => ({ name: s.name, domains: s.domains.join(", "), color: s.color || "#2563eb", logo_url: s.logo_url, contact_email: s.contact_email, contact_phone: s.contact_phone ?? "", contact_address: s.contact_address ?? "", lead_email: s.lead_email, legal_name: s.legal_name, tagline: s.tagline, look: s.look || "plain", soft_cap: String(s.soft_cap), hard_cap: String(s.hard_cap) });
 const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg";
 
 export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
@@ -160,6 +160,8 @@ export function SitesPanel({ call, onSignedOut }: { call: Call; onSignedOut: () 
           </label>
           {field("logo_url", "Logo URL", "Optional, https:// image shown in the header")}
           {field("contact_email", "Contact email", "Shown on the site (Contact link, footer, legal pages)", "email")}
+          {field("contact_phone", "Contact phone", "Optional. Shown on this site's Contact page")}
+          {field("contact_address", "Contact address", "Optional. Street address shown on this site's Contact page")}
           {field("lead_email", "Lead destination", "Where this site's leads should go. For now all leads also land here in Leads.", "email")}
           {field("legal_name", "Legal name", "Company name for © and legal pages (defaults to the site name)")}
           {field("tagline", "Footer line", "Optional one sentence under the name in the footer")}

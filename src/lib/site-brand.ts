@@ -24,6 +24,9 @@ export type SiteBrand = {
   color: string;
   logoUrl: string;
   contactEmail: string;
+  /** Shown on the Contact page. Optional so an older cached brand still reads. */
+  contactPhone?: string;
+  contactAddress?: string;
   legalName: string;
   tagline: string;
 };
@@ -70,7 +73,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v: string | undefined, max: number) => (v ?? "").replace(/[\u0000-\u001f<>]+/g, " ").trim().slice(0, max);
 
 /** Defaults for the master when HOUSE_LOOK=onesite and nothing else is set. */
-export const ONESITE_DEFAULTS = { name: "ONEsite", color: "#1a5fe8" } as const;
+/** ONEsite's own details, as published in the footer of onesite.com. Each can be replaced by a HOUSE_* setting. */
+export const ONESITE_DEFAULTS = {
+  name: "ONEsite",
+  color: "#1a5fe8",
+  phone: "(405) 753-5300",
+  address: "14000 Quail Springs Parkway, Suite 3600, Oklahoma City, OK 73134",
+} as const;
 
 /**
  * The master's own brand, from settings. Unset (or HOUSE_LOOK=reimago) returns HOUSE_BRAND untouched.
@@ -79,6 +88,8 @@ export const ONESITE_DEFAULTS = { name: "ONEsite", color: "#1a5fe8" } as const;
  *   HOUSE_COLOR          #rrggbb
  *   HOUSE_LOGO_URL       https:// image for the header (optional)
  *   HOUSE_CONTACT_EMAIL  Contact link, footer and "become a reseller" replies (optional)
+ *   HOUSE_CONTACT_PHONE  phone number on the Contact page (ONEsite's own by default on the onesite look)
+ *   HOUSE_CONTACT_ADDRESS  street address on the Contact page (same default)
  *   HOUSE_LEGAL_NAME     company name for the © line and legal pages (defaults to the name)
  *   HOUSE_TAGLINE        one sentence under the name in the footer (optional)
  * A bad value is ignored, never an error: a typo in a setting must not take the site down.
@@ -97,7 +108,14 @@ export function houseBrandFromEnv(env: Record<string, string | undefined>): Site
     color: HEX.test(color) ? color.toLowerCase() : ONESITE_DEFAULTS.color,
     logoUrl: /^https:\/\/[^\s"'<>]+$/.test(logo) ? logo : "",
     contactEmail: EMAIL.test(contact) ? contact : "",
+    contactPhone: clean(env.HOUSE_CONTACT_PHONE, 40) || (look === "onesite" ? ONESITE_DEFAULTS.phone : ""),
+    contactAddress: clean(env.HOUSE_CONTACT_ADDRESS, 240) || (look === "onesite" ? ONESITE_DEFAULTS.address : ""),
     legalName: clean(env.HOUSE_LEGAL_NAME, 120) || name,
     tagline: clean(env.HOUSE_TAGLINE, 200),
   };
+}
+
+/** True when the site has anything to put on a Contact page. */
+export function hasContact(brand: Pick<SiteBrand, "contactEmail" | "contactPhone" | "contactAddress">): boolean {
+  return Boolean(brand.contactEmail || brand.contactPhone || brand.contactAddress);
 }

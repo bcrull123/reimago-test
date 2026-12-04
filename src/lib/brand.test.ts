@@ -61,3 +61,20 @@ describe("looks: the master's brand comes from settings, and the look is separat
     assert.equal(lookOf({ reseller: false, look: "onesite" }), "onesite");
   });
 });
+
+describe("contact details: the master's from settings, a white-label site's from its own record", () => {
+  it("ONEsite gets its published phone and address by default, and settings replace them", () => {
+    const d = houseBrandFromEnv({ HOUSE_LOOK: "onesite" });
+    assert.equal(d.contactPhone, "(405) 753-5300");
+    assert.match(d.contactAddress ?? "", /Quail Springs Parkway/);
+    const o = houseBrandFromEnv({ HOUSE_LOOK: "onesite", HOUSE_CONTACT_PHONE: "555 0100", HOUSE_CONTACT_ADDRESS: "1 Main St, Tulsa, OK" });
+    assert.equal(o.contactPhone, "555 0100");
+    assert.equal(o.contactAddress, "1 Main St, Tulsa, OK");
+  });
+  it("a plain master has no contact details unless they are set", () => {
+    const b = houseBrandFromEnv({ HOUSE_LOOK: "plain" });
+    assert.equal(b.contactPhone, "");
+    assert.equal(b.contactAddress, "");
+  });
+});
+

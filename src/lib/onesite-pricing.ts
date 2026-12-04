@@ -66,7 +66,7 @@ export const FOOTER_LINKS = {
     { label: "White label", href: "/#white-label" },
     { label: "Pricing", href: "/#pricing" },
     { label: "About", href: "https://onesite.com/overview" },
-    { label: "Contact", href: "https://www.onesite.com/contact-us" },
+    { label: "Contact", href: "/contact" },
   ],
   resources: [
     { label: "Customer sign in", href: "/portal" },

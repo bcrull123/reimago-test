@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useBrand } from "@/components/brand-context";
-import { isPitchLook, isReimagoLook, type SiteBrand } from "@/lib/site-brand";
+import { hasContact, isPitchLook, isReimagoLook, type SiteBrand } from "@/lib/site-brand";
 import { OnesiteLogo } from "@/components/onesite-logo";
 import { FOOTER_LINKS } from "@/lib/onesite-pricing";
 
@@ -116,8 +116,12 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
                 20-Year Legacy
               </Link>
             ) : null}
-            {contact ? (
+            {reimago ? (
               <a href={`mailto:${contact}`} className={linkClass}>
+                Contact
+              </a>
+            ) : hasContact(brand) ? (
+              <a href="/contact" className={linkClass} data-nav-contact>
                 Contact
               </a>
             ) : null}
@@ -246,6 +250,11 @@ function ResellerFooter() {
                 <li>
                   <a href={`mailto:${brand.contactEmail}`} className="hover:text-fg">
                     {brand.contactEmail}
+                  </a>
+                </li>
+                <li>
+                  <a href="/contact" className="hover:text-fg">
+                    Address and phone
                   </a>
                 </li>
               </ul>

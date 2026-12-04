@@ -155,6 +155,19 @@ describe("round 18: reseller settings", () => {
     const kept = cleanSiteInput({ tagline: "new line" }, reimago.ok ? reimago.value : undefined);
     assert.ok(kept.ok && kept.value.look === "reimago", "an edit that omits the look keeps it");
   });
+  it("each site record carries its own contact phone and address, passed to its public brand", () => {
+    const made = cleanSiteInput({ name: "Side Hustle Sites", contact_email: "hi@sidehustle.example", contact_phone: " (918) 555-0100 ", contact_address: "12 Elm St <b>Tulsa</b>, OK" });
+    assert.ok(made.ok);
+    if (!made.ok) return;
+    assert.equal(made.value.contact_phone, "(918) 555-0100");
+    assert.ok(!/[<>]/.test(made.value.contact_address));
+    const pub = publicBrand({ ...made.value });
+    assert.equal(pub.contactPhone, "(918) 555-0100");
+    assert.match(pub.contactAddress, /Elm St/);
+    const kept = cleanSiteInput({ tagline: "x" }, made.value);
+    assert.ok(kept.ok && kept.value.contact_phone === "(918) 555-0100", "an edit that omits the phone keeps it");
+    assert.equal(publicBrand({ name: "Old", color: "#2563eb", logo_url: "", contact_email: "", legal_name: "", tagline: "" }).contactPhone, "");
+  });
   it("relay headers carry no product brand, and the master reads old and new names", () => {
     for (const name of Object.values(RELAY_HEADERS)) assert.ok(name.startsWith("x-wl-") && !/reimago/i.test(name), name);
     assert.deepEqual(Object.keys(LEGACY_RELAY_HEADERS).sort(), Object.keys(RELAY_HEADERS).sort());
