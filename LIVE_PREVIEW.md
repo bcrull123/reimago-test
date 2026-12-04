@@ -1387,3 +1387,13 @@ Bob (4 Dec) claimed the control panel on bob.me and asked for the brand from his
 - **bob.me settings** (on the server, not in code): `HOUSE_LOOK=plain`, `HOUSE_NAME=bob.me`, `HOUSE_COLOR=#ffc400`, `HOUSE_TAGLINE=Your web guy.` The home page wording is still the stock wording; bob.me's own copy is not written yet.
 - **`deploy/engine-deploy.sh`**: fetches a branch or tag from GitHub, builds with `DEPLOY_TARGET=node`, runs the database step, restarts the service only if the build produced a server, and prints the release it deployed. Installed on the server as `/usr/local/bin/engine-deploy`.
 - Tests: `src/lib/brand.test.ts` (2 new). Main group 610 pass; `tsc` still 21 old errors. Checked in a local browser with the bob.me settings: yellow mark and accents, title "bob.me".
+
+### Round 44: the bold theme (bob.me: yellow page, black and white on top)
+
+Bob (4 Dec): "on bob.me make the background yellow and contrast with black", then "black and white with yellow background".
+
+- **`HOUSE_THEME=bold`.** The page itself becomes the brand color, with black type, white cards with a black edge, and a black main button with white words. `SiteBrand.theme`, read in `houseBrandFromEnv`; never applies to the Reimago design.
+- **How.** `SiteShell` sets `data-theme="bold"`, moves the brand color to `--page` and sets `--brand` to near-black, so every accent that reads `--brand` turns black instead of disappearing into the background. The rules are one block at the end of `src/styles.css`, written like the ONEsite daylight block. Nothing changes for a site without the setting.
+- **SiteSucker** (not code): created on the bob.me server as the first reseller of that install: teal `#00c2a8`, tagline "Your old site goes in. A better one comes out.", contact robert@crull.com, served at sitesucker.com by a Caddy block that adds the storefront headers. The first insert did not take (cause not found); the second did.
+- Not themed yet: the customer portal has its own shell and is still light blue. The hidden share-card title still says reimago.ai (it comes from the Grok PWA middleware).
+- Tests: 1 new in `src/lib/brand.test.ts`. Main group 611 pass; `tsc` still 21 old errors. Checked in a local browser: home, terms.

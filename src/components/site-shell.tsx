@@ -69,10 +69,14 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
   // Round 19: the home page is the dark "night" design. The master's home uses a mockup blue for --brand; a reseller
   // keeps its own color everywhere.
   const color = night && reimago ? "#3b6cff" : brand.color;
+  // r44 "bold": the page is the brand color, so the accents (everything that reads --brand) turn black and the
+  // color itself moves to --page. See styles.css, [data-theme="bold"].
+  const bold = !reimago && brand.theme === "bold";
   return (
     <div
       className={`min-h-screen bg-bg text-fg ${night ? "theme-night" : ""}`}
-      style={{ ["--brand" as string]: color } as CSSProperties}
+      style={(bold ? { ["--brand" as string]: "#111111", ["--page" as string]: brand.color } : { ["--brand" as string]: color }) as CSSProperties}
+      data-theme={bold ? "bold" : undefined}
       data-reseller={reimago ? undefined : "1"}
       data-look={reimago ? "reimago" : pitch ? "onesite" : "plain"}
       data-house={night && reimago ? "" : undefined}

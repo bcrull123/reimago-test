@@ -333,3 +333,107 @@
 .theme-night[data-look="onesite"] .text-emerald-600 { color: #059669; }
 .theme-night[data-look="onesite"] .text-amber-900,
 .theme-night[data-look="onesite"] .text-amber-800 { color: #78350f; }
+
+/*
+ * Round 44 — the "bold" theme (HOUSE_THEME=bold; bob.me): the page IS the brand color, with black type, white
+ * cards and a black main button. SiteShell moves the brand color to --page and sets --brand to near-black, so
+ * every accent that reads --brand turns black instead of vanishing into the background. Works on the home page
+ * (the night wrapper) and on the ordinary light pages. Nothing here applies without data-theme="bold".
+ */
+[data-theme="bold"],
+.theme-night[data-theme="bold"] {
+  --color-bg: var(--page);
+  --color-surface: #ffffff;
+  --color-surface-2: color-mix(in srgb, var(--page) 22%, #ffffff);
+  --color-fg: #111111;
+  --color-ink: #000000;
+  --color-muted: color-mix(in srgb, var(--page) 18%, #1a1a1a);
+  --color-faint: color-mix(in srgb, var(--page) 30%, #1a1a1a);
+  --color-border: #111111;
+  --color-primary: #111111;
+  --color-primary-fg: #ffffff;
+  --color-ring: #111111;
+  --color-danger: #8f1407;
+  --brand-dark: #000000;
+  --brand-light: #ffffff;
+  --brand-hover: color-mix(in srgb, var(--page) 30%, #ffffff);
+  --brand-wash: #ffffff;
+  --brand-glow: transparent;
+  --brand-shadow: #000000;
+  --night-glow: transparent;
+  --night-cta: none;
+  color-scheme: light;
+  background-color: var(--page);
+  color: #111111;
+}
+
+/* White text was written for the dark page: black here, except on the black button and the dark mode switch. */
+[data-theme="bold"] .text-white:not(.bg-accent):not(.bg-amber-900):not(.cta-primary):not([data-mode-choices] *):not([data-site-mark]) {
+  color: #000000;
+}
+[data-theme="bold"] [class*="text-white/"]:not([data-mode-choices] *) {
+  color: var(--color-muted);
+}
+[data-theme="bold"] [class*="hover:text-white"]:not([data-mode-choices] *):hover {
+  color: #000000;
+}
+[data-theme="bold"] [class*="var(--brand)_70%,white"],
+[data-theme="bold"] [class*="var(--brand)_75%,white"] {
+  color: #000000;
+}
+[data-theme="bold"] header {
+  background-color: transparent;
+}
+
+/* The mark and the header button: black on the color, the color for the letter. */
+[data-theme="bold"] [data-site-mark] {
+  background: #111111 !important;
+  color: var(--page);
+}
+[data-theme="bold"] [data-start-free] {
+  border: 2px solid #111111 !important;
+  box-shadow: none;
+}
+[data-theme="bold"] [data-start-free]:hover {
+  background-color: #111111;
+  color: #ffffff !important;
+}
+
+/* Cards and fields: white with a firm black edge. */
+[data-theme="bold"] .night-glass {
+  background: #ffffff;
+  border: 2px solid #111111;
+  box-shadow: 8px 8px 0 0 #111111;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-theme="bold"] .night-field {
+  background-color: #ffffff;
+  border-color: #111111;
+}
+[data-theme="bold"] input[type="radio"]:not(:checked),
+[data-theme="bold"] input[type="checkbox"]:not(:checked) {
+  border-color: #111111;
+  background-color: #ffffff;
+}
+
+/* The main button: black, white words. */
+[data-theme="bold"] .cta-primary,
+.theme-night[data-theme="bold"] .cta-primary {
+  background-image: none;
+  background-color: #111111;
+  color: #ffffff;
+  box-shadow: none;
+}
+[data-theme="bold"] .cta-primary:hover:not(:disabled) {
+  filter: none;
+  background-color: #2b2b2b;
+}
+
+/* Notices keep their stock light tints on the bright page. */
+.theme-night[data-theme="bold"] .bg-emerald-50 { background-color: #ecfdf5; }
+.theme-night[data-theme="bold"] .bg-amber-50 { background-color: #fffbeb; }
+.theme-night[data-theme="bold"] .text-emerald-900 { color: #064e3b; }
+.theme-night[data-theme="bold"] .text-emerald-600 { color: #059669; }
+.theme-night[data-theme="bold"] .text-amber-900,
+.theme-night[data-theme="bold"] .text-amber-800 { color: #78350f; }

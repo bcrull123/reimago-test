@@ -29,6 +29,11 @@ export type SiteBrand = {
   contactAddress?: string;
   legalName: string;
   tagline: string;
+  /**
+   * r44: "bold" turns the page itself into the brand color with black type and white cards (bob.me: yellow
+   * page, black and white on top). Unset = the usual dark home with the color as an accent.
+   */
+  theme?: "bold";
 };
 
 export const HOUSE_BRAND: SiteBrand = {
@@ -92,6 +97,7 @@ export const ONESITE_DEFAULTS = {
  *   HOUSE_CONTACT_ADDRESS  street address on the Contact page (same default)
  *   HOUSE_LEGAL_NAME     company name for the © line and legal pages (defaults to the name)
  *   HOUSE_TAGLINE        one sentence under the name in the footer (optional)
+ *   HOUSE_THEME          bold = the page is the brand color, with black type and white cards (optional)
  * A bad value is ignored, never an error: a typo in a setting must not take the site down.
  */
 export function houseBrandFromEnv(env: Record<string, string | undefined>): SiteBrand {
@@ -112,6 +118,7 @@ export function houseBrandFromEnv(env: Record<string, string | undefined>): Site
     contactAddress: clean(env.HOUSE_CONTACT_ADDRESS, 240) || (look === "onesite" ? ONESITE_DEFAULTS.address : ""),
     legalName: clean(env.HOUSE_LEGAL_NAME, 120) || name,
     tagline: clean(env.HOUSE_TAGLINE, 200),
+    ...(clean(env.HOUSE_THEME, 20).toLowerCase() === "bold" ? { theme: "bold" as const } : {}),
   };
 }
 

@@ -98,3 +98,12 @@ describe("r43: a tab you can tell apart", () => {
     assert.equal(brandThemeColor(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_NAME: "bob.me", HOUSE_COLOR: "#FFC400" })), "#ffc400");
   });
 });
+
+describe("r44: the bold theme is a setting", () => {
+  it("is on only when asked for, and never on the Reimago design", () => {
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_NAME: "bob.me", HOUSE_COLOR: "#ffc400", HOUSE_THEME: "Bold" }).theme, "bold");
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_NAME: "bob.me" }).theme, undefined);
+    assert.equal(houseBrandFromEnv({ HOUSE_LOOK: "plain", HOUSE_THEME: "loud" }).theme, undefined);
+    assert.equal(houseBrandFromEnv({ HOUSE_THEME: "bold" }), HOUSE_BRAND);
+  });
+});
