@@ -18,7 +18,7 @@ import { googleQueries, normalizeImages, rejectReason, scoreGoogleImage, waterma
 import { placeOf } from "./web-photo.ts";
 import { businessKind, isCivic } from "./image-prompts.ts";
 import type { Archetype, SiteFacts } from "./types.ts";
-import { assignHeroes, hamming, heroScore, passesBar, withDuplicateSigns, HERO_BAR, SITE_BAR, SITE_BONUS, type HeroCandidate, type HeroPick } from "./hero-pick.ts";
+import { assignHeroes, hamming, heroScore, passesBar, withDuplicateSigns, HERO_BAR, SITE_BAR, SITE_BONUS, type HeroCandidate, type HeroContext, type HeroPick } from "./hero-pick.ts";
 import { brandOnlyMatch, businessAbout, heroBrief, type HeroBrief } from "./hero-brief.ts";
 import type { PhotoCredit } from "./web-photo.ts";
 
@@ -345,6 +345,8 @@ export type PlannedPhotos = {
   site?: HeroCandidate[];
   /** One hero per look, all different subjects, chosen together once the looks' archetypes are known. */
   assign?: { archetypes: (Archetype | undefined)[]; picks: HeroPick[] };
+  /** What kind of site this is, for the photo rules (a town or a business; old photos welcome or not). */
+  ctx?: HeroContext;
   seen: number;
   rejected: Record<string, number>;
   ranking?: string;
@@ -352,9 +354,12 @@ export type PlannedPhotos = {
 };
 
 /** Stable 16-hex key for a site + its planner queries (the prefetch is stored under it, server-side only). */
+/** Bump when the rules for choosing photos change, so stored choices made under the old rules are not reused. */
+export const PICK_RULES = "r31";
+
 export function plannedKey(facts: Pick<SiteFacts, "sourceUrl" | "name">, queries: string[], avoid?: PhotoAvoid): string {
   const extra = avoid && (avoid.keys.length || avoid.hashes.length) ? `|avoid:${[...avoid.keys, ...avoid.hashes].sort().join(",")}` : "";
-  return createHash("sha256").update(`${facts.sourceUrl}|${facts.name}|${queries.join("|").toLowerCase()}${extra}`).digest("hex").slice(0, 16);
+  return createHash("sha256").update(`${PICK_RULES}|${facts.sourceUrl}|${facts.name}|${queries.join("|").toLowerCase()}${extra}`).digest("hex").slice(0, 16);
 }
 
 /** Photos shown in earlier rounds of the session (SitePlan.avoidPhotos). */
@@ -480,6 +485,7 @@ export async function prefetchPlannedPhotos(
     bar,
     site,
     assign: { archetypes, picks },
+    ctx: heroCtx,
     seen: found.seen,
     rejected: found.rejected,
     ranking: found.ranking,

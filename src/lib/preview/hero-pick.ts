@@ -35,6 +35,8 @@ export type PixelStats = {
   edges: number;
   /** Share of very dark or very light pixels (letterforms on a flat ground). */
   bimodal: number;
+  /** How much the colors differ from each other (0 = one tint throughout, as in gray or sepia). Absent on stats stored before r31. */
+  spread?: number;
 };
 
 /** Brightness / contrast / sky / green from RGBA pixels (sampled; any size). */
@@ -50,6 +52,10 @@ export function pixelStats(data: Uint8Array, width: number, height: number): Pix
   let flatN = 0;
   let edgeN = 0;
   let bimodalN = 0;
+  let rg = 0;
+  let rg2 = 0;
+  let gb = 0;
+  let gb2 = 0;
   const bins = new Map<number, number>();
   for (let y = 0; y < height; y += step) {
     for (let x = 0; x < width; x += step) {
@@ -76,6 +82,10 @@ export function pixelStats(data: Uint8Array, width: number, height: number): Pix
       sum2 += l * l;
       sat += max - min;
       warm += r - b;
+      rg += r - g;
+      rg2 += (r - g) * (r - g);
+      gb += g - b;
+      gb2 += (g - b) * (g - b);
       n += 1;
     }
   }
@@ -92,6 +102,7 @@ export function pixelStats(data: Uint8Array, width: number, height: number): Pix
     flat: round(flatN / n),
     edges: round(edgeN / n),
     bimodal: round(bimodalN / n),
+    spread: round(Math.sqrt(Math.max(0, rg2 / n - (rg / n) ** 2) + Math.max(0, gb2 / n - (gb / n) ** 2))),
   };
 }
 
@@ -291,10 +302,16 @@ export type Scored = HeroCandidate & { score: number; subject: string; sign: boo
  */
 export type HeroContext = { town?: boolean; vintageOk?: boolean };
 
-/** Near-grayscale pixels: an old black-and-white or sepia-free archival photo. (Average max-min channel spread.) */
+/**
+ * An old black-and-white or sepia photo. Gray has almost no color at all; sepia has color but only one tint, so
+ * its colors barely differ from each other (measured on real photos: sepia 0.02-0.055, color photos 0.10+).
+ */
 export const MONO_SATURATION = 0.045;
+export const MONO_SPREAD = 0.06;
 export function isMonochrome(stats: PixelStats | undefined): boolean {
-  return Boolean(stats) && stats!.saturation < MONO_SATURATION;
+  if (!stats) return false;
+  if (stats.saturation < MONO_SATURATION) return true;
+  return stats.spread !== undefined && stats.spread < MONO_SPREAD && stats.saturation < 0.2;
 }
 
 const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);

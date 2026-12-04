@@ -1275,3 +1275,10 @@ ONEsite look only. Reimago and plain storefronts are unchanged.
 - **Preview banner** says "Built by <site name>" when the master is not wearing the Reimago look.
 - **Moving off Grok:** every build step is a keyed API call (Firecrawl, xAI or OpenAI, Serper, Resend, Twilio, Formcarry, SFTP, Postgres). Grok-specific packaging to change on another host: the nitro `vercel` preset in `vite.config.ts`, `grokPwaPlugin` and `server/middleware/grok-pwa.ts`, and the `GROK_PROJECT_ID` / `VERCEL` checks that decide the data store.
 
+
+### Round 31: photo choices made under old rules are no longer reused; sepia photos; form field order
+
+- **Why r30 looked unchanged for cafe501.com.** The photo ranking for a site, including which photo each look got, is stored for six hours (`plannedPhotos`). A rebuild inside that window reused the choices made before r30. The storage key now includes `PICK_RULES` (`google-photo.server.ts`); bump it whenever the photo rules change.
+- **Sepia.** `isMonochrome` only caught gray photos. `PixelStats.spread` measures how much the colors differ from each other; a one-tint photo (sepia) scores under `MONO_SPREAD`. Measured on sample photos: sepia 0.02 to 0.055, color 0.10 and up.
+- The builder's fallback assignment now uses the stored site kind (`PlannedPhotos.ctx`), so a business never gets the town rules there either.
+- **Home form:** Tab goes website address, email, notes. Layout unchanged.

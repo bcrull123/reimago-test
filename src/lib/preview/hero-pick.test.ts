@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assignHeroes, dHash, hamming, heroScore, isSignLike, isTextGraphicArt, isTextGraphicPixels, moodFit, pixelStats, subjectOf, type HeroCandidate, type PixelStats } from "./hero-pick.ts";
+import { assignHeroes, dHash, hamming, heroScore, isMonochrome, isSignLike, isTextGraphicArt, isTextGraphicPixels, moodFit, pixelStats, subjectOf, type HeroCandidate, type PixelStats } from "./hero-pick.ts";
 import { cleanImageQueries, defaultImageQueries } from "./photo-queries.ts";
 import type { SiteFacts } from "./types.ts";
 
@@ -299,4 +299,14 @@ describe("r30: a business gets its own photos chosen for what they show, not tow
     assert.ok(a.why.some((w) => w.includes("street/building/landmark")));
     assert.ok(!heroScore(c("d", "Downtown Pauls Valley historic main street"), { town: false }).why.some((w) => w.includes("street/building/landmark")));
   });
+});
+
+it("a sepia photo counts as black-and-white even though it has color", () => {
+  const sepia = { mean: 0.4, contrast: 0.2, sky: 0, green: 0, saturation: 0.09, warm: 0.09, unique: 20, flat: 0.3, edges: 0.05, bimodal: 0.1, spread: 0.04 };
+  const food = { ...sepia, saturation: 0.17, spread: 0.15 };
+  const amber = { ...sepia, saturation: 0.3, spread: 0.05 };
+  assert.equal(isMonochrome(sepia), true);
+  assert.equal(isMonochrome(food), false);
+  assert.equal(isMonochrome(amber), false, "a richly colored warm room is not an old photo");
+  assert.equal(isMonochrome({ ...sepia, spread: undefined }), false, "stats stored before r31 fall back to the gray test only");
 });

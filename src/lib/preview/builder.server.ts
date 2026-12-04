@@ -1032,7 +1032,7 @@ export async function buildLook(
     const { assignHeroes } = await import("@/lib/preview/hero-pick");
     const stored = pre.assign && pre.assign.archetypes[index] === design.archetype ? pre.assign.picks : undefined;
     const cands = [...pre.photos.flatMap((p) => (p.candidate ? [p.candidate] : [])), ...(freshPhotos ? [] : (pre.site ?? [])), ...(pre.web ?? []).map((w) => w.candidate)];
-    const allPicks = stored ?? (cands.length ? assignHeroes(cands, [undefined, undefined, undefined]) : []);
+    const allPicks = stored ?? (cands.length ? assignHeroes(cands, [undefined, undefined, undefined], pre.ctx ?? {}) : []);
     const mine = allPicks.find((p) => p.index === index);
     type Option = { own: string; score: number; what: string } | { g: (typeof pre.photos)[number] } | { siteUrl: string; what: string } | { w: NonNullable<typeof pre.web>[number] };
     let first: Option | undefined;
