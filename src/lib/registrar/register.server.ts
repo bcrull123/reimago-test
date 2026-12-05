@@ -11,7 +11,7 @@
  * Log lines are `[register] …`: the domain, the step and status codes. Never a login, a token or the buyer's details.
  */
 import { env } from "../env.server.ts";
-import { buyerProblems, customerBody, domainBody, zoneBody, type Buyer } from "./register.ts";
+import { buyerProblems, customerBody, domainBody, privacyRefused, reasonText, zoneBody, type Buyer } from "./register.ts";
 import { splitForOpenprovider } from "./split.ts";
 
 export type RegisterMode = "off" | "sandbox" | "live";
@@ -39,7 +39,7 @@ export function registerReady(): { mode: RegisterMode; ready: boolean; why: stri
   return { mode, ready: true, why: "" };
 }
 
-type Envelope = { code?: number; desc?: string; data?: Record<string, unknown> };
+type Envelope = { code?: number; desc?: string; data?: Record<string, any> };
 const tokens = new Map<string, { token: string; at: number }>();
 
 async function call(mode: RegisterMode, method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: Envelope }> {
@@ -72,7 +72,7 @@ async function call(mode: RegisterMode, method: "GET" | "POST", path: string, bo
   }
 }
 
-const why = (r: { status: number; json: Envelope }) => `${r.json.desc ? String(r.json.desc).slice(0, 160) : "no reason given"} (HTTP ${r.status}${r.json.code ? `, code ${r.json.code}` : ""})`;
+const why = (r: { status: number; json: Envelope }) => `${reasonText(r.json.desc, r.json.data)} (HTTP ${r.status}${r.json.code ? `, code ${r.json.code}` : ""})`;
 
 /** What registering this name for a year costs us right now, as the registrar quotes it. */
 export async function domainPrice(domain: string): Promise<{ ok: true; price: number; currency: string; premium: boolean; mode: RegisterMode } | { ok: false; error: string; mode: RegisterMode }> {
@@ -118,10 +118,20 @@ export async function registerDomainFor(input: { domain: string; buyer: Buyer; s
 
   const body = domainBody(input.domain, handle, { privacy: input.privacy !== false });
   if (!body) return fail("domain", "The domain or the buyer's handle is not in a usable form.");
-  const reg = await call(mode, "POST", "/domains", body);
+  let reg = await call(mode, "POST", "/domains", body);
+  let privacyNote = "";
+  // Round 69: the registrar can refuse privacy alone (contract not signed, or no privacy contact for that ending).
+  // The name is then registered without it and the screen says so, rather than losing the sale.
+  if (!reg.ok && body.is_private_whois_enabled === true && privacyRefused(reg.json.code, `${String(reg.json.desc ?? "")} ${typeof reg.json.data === "string" ? reg.json.data : ""}`)) {
+    const firstWhy = why(reg);
+    console.info(`[register] ${input.domain} (${mode}): privacy refused, trying without: ${firstWhy.slice(0, 160)}`);
+    const plain = await call(mode, "POST", "/domains", { ...body, is_private_whois_enabled: false });
+    if (plain.ok) privacyNote = ` Privacy was refused for this name, so it is registered WITHOUT privacy (${firstWhy}).`;
+    reg = plain.ok ? plain : reg;
+  }
   if (!reg.ok) return { ...fail("domain", `The name was not registered: ${why(reg)}`), handle };
-  const status = String(reg.json.data?.status ?? "");
-  steps.push({ step: "domain", ok: true, note: `Registered${status ? ` (status ${status}${status === "REQ" ? ": requested, the registry is still working on it" : ""})` : ""}${mode === "sandbox" ? ". Practice system: no real name, no charge." : "."}` });
+  const status = String((reg.json.data as Record<string, unknown> | undefined)?.status ?? "");
+  steps.push({ step: "domain", ok: true, note: `Registered${privacyNote ? "" : body.is_private_whois_enabled === true ? " with privacy" : ""}${status ? ` (status ${status}${status === "REQ" ? ": requested, the registry is still working on it" : ""})` : ""}${mode === "sandbox" ? ". Practice system: no real name, no charge." : "."}${privacyNote}` });
   console.info(`[register] ${input.domain} (${mode}): registered, status ${status || "?"}`);
 
   const zone = zoneBody(input.domain, input.serverIp);

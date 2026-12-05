@@ -103,3 +103,17 @@ export function priceLabel(price: number | undefined, currency: string | undefin
   if (typeof price !== "number" || !Number.isFinite(price)) return "price not known";
   return `${currency === "EUR" ? "€" : currency === "USD" || !currency ? "$" : `${currency} `}${price.toFixed(2)}`;
 }
+
+/** The registrar's reason as a person can read it: its message without the help link, plus the registry's own text. */
+export function reasonText(desc: unknown, data: unknown): string {
+  const main = String(typeof desc === "string" ? desc : "").replace(/\s*For more information please check\s+\S+/i, "").trim();
+  const extra = typeof data === "string" ? data.trim() : "";
+  const text = [main, extra].filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 300);
+  return text || "no reason given";
+}
+
+/** True when a refusal is about the privacy service alone, so the same name can be tried without it. */
+export function privacyRefused(code: unknown, text: string): boolean {
+  if (code === 19010) return true;
+  return /\bwpp\b|whois privacy|private whois|could not get openprovider customer/i.test(text);
+}

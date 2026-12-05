@@ -1616,3 +1616,22 @@ Bob (4 Dec): "Store that away [the logo fix, r67] and let's start on the domain 
 - This is the control panel doing by hand what the checkout will do after a payment. The public cart, the test card and PayPal are next.
 - **Not tested against Openprovider at all.** The request shapes come from their written guide. Likely first surprises: how the bare name's record is written in the DNS zone (sent with an empty name), whether registering with their name servers already makes a zone, and US addresses (state, phone split). The practice system exists for exactly this.
 - Tests: `register.test.ts` (4). Main group 634 pass; `tsc` still 21 old errors.
+
+### Round 69: registration survives a privacy refusal, and shows the registrar's full reason
+
+First practice registrations on bob.me (4 Dec, Openprovider sandbox). What came back:
+
+- "Wpp contract is not signed" (code 19010): the account has to sign Openprovider's Whois Privacy Protection
+  contract (Account → Contracts). Bob signed it in the sandbox; the real account needs the same.
+- `.me` with privacy: code 399, "Could not get Openprovider customer or it is empty: WF903118-NL" (the
+  sandbox has no privacy contact for .me). `.me` without privacy and `.com` with privacy both registered (ACT).
+
+Changes:
+
+- When the registrar refuses privacy alone (`privacyRefused`: code 19010, or the texts above), the same name
+  is tried once without privacy. If that works the step says in capitals that it is registered WITHOUT privacy
+  and why. Any other refusal still stops.
+- The reason shown now includes the registry's own text (`data` when it is a string) and drops the help link
+  that used to fill the line (`reasonText`).
+
+Not changed yet: each attempt still creates a new customer record at the registrar.

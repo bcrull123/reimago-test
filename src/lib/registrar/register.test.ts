@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buyerProblems, cleanBuyer, customerBody, domainBody, priceLabel, splitPhone, splitStreet, zoneBody } from "./register.ts";
+import { buyerProblems, cleanBuyer, customerBody, domainBody, priceLabel, privacyRefused, reasonText, splitPhone, splitStreet, zoneBody } from "./register.ts";
 
 const bob = cleanBuyer({ firstName: "Robert", lastName: "Crull", company: "bob.me", street: "123 N Main St Apt 4", city: "Edmond", state: "ok", zip: "73034", country: "us", phone: "(405) 555-0142", email: "Buyer@Example.com" });
 
@@ -55,5 +55,15 @@ describe("r68: registering a domain in the buyer's name", () => {
     assert.equal(priceLabel(9.77, "USD"), "$9.77");
     assert.equal(priceLabel(8.5, "EUR"), "€8.50");
     assert.equal(priceLabel(undefined, "USD"), "price not known");
+  });
+  it("reads the registrar's reason and spots a privacy-only refusal", () => {
+    assert.equal(
+      reasonText("An error has occurred; for more details, please refer to the registry message below. For more information please check https://openprovider.help/books/quick-start/page/x", "Could not get Openprovider customer or it is empty: WF903118-NL"),
+      "An error has occurred; for more details, please refer to the registry message below. Could not get Openprovider customer or it is empty: WF903118-NL",
+    );
+    assert.equal(reasonText(undefined, { a: 1 }), "no reason given");
+    assert.equal(privacyRefused(19010, "Wpp contract is not signed"), true);
+    assert.equal(privacyRefused(399, "Could not get Openprovider customer or it is empty: WF903118-NL"), true);
+    assert.equal(privacyRefused(311, "Domain is not free"), false);
   });
 });

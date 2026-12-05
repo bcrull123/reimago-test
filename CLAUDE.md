@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r68, live on bob.me since late 4 Dec)
+## How the product works today (r68 live on bob.me since late 4 Dec; r69 pushed, not deployed)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -196,7 +196,12 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   or `=live` (real money). **On bob.me: deployed with `OPENPROVIDER_REGISTER=sandbox`; Bob made the sandbox
   account (robert@onesite.com, RID 301574, play balance; API access switched on by him under Account overview →
   the contact → edit → "Allow this contact to authenticate against the API") and pasted its login late 4 Dec;
-  sandbox sign-in from the server answers 200. First practice registration still to run.** r67 (bigger logo on
+  sandbox sign-in from the server answers 200.** First practice runs (4 Dec): buyer and price steps pass; Bob
+  signed the sandbox's privacy (WPP) contract (the real account needs it too: Account → Contracts); `.me` with
+  privacy is refused by the sandbox (no privacy contact for .me), `.me` without and `.com` with privacy register.
+  r69: a privacy-only refusal registers the name without privacy and says so; the full registry reason is shown.
+  The DNS zone and go-live steps have not been seen to pass yet. Practice names made by Claude with curl:
+  bobpractice-a.me, bobpractice-b.com, bobpractice-c.com. r67 (bigger logo on
   designed pages) went live with it.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
