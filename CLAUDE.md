@@ -169,6 +169,12 @@ order with the domain and a hosting plan; (c) charge: no processor yet, so test 
 it; bob.me gets its own, maybe his bob.me PayPal); (d) on payment: register the domain at Openprovider (real money
 from Bob's credit: confirm each test purchase with him), set its DNS to this server, put the site live, create the
 portal customer, email them. Assumed, Bob has not said otherwise: the buyer's own name and address go on the domain.
+**PayPal for bob.me** (Bob, 4 Dec): he has a PayPal business account for bob.me (login email bob@bob.me, whose
+mail lands in Resend unseen until the inbound part or a forward exists). At developer.paypal.com (signed in as
+Robert Crull) the sandbox already had "Default Application" (2021); Claude switched on Expanded checkout and
+Advanced Credit and Debit Card Payments for it in the sandbox only. Live credentials were not opened. Nothing in
+the engine uses PayPal yet; keys go on the server by `engine-secrets` (Bob pastes) when the payment slot is built.
+Creating a new PayPal app means agreeing to PayPal's Developer Agreement: ask Bob first.
 
 0. Check r54 with real builds (two Claude cards): are they different and good, how long, what it costs.
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
