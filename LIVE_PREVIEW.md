@@ -1574,3 +1574,11 @@ Bob (4 Dec): "Let's put a Bob icon by the bob.me logo instead of the B. Make it 
 - **"Pick one":** `HOUSE_SAYS` is now a speech bubble beside a larger Bob, with an arrow down to the two tabs on the form ("Reimagine My Site", "Build a New Site").
 - **The two tabs** (bold theme): both white with black type on a white pill with a black outline; the picked one is black with white type.
 - Tests: main group 630 pass; `tsc` still 21 old errors. Checked in a local browser.
+
+### Round 64: a cartoon speech bubble for "Pick one"
+
+Bob (4 Dec): "I think the Pick one should look like a cartoon bubble. Also change We will build two better ones to Have some fun. Build one and we give you two."
+
+- "Pick one" sits in an oval speech bubble with a thick black outline and a tail pointing at Bob, tilted a touch.
+- bob.me's second line becomes "Have some fun. Build one and we give you two." (a setting, `HOUSE_HEADLINE`).
+- Checked in a local browser. Main group 630 pass.

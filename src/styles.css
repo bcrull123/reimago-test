@@ -605,3 +605,39 @@
   background: #141414;
   color: #fff;
 }
+
+/* r64 (Bob: "the Pick one should look like a cartoon bubble"): an oval with a thick outline and a tail toward
+   the character on its left. */
+.says-bubble {
+  position: relative;
+  display: inline-block;
+  padding: 0.7rem 1.6rem 0.8rem;
+  background: #fff;
+  color: #141414;
+  border: 3px solid #141414;
+  border-radius: 50% / 60%;
+  line-height: 1.1;
+  white-space: nowrap;
+  transform: rotate(-2deg);
+}
+.says-bubble::before,
+.says-bubble::after {
+  content: "";
+  position: absolute;
+  top: 58%;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+/* the tail's outline, then its white fill on top */
+.says-bubble::before {
+  left: -20px;
+  border-width: 5px 22px 13px 0;
+  border-color: transparent #141414 transparent transparent;
+}
+.says-bubble::after {
+  left: -12px;
+  margin-top: 2px;
+  border-width: 3px 17px 8px 0;
+  border-color: transparent #fff transparent transparent;
+}

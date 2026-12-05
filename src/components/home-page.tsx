@@ -961,9 +961,9 @@ export function HomePage() {
               // r63 (Bob: "a larger Bob that says Pick one pointing to the two choices"): the install's character
               // with a speech bubble, and an arrow down to the two tabs on the form's edge.
               <div className="mx-auto mt-6 flex w-max max-w-full flex-col items-center" data-house-says>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-5">
                   {brand.iconUrl ? <img src={brand.iconUrl} alt="" width={72} height={72} className="size-[4.5rem] shrink-0 rounded-2xl" /> : null}
-                  <span className="relative rounded-2xl border-2 border-[#141414] bg-white px-4 py-2 text-lg font-bold text-[#141414] shadow-[4px_4px_0_#141414] sm:text-xl" data-says-bubble>
+                  <span className="says-bubble text-xl font-extrabold sm:text-2xl" data-says-bubble>
                     {brand.copy.says}
                   </span>
                 </div>
