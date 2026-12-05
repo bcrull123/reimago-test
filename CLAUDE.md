@@ -193,8 +193,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   (`POST /domains`), zone with A records to this server (`POST /dns/zones`), then the look's files for that name.
   `src/lib/registrar/register*.ts`. Off unless `OPENPROVIDER_REGISTER=sandbox` (practice system
   `api.sandbox.openprovider.nl`, login `OPENPROVIDER_SANDBOX_*`, account made at cp.sandbox.openprovider.nl/signup)
-  or `=live` (real money). **On bob.me: deployed with `OPENPROVIDER_REGISTER=sandbox`; waiting for Bob to make
-  the sandbox account and paste its login with `engine-secrets` (questions 9 and 10).** r67 (bigger logo on
+  or `=live` (real money). **On bob.me: deployed with `OPENPROVIDER_REGISTER=sandbox`; Bob made the sandbox
+  account (robert@onesite.com, RID 301574, play balance; API access switched on by him under Account overview →
+  the contact → edit → "Allow this contact to authenticate against the API") and pasted its login late 4 Dec;
+  sandbox sign-in from the server answers 200. First practice registration still to run.** r67 (bigger logo on
   designed pages) went live with it.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
@@ -227,7 +229,7 @@ Bob then asked for a fresh app: sandbox app **"bobdotme"** (PayPal refuses a dot
 sandbox business account sb-g5t43s…@business.example.com, with the same two card features switched on. Use this
 one. Bob: "use the sandbox until we get it working"; he gets a business bank account and EIN the week of 7 Dec and
 decides the processor then; "we can use PayPal for now". Claude does not read or copy the app's secret: Bob pastes
-it with `engine-secrets` (prompts for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` to be added with the payment slot).
+it with `engine-secrets` (questions 11 and 12). **Bob pasted both late 4 Dec; a sandbox sign-in from the server answers 200.** Nothing in the engine uses them yet.
 
 0. Check r54 with real builds (two Claude cards): are they different and good, how long, what it costs.
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
