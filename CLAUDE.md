@@ -174,7 +174,11 @@ mail lands in Resend unseen until the inbound part or a forward exists). At deve
 Robert Crull) the sandbox already had "Default Application" (2021); Claude switched on Expanded checkout and
 Advanced Credit and Debit Card Payments for it in the sandbox only. Live credentials were not opened. Nothing in
 the engine uses PayPal yet; keys go on the server by `engine-secrets` (Bob pastes) when the payment slot is built.
-Creating a new PayPal app means agreeing to PayPal's Developer Agreement: ask Bob first.
+Bob then asked for a fresh app: sandbox app **"bobdotme"** (PayPal refuses a dot in the name), Merchant type, on
+sandbox business account sb-g5t43s…@business.example.com, with the same two card features switched on. Use this
+one. Bob: "use the sandbox until we get it working"; he gets a business bank account and EIN the week of 7 Dec and
+decides the processor then; "we can use PayPal for now". Claude does not read or copy the app's secret: Bob pastes
+it with `engine-secrets` (prompts for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` to be added with the payment slot).
 
 0. Check r54 with real builds (two Claude cards): are they different and good, how long, what it costs.
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
