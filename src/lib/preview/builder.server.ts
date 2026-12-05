@@ -14,6 +14,7 @@ import { aiAvailable, aiFallbackModel, aiModel, aiProvider, chatJson, claudeAvai
 import { briefFromDirection } from "@/lib/preview/stage-brief";
 import { enforceDiversity } from "@/lib/preview/look-diversity";
 import { arrangeLooks, improvedSiteCta, isImprovedLook } from "@/lib/preview/site-improved";
+import { twoCardBrief, twoCards } from "@/lib/preview/two-cards";
 import { applySiteAccent, isEventPromoArt, isLikelyHeadshot, isSpiritsImagery, isStockOrVendorPhoto, ownerAskedForSpirits, photoFilenameWords, withoutInventedSpirits } from "@/lib/preview/site-images";
 import { finalizeBlurb } from "@/lib/preview/blurb";
 import { isFoodSite } from "@/lib/preview/copy-guard";
@@ -321,7 +322,15 @@ export async function directionsFor(
   opts: { seed?: number; previous?: PreviousRound } = {},
 ): Promise<{ directions: DesignDirection[]; note?: string; mock: boolean }> {
   // Claude art-directs its own card (r34); asked alongside the main art director so the step takes no longer.
-  const claudeLook = claudeAvailable() ? claudeDirection(facts, variation, opts.previous).catch(() => undefined) : Promise.resolve(undefined);
+  // r54 (Bob, 4 Dec: "cut it down to two sites and make them better. Have Claude design them both."): Claude
+  // directs two cards, one after the other, so the second designer is told what the first one chose.
+  const claudePair: Promise<[DesignDirection | undefined, DesignDirection | undefined]> = claudeAvailable()
+    ? (async () => {
+        const first = await claudeDirection(facts, variation, opts.previous, { card: 1 }).catch(() => undefined);
+        const second = await claudeDirection(facts, variation, opts.previous, { card: 2, other: first }).catch(() => undefined);
+        return [first, second] as [DesignDirection | undefined, DesignDirection | undefined];
+      })()
+    : Promise.resolve([undefined, undefined]);
   const result = await rawDirections(facts, variation, opts);
   const prev = opts.previous;
   let directions = result.directions;
@@ -339,11 +348,16 @@ export async function directionsFor(
   directions = assignWriters(directions, claudeAvailable());
   // Claude's own direction replaces the fixed template on its card. A themed or period request ("scary", "late
   // 90s") is already forced onto every look above, so the template stays in that case.
-  const mine = directions.findIndex((d) => d.writer === "claude");
-  const own = mine >= 0 && !directions[mine]!.era && !detectTheme(facts) ? await claudeLook : undefined;
-  if (own) {
-    directions = directions.map((d, i) => (i === mine ? { ...own, id: d.id, writer: "claude" as const, directedBy: "Claude" as const } : d));
-    console.info(`[looks] Claude directed card ${mine + 1}: “${own.name}” ${own.archetype}/${own.heroStyle} ${own.palette.primary} on ${own.palette.background} · ${own.fonts.heading} / ${own.fonts.body}`);
+  // Two cards, both Claude's (r54). One of the two missing: that one plus "Your Site, Improved". Neither (no
+  // Claude key, or both calls failed): the three template looks as before.
+  const two = twoCards(directions, await claudePair);
+  if (two) {
+    // The safety-net layout fields follow each card's (possibly changed) top-section style.
+    directions = two.map((d) => {
+      const plan = d.directedBy === "Claude" ? STYLE_PLAN[(d.heroStyle ?? "framed") as keyof typeof STYLE_PLAN] : undefined;
+      return plan ? { ...d, hero: plan.hero, header: plan.header, layout: plan.layout } : d;
+    });
+    for (const [i, d] of directions.entries()) if (d.directedBy === "Claude") console.info(`[looks] Claude directed card ${i + 1}: “${d.name}” ${d.archetype}/${d.heroStyle} ${d.palette.primary} on ${d.palette.background} · ${d.fonts.heading} / ${d.fonts.body}`);
   }
   for (const line of diverse.log) console.info(`[diversity] ${line}`);
   console.info(`[looks] round${prev?.names.length ? " (regenerated)" : ""}: ${directions.map((d) => `“${d.name}” ${d.archetype}/${d.heroStyle}`).join(" · ")}${prev?.names.length ? ` · previous round: ${prev.names.map((n, i) => `“${n}” ${prev.archetypes[i] ?? ""}/${prev.heroStyles[i] ?? ""}`).join(" · ")}` : ""}`);
@@ -358,7 +372,7 @@ const TAKEN_NAMES = /^(your site,? improved|dark premium|sunlit cut|custom desig
  * Claude's own design direction for its card: its concept, palette, type, hero treatment and headline, chosen
  * freely from what the renderer can draw. Undefined on any failure (the card then keeps the fixed template).
  */
-export async function claudeDirection(facts: SiteFacts, variation = 0, previous?: PreviousRound): Promise<DesignDirection | undefined> {
+export async function claudeDirection(facts: SiteFacts, variation = 0, previous?: PreviousRound, slot?: { card: 1 | 2; other?: DesignDirection }): Promise<DesignDirection | undefined> {
   const raw = await chatJson<Record<string, unknown>>({
     provider: "claude",
     model: claudeModel(),
@@ -369,7 +383,7 @@ export async function claudeDirection(facts: SiteFacts, variation = 0, previous?
     messages: [
       {
         role: "system",
-        content: `You are the creative director for ONE of three homepage designs a small business will choose between. The other two cards are already decided: (1) a faithful refresh of their current site in their own colors, and (2) "Dark Premium", a near-black cinematic look with a warm gold accent. Yours is the third card and it is entirely your call. Make the design YOU believe is best for this business and its customers: distinctive, confident, something the owner would remember and choose. It must not be dark like card 2 and must not look like a default template. Use color with conviction.
+        content: `You are the creative director for ONE of two homepage designs a small business will choose between. Both are designed from scratch, by two designers working apart. ${twoCardBrief(facts, slot?.card ?? 1, slot?.other)} Make the design YOU believe is best for this business and its customers: distinctive, confident, something the owner would remember and choose. It must not look like a default template. Use color with conviction. What the owner asked for (colors, mood, audience, things to include) comes first: both designs honor it, each in its own way.
 Return ONLY one JSON object:
 {"name": a 2-3 word style name for the card (Title Case, no business name),
  "mood": 1-2 sentences for the card describing how the site feels,
@@ -394,7 +408,7 @@ Rules:
       { role: "user", content: JSON.stringify(factsForPrompt(facts)) },
     ],
   });
-  const d = normalizeDirection(raw, 2, facts);
+  const d = normalizeDirection(raw, slot ? slot.card - 1 : 2, facts);
   if (d.archetype === "dark-premium") return undefined;
   const style = CLAUDE_HERO_STYLES.find((h) => h === d.heroStyle) ?? "framed";
   const plan = STYLE_PLAN[style];

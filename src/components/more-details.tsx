@@ -58,7 +58,7 @@ export function MoreDetails(props: {
         <p className="mt-1 text-xs text-muted">Optional — services, hours, pages, contact, social links, photos, and anything else you want in the looks.</p>
       ) : (
         <div className="mt-3 space-y-4 rounded-xl border border-border bg-surface/40 p-4" data-more-details-fields>
-          <p className="text-xs text-muted">Everything here is optional. Whatever you add is used in the three looks and sent with your request.</p>
+          <p className="text-xs text-muted">Everything here is optional. Whatever you add is used in your looks and sent with your request.</p>
 
           <div>
             <span className="text-sm font-medium text-fg">Services or offerings</span>

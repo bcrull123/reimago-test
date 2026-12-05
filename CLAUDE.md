@@ -131,13 +131,14 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r53)
+## How the product works today (r54)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
-  and shows **three cards**: "Your Site, Improved" (rules, no AI writer), "Dark Premium" (fixed template, written by
-  Grok), and **Claude's card** (needs `ANTHROPIC_API_KEY`): Claude picks the design and writes the homepage from
-  scratch; when that card is chosen, Claude writes the pages one level under it. Nothing deeper is built.
+  and shows **two cards, both designed and written from scratch by Claude** (r54, Bob 4 Dec: "cut it down to
+  two and make them better"; needs `ANTHROPIC_API_KEY`; `preview/two-cards.ts` gives each a different assignment
+  and shows card 2 what card 1 chose). When a card is chosen, Claude writes the pages one level under it. Nothing
+  deeper is built. Without Claude the three old looks show ("Your Site, Improved", "Dark Premium", a third).
   A change typed in a card's own box changes only that card; on Claude's card it waits until the page is
   written, then goes to Claude as written (r51, r52). Claude can test real builds in Bob's Chrome on bob.me.
 - Measured on cafe501.com at r36: about $0.27 of Claude per run, about $0.76 more when Claude's card is chosen, and
@@ -156,9 +157,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 
 ## Open work, roughly in Bob's order
 
-0. **New sites: cards 1 and 2 ignore the style notes** (Bob, 4 Dec: "the first two are terrible", Claude's is
-   "really good"). Card 2 is always Dark Premium (`look-diversity.ts`, `site-improved.ts` `arrangeLooks`). Bob to
-   choose: make them follow the notes by rule, or have Claude design more of the cards (costs more per build).
+0. Check r54 with real builds (two Claude cards): are they different and good, how long, what it costs.
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
 2. Portal follow-ups: a reseller's own screen to add and manage their customers (Bob does it in the control panel
    today), and creating the portal customer automatically when a site is chosen.

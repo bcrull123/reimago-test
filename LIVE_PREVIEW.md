@@ -1479,3 +1479,14 @@ Bob (4 Dec), after his daughter built a new site ("Nursing Study Builder", pink,
 - **Build show for new sites.** A new site has no pages or photos to read, so the bands had nothing. They now show what the visitor typed: the business name, the place, and the short phrases from "what the business does" and the style notes ("Study guides", "Nursing students", "Pink", "Stickers"). With no photos, the words drift along the top too, in the other direction.
 - **Not changed: cards 1 and 2 on a new site.** They are fixed designs made for redoing an existing site (card 1 copies the current site's brand; card 2 is always "Dark Premium", black and gold, whatever the notes say). For "pink and girly" that is the wrong answer twice. Waiting on Bob's choice of how new sites should fill those two cards.
 - Tests: build-show test extended. Main group 619 pass; `tsc` still 21 old errors. Not tested with a real build.
+
+### Round 54: two cards, both designed by Claude
+
+Bob (4 Dec): "Lets cut it down to two sites and make them better." "Have Claude design them both." "How do we make sure they are different but still cool."
+
+- **Two cards, not three.** When Claude is set up, a build shows two homepages, both designed and written from scratch by Claude, for a new site and for a redo of an existing one. "Your Site, Improved" and "Dark Premium" are no longer shown. If one of Claude's two designs cannot be made, that card is "Your Site, Improved"; if neither can (or there is no Claude key), the three old looks show as before.
+- **Different on purpose** (`src/lib/preview/two-cards.ts`): each designer gets a different assignment. New site: card 1 is the most expressive version of what was asked for, card 2 the polished version of the same request. Existing site: card 1 is their brand at its best, card 2 a new direction. Card 2's designer is shown what card 1 chose (name, colors, headline font, top section, idea, layout) and told to differ at a glance; a color the owner asked for is kept but used differently. A last check changes card 2's top-section style or name if they still match.
+- **No stand-in drafts.** With both cards Claude's, the build screen stays up until both pages are written, then both cards appear finished. The progress ring's first guess is longer (about two and a half minutes) until real timings replace it.
+- Wording: "3 new looks" follows the number of cards; ONEsite and reseller pages say two designs.
+- Cost and time, not measured: two Claude designs per build where there was one, and the Grok planning call still runs as the fallback. The wait before cards appear is longer than before because nothing is shown early.
+- Tests: `two-cards.test.ts` (4). Main group 623 pass; `tsc` still 21 old errors. **Not tested with a real build**: the first run on bob.me is the test.

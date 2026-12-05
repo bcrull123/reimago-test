@@ -234,7 +234,7 @@ export function HomePage() {
     const start = Date.now();
     setStopped("");
     runRef.current = { kind, start, signal: controller.signal };
-    setRun({ kind, start, avg: kind === "edit" ? 25_000 : kind === "newsite" ? 80_000 : 95_000 });
+    setRun({ kind, start, avg: kind === "edit" ? 25_000 : kind === "newsite" ? 150_000 : 170_000 });
     renderAverage({ data: { kind } })
       .then((a) => {
         // Only a real number replaces the default: a bad answer must never break the page.
@@ -314,6 +314,15 @@ export function HomePage() {
 
         };
         if (!byClaude) return finishCustom();
+        // r54: when every card is Claude's there is nothing finished to show meanwhile, so the build screen stays
+        // up until the pages are written (no stand-in drafts on screen).
+        if (planned.directions.every((d) => d.directedBy === "Claude" && d.custom)) {
+          const final = await finishCustom();
+          if (!final.ok) return final;
+          const fellBack = final.look.custom?.status === "fallback";
+          if (fellBack) await previewRetryAi({ data: { id: final.look.id } }).catch(() => undefined);
+          return { ...final, look: { ...final.look, writtenBy: fellBack ? final.look.writtenBy : "Claude", rev: (final.look.rev ?? 0) + 1 } };
+        }
         // Claude's card (r39): the other cards are not held up. A draft shows now; Claude's own page replaces it
         // when it is ready. If that page cannot be used, the AI-written template version is asked for instead.
         void finishCustom()
@@ -898,7 +907,7 @@ export function HomePage() {
               })}
             </ol>
             <p className="mt-4 max-w-xs text-center text-xs text-muted">
-              {choosingSend || stage === "finish" ? "This usually takes about a minute." : run?.kind === "edit" ? "A change usually takes under half a minute." : "Three looks take a minute or two — worth the wait."}
+              {choosingSend || stage === "finish" ? "This usually takes about a minute." : run?.kind === "edit" ? "A change usually takes under half a minute." : "Two designs made from scratch take two or three minutes — worth the wait."}
             </p>
             {run && !choosingSend ? (
               <button

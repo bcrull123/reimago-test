@@ -24,7 +24,7 @@ export function WhiteLabelLine() {
 
 const OWN_SITE = [
   { n: "1", title: "Enter a website", body: "Type in a site you own, or tell us about a new business. Add a note on what should change." },
-  { n: "2", title: "Get three designs", body: "In about two minutes you see three finished homepages made from the site's own words and photos." },
+  { n: "2", title: "Get two designs", body: "In a few minutes you see two finished homepages, each designed from scratch, made from the site's own words and photos." },
   { n: "3", title: "Pick one and go live", body: "We build every page in the look you choose. You ask for changes any time and approve them before they publish." },
 ] as const;
 

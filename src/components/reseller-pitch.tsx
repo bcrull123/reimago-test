@@ -14,7 +14,7 @@ import { useBrand } from "@/components/brand-context";
  */
 export const PITCH_HERO = {
   title: "AI is here to stay. Start your web design business today.",
-  lede: "Type in any business website and get three new designs in about two minutes. Like them? Sell them under your own name.",
+  lede: "Type in any business website and get two new designs in a few minutes. Like them? Sell them under your own name.",
 } as const;
 
 const PATH = [
@@ -26,7 +26,7 @@ const PATH = [
 
 const INCLUDED = [
   { Icon: Store, title: "A storefront in your name", body: "Visitors see your brand, your contact details and your terms. Nothing on it points back to us." },
-  { Icon: Bot, title: "The AI builder", body: "It reads a customer's current site, writes the copy, picks the photos and designs three looks to choose from." },
+  { Icon: Bot, title: "The AI builder", body: "It reads a customer's current site, writes the copy, picks the photos and designs two looks to choose from." },
   { Icon: Globe, title: "Domains and hosting", body: "Customer sites are plain, fast files on real hosting, so there is no server for you to run." },
   { Icon: MessageSquareText, title: "A customer portal", body: "Each customer signs in to ask for changes. You review a preview and publish only when it is right." },
   { Icon: Wrench, title: "Ongoing maintenance", body: "Updates are where the steady work is. You do them with AI, which is how you get good at it." },

@@ -227,7 +227,7 @@ export function LooksPicker({
   feedback?: string[];
   maxFeedback?: number;
   refining?: boolean;
-  /** "Want 3 brand-new looks? Start over": back to the home form (URL and email still filled in). */
+  /** "Want brand-new looks? Start over": back to the home form (URL and email still filled in). */
   onStartOver?: () => void;
   /** The look the last request edited in place (the others were left as they were). */
   editedName?: string;
@@ -275,12 +275,12 @@ export function LooksPicker({
             </>
           ) : (
             <>
-              <strong>3 new looks</strong> from your feedback (round {feedback.length} of {maxFeedback}): “{feedback.at(-1)}”
+              <strong>{looks.length} new looks</strong> from your feedback (round {feedback.length} of {maxFeedback}): “{feedback.at(-1)}”
             </>
           )}
         </p>
       ) : null}
-      <div className={`mt-6 grid gap-5 transition-opacity md:grid-cols-3 ${refining ? "pointer-events-none opacity-40" : ""}`} aria-busy={refining}>
+      <div className={`mt-6 grid gap-5 transition-opacity ${looks.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"} ${refining ? "pointer-events-none opacity-40" : ""}`} aria-busy={refining}>
         {looks.map((look) => {
           const isChosen = chosen === look.id;
           const isFocused = focused === look.id;
@@ -460,7 +460,7 @@ export function LooksPicker({
       {onStartOver ? (
         <p className="mt-4 text-center text-sm text-muted">
           <button type="button" data-start-over onClick={onStartOver} className="underline underline-offset-4 hover:text-fg">
-            Want 3 brand-new looks? Start over
+            Want brand-new looks? Start over
           </button>
         </p>
       ) : null}
