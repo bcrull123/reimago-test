@@ -150,6 +150,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - **Hosting on our own server (r58):** control panel → Live sites puts a chosen look live on a domain: plain
   files in `/srv/sites/<domain>/`, served by Caddy with on-demand HTTPS after it asks the engine `/hosting/ask`
   (`src/lib/hosting/`, `deploy/Caddyfile.hosted`). Settings `HOSTED_SITES_DIR`, `HOSTED_SERVER_IP`.
+  **Live on bob.me since 4 Dec:** Caddy has the on-demand block (old file kept at `/root/Caddyfile.before-hosting`),
+  `HOSTED_SERVER_IP` is set, and Bob added a wildcard A record `*.bob.me` to the server, so any `name.bob.me`
+  works once it is put live. First hosted site: https://nurses.bob.me (Bob put it live from the control panel;
+  HTTPS certificate issued on first visit, `www.` forwards). Plan: every chosen site gets a subdomain; a bought
+  domain then points at the same site.
 - rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
   portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control
