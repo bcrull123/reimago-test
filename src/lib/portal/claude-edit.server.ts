@@ -4,7 +4,7 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, planQuestion, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, planQuestion, reDepth, sharedParts, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
 export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string; question?: { ask: string; options: string[] } };
@@ -36,7 +36,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   if (!pages.length) return { ok: false, error: "This site has no pages to change yet." };
 
   await opts.say(`Reading your site (${pages.length} page${pages.length === 1 ? "" : "s"})`);
-  let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown; question?: unknown };
+  let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown; question?: unknown; every_page?: unknown };
   try {
     plan = await ask(planPrompt(opts.wish, pages, opts.uploads, styles, history), 700, 40_000);
   } catch (error) {
@@ -58,6 +58,9 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
 
   const changed = new Set<string>();
   const notes: string[] = [];
+  // r82: pages that still need the same change made on them by hand (a shared edit did not fit them, or the owner
+  // asked for every page to match). Each maps to the page it should follow.
+  const followers = new Map<string, string>();
   let previewPath = "";
 
   // A whole new page, modelled on an existing one, with a link added to every page's menu bar.
@@ -152,7 +155,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
     }
     // r79: small edits would not fit (Claude could not copy the piece exactly, or the change is too spread out).
     // Rather than give up, the page is written out whole with the change made, and checked like a new page.
-    if (!result.applied && before.length <= 60_000) {
+    if (!result.applied && before.length <= 60_000 && plan.every_page !== true) {
       await opts.say(`Rewriting the ${pageLabel(path)} page`);
       try {
         const whole = await ask<{ html?: string; note?: string }>(rewritePrompt(opts.wish, { path, html: before }, opts.uploads, [history, extra].filter(Boolean).join("\n")), 16_000, 170_000);
@@ -178,15 +181,52 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
         if (other === path) continue;
         const html = text(other);
         const depth = (p: string) => p.split("/").length - 1;
-        if (!html || depth(other) !== depth(path)) continue;
-        const r = applyEdits(html, shared);
+        if (!html) continue;
+        // r82: pages one folder down write their addresses differently ("../menus/"), so the edit is rewritten for them.
+        const fitted = depth(other) === depth(path) ? shared : shared.map((e) => ({ ...e, find: reDepth(e.find, path, other), replace: reDepth(String(e.replace ?? ""), path, other) }));
+        const r = applyEdits(html, fitted);
         if (r.applied && !r.refused) {
           files.set(other, htmlFile(other, r.html));
           changed.add(other);
         }
+        if (!r.refused && r.failed.length && other !== newPage) followers.set(other, path);
       }
     }
   }
+
+  // r82 (Bob: "Make the top menu the same across every page using the one on the home page" could not be done):
+  // the pages a shared edit did not reach, or every page when the owner wants them to match, are each brought in
+  // line with the page that has it right.
+  if (plan.every_page === true) {
+    const lead = targets.find((t) => known.has(t)) ?? "index.html";
+    for (const p of pages) if (p.path !== lead) followers.set(p.path, lead);
+  }
+  const todo = [...followers].filter(([p]) => text(p) && text(p).length <= MAX_PAGE_CHARS).slice(0, 12);
+  if (todo.length) await opts.say(`Matching ${todo.length === 1 ? `the ${pageLabel(todo[0]![0])} page` : `${todo.length} other pages`}`);
+  for (let i = 0; i < todo.length; i += 3) {
+    await Promise.all(
+      todo.slice(i, i + 3).map(async ([path, lead]) => {
+        const before = text(path);
+        const reference = sharedParts(text(lead));
+        if (!reference) return;
+        const extra = `This page must end up matching the ${pageLabel(lead)} page (${lead}) for what the owner asked. Below is how the shared parts read on that page now. Addresses there are written from ${lead}; on this page the same places must be written from ${path} (for example "${relHref(path, "index.html").replace(/index\.html$/, "") || "./"}" for the home page). Keep this page's own main content, and keep which menu link is marked as the current page. If this page already matches, return no edits.\n\n${reference}`;
+        try {
+          const answer = await ask<{ edits?: Edit[]; note?: string }>(editPrompt(opts.wish, { path, html: before }, opts.uploads, extra, history), 6000, 120_000);
+          const r = applyEdits(before, Array.isArray(answer.edits) ? answer.edits.slice(0, 40) : []);
+          if (r.refused || !r.applied) {
+            if (r.refused || r.failed.length) console.info(`[builder] ${path}: could not be matched to ${lead}${r.refused ? ` (refused: ${r.refused})` : ""}`);
+            return;
+          }
+          files.set(path, htmlFile(path, r.html));
+          changed.add(path);
+          if (!previewPath) previewPath = path;
+        } catch (error) {
+          console.info(`[builder] matching ${path} failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+        }
+      }),
+    );
+  }
+  if (plan.every_page === true && todo.length && !notes.length && changed.size) notes.push(`${changed.size} page${changed.size === 1 ? " now matches" : "s now match"} the ${pageLabel(todo[0]![1])} page.`);
 
   // Uploaded files are part of the result only when a page now uses them.
   const all = [...files.values()];

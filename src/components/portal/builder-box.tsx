@@ -243,12 +243,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
                 ))}
               </div>
             ) : null}
-            {asking ? (
-              <p className="flex flex-wrap gap-x-4 text-xs">
-                {trail.length ? <button type="button" onClick={backOne} className="underline" data-builder-guide-back>Go back one question</button> : null}
-                <button type="button" onClick={stopGuide} className="underline" data-builder-guide-cancel>Never mind, start over</button>
-              </p>
-            ) : null}
+
           </div>
         ) : null}
         <textarea
@@ -290,6 +285,13 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
         </div>
         {note ? <p className="px-2 pt-2 text-xs text-red-700" role="status">{note}</p> : null}
       </form>
+      {/* r82 (Bob: "put the go back one question and never mind below the chat bar. It is confusing between the question and the answer"). */}
+      {asking && !working ? (
+        <p className="mt-2 flex flex-wrap gap-x-5 px-1 text-sm" data-builder-guide-links>
+          {trail.length ? <button type="button" onClick={backOne} className="underline" data-builder-guide-back>Go back one question</button> : null}
+          <button type="button" onClick={stopGuide} className="underline" data-builder-guide-cancel>Never mind, start over</button>
+        </p>
+      ) : null}
       {more ? null : <p className="mt-2 px-1 text-xs text-muted">Nothing changes on your live site until you look at the result and press Publish.</p>}
     </div>
   );

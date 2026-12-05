@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, newPagePath, planPrompt, planQuestion, rewritePrompt, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, newPagePath, planPrompt, planQuestion, reDepth, rewritePrompt, sharedParts, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
 
 const page = `<!doctype html><html><head><title>Ann's Bakery</title></head><body><nav><a href="./">Home</a></nav><main><h1>Fresh bread daily</h1><p>Open 7 to 3.</p><img src="media/a.jpg" alt=""></main><footer>Ann's</footer></body></html>`;
 const file = (path: string, html: string) => ({ path, type: "text/html", bytes: Buffer.from(html), sha256: "" });
@@ -90,5 +90,27 @@ describe("r80: questions about changes that depend on each other", () => {
   it("writes the history links' requests", () => {
     assert.match(takeOutRequest("Add a page called Fresh"), /^Take this earlier change back out.*"Add a page called Fresh".*ask me/);
     assert.match(insteadRequest("Add a page called Services", "Add a page called Catering"), /^Instead of this earlier change: "Add a page called Services", do this: Add a page called Catering\./);
+  });
+});
+
+describe("r82: one change on every page", () => {
+  it("rewrites a menu edit for a page one folder down, and back", () => {
+    const home = '<a href="menus/">Menus</a><a href="./">Home</a><a href="index.html">Home</a><img src="media/logo.png"><a href="https://x.com/a">x</a><a href="#top">top</a><a href="/abs/">abs</a><a href="mailto:a@b.c">m</a>';
+    const down = reDepth(home, "index.html", "our-team/index.html");
+    assert.equal(down, '<a href="../menus/">Menus</a><a href="../">Home</a><a href="../index.html">Home</a><img src="../media/logo.png"><a href="https://x.com/a">x</a><a href="#top">top</a><a href="/abs/">abs</a><a href="mailto:a@b.c">m</a>');
+    assert.equal(reDepth('<a href="../menus/">Menus</a><a href="../">Home</a><img src="../media/logo.png">', "our-team/index.html", "index.html"), '<a href="menus/">Menus</a><a href="./">Home</a><img src="media/logo.png">');
+    assert.equal(reDepth(home, "index.html", "about.html"), home);
+  });
+  it("picks out the header and footer to show another page", () => {
+    const parts = sharedParts("<html><body><header><nav><a href='./'>Home</a></nav></header><main>long story</main><footer>(c) Ann</footer></body></html>");
+    assert.match(parts, /<header>/);
+    assert.match(parts, /<footer>/);
+    assert.ok(!parts.includes("long story"));
+    assert.equal((parts.match(/<nav>/g) ?? []).length, 1);
+    assert.equal(sharedParts("<p>no body tag</p>"), "");
+    assert.equal(sharedParts("<html><body class='x'><div>top bar</div></body></html>").startsWith("<div>top bar</div>"), true);
+  });
+  it("tells the plan about pages that should match", () => {
+    assert.match(planPrompt("x", [{ path: "index.html", title: "Home", chars: 40 }], []).system, /"every_page": true/);
   });
 });

@@ -1906,3 +1906,27 @@ Bob: "I can't back up if I screw up. We need Start Chat Over, Undo Last Change a
 - In a quick start, **Go back one question** takes back the last answer.
 
 Checked here with stand-ins (0 real builds).
+
+### Round 82 (5 Dec 2026): changes that reach every page; "Connect this site"
+
+Bob, on rocketflier.com: "Make the top menu the same across every page using the one on the home page" and "Use
+the same top menu items on sub pages" both came back "could not find a safe way". "I don't know why these
+changes aren't clear enough." They were clear; the builder could not do them:
+
+- The plan was told to list only the home page for menu changes, and the home page already had the right menu, so
+  there was nothing to change. And a menu edit made on the home page was only copied to pages in the same folder,
+  never to the pages one folder down (`our-team/`, `menus/`), whose addresses are written differently. That is
+  also how the menus drifted apart in the first place.
+- **Fix 1:** a shared edit is rewritten for pages at another depth (`reDepth`: `menus/` ↔ `../menus/`).
+- **Fix 2:** any page the shared edit still does not fit is brought in line by its own Claude call, shown the
+  header, menu and footer of the page that has it right (`sharedParts`). Up to 12 pages, three at a time.
+- **Fix 3:** the plan can say `every_page: true` when the owner wants pages to match; every other page then
+  follows the page named first.
+- "Go back one question" and "Never mind, start over" sit under the message box, not between the question and
+  the answer (Bob).
+- **Connect this site** (Bob: "have something like connect this site in the list of sites to manage for external
+  sites"): the side menu has "+ Connect a site hosted elsewhere"; a site hosted elsewhere that has no server
+  details yet shows "Not connected yet" with a **Connect this site** button that opens its SFTP form; once saved
+  it reads "Connected" with "Work on this site".
+
+Checked here with stand-ins (0 real builds). Cost note: a match-every-page request is one Claude call per page.

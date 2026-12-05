@@ -116,13 +116,13 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             The site's address
             <input value={addDomain} onChange={(e) => setAddDomain(e.target.value)} required placeholder="yourbusiness.com" autoCapitalize="none" spellCheck={false} className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" data-portal-add-domain />
           </label>
-          <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-add-save>Add it</button>
+          <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-add-save>Connect it</button>
           <button type="button" onClick={() => setAdding(false)} className="h-11 text-sm underline">Cancel</button>
         </form>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-fg"><strong>Have a site hosted somewhere else?</strong> Add it here and change it the same way. You will need its SFTP login.</p>
-          <button type="button" onClick={() => { setAdding(true); setError(""); }} className="h-10 rounded-md border-2 border-ink px-4 text-sm font-semibold text-ink" data-portal-add-start>Add a site I host elsewhere</button>
+          <p className="text-sm text-fg"><strong>Have a site hosted somewhere else?</strong> Connect it here and change it the same way. You will need its SFTP login.</p>
+          <button type="button" onClick={() => { setAdding(true); setError(""); }} className="h-10 rounded-md border-2 border-ink px-4 text-sm font-semibold text-ink" data-portal-add-start>Connect a site hosted elsewhere</button>
         </div>
       )}
     </div>
@@ -720,12 +720,15 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
-                        <span className="block text-xs text-muted">{s.host && s.host !== "this-server" ? "Hosted elsewhere" : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Needs its server details." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
+                        <span className="block text-xs text-muted">{s.host && s.host !== "this-server" ? "Hosted elsewhere. Connected." : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Not connected yet." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         {s.live_domain ? <a href={`https://${s.live_domain}/`} target="_blank" rel="noreferrer" className="rounded-md border border-border px-3 py-2 text-sm">View</a> : null}
                         {free && s.made_site_id ? <a href={`/order?look=${s.made_site_id}`} className="rounded-md border border-border px-3 py-2 text-sm" data-portal-get-domain>Get its own domain</a> : null}
-                        {s.made_site_id ? (
+                        {/* r82 (Bob: "have something like connect this site in the list of sites to manage for external sites"). */}
+                        {!s.host && !s.made_site_id ? (
+                          <button type="button" onClick={() => { setFtpOpen(true); void load(s.id); }} data-portal-pick={s.id} data-portal-connect className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Connect this site</button>
+                        ) : s.made_site_id || (s.host && s.host !== "this-server") ? (
                           <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
                         ) : (
                           <>
@@ -756,7 +759,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   {/* r78 (Bob: "Edit FTP should be a button on the site bar… only for those [who] don't host with us"). */}
                   {home.site && home.site.host !== "this-server" ? (
                     <button type="button" onClick={() => setFtpOpen((o) => !o)} data-portal-edit-ftp className="h-9 rounded-full bg-[#141414] px-4 text-sm font-semibold text-white">
-                      Edit FTP
+                      {home.site.host ? "Edit FTP" : "Connect this site"}
                     </button>
                   ) : null}
                   {sites.length >= 1 ? (
@@ -956,6 +959,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           onChangePassword={() => { setPage("sites"); setView("password"); setError(""); }}
           onSignOut={() => void signOut()}
           hideNav={Boolean(home?.must_change_password)}
+          onConnect={() => { setPage("sites"); setError(""); setAdding(true); setView("picker"); window.setTimeout(() => document.querySelector("[data-portal-add-elsewhere]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80); }}
           sites={sites.map((s) => ({ id: s.id, label: s.live_domain || "Untitled site", built: Boolean(s.made_site_id) }))}
           activeSite={view === "home" || view === "preview" ? siteId : ""}
           onSite={(id) => {

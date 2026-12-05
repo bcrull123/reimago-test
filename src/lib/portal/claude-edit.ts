@@ -46,6 +46,45 @@ export function unsafeStyleAddition(before: string, after: string): string | und
   return undefined;
 }
 
+/**
+ * r82: a piece of HTML written for one page, rewritten for a page at another folder depth, so a menu-bar edit made
+ * on the home page ("menus/") also fits a page one folder down ("../menus/"). Only relative addresses change.
+ */
+export function reDepth(html: string, fromPage: string, toPage: string): string {
+  const depth = (p: string) => p.split("/").length - 1;
+  const from = depth(fromPage);
+  const to = depth(toPage);
+  if (from === to) return html;
+  return html.replace(/\b(href|src|poster|action)(\s*=\s*)(["'])([^"']*)\3/gi, (whole, attr: string, eq: string, q: string, url: string) => {
+    if (!url || /^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(url)) return whole;
+    let rest = url.replace(/^\.\/(?=.)/, "");
+    let ups = 0;
+    while (rest.startsWith("../")) {
+      rest = rest.slice(3);
+      ups += 1;
+    }
+    if (rest === "./" || rest === ".") rest = "";
+    if (ups > from) return whole;
+    const next = "../".repeat(ups + (to - from)) + rest;
+    return `${attr}${eq}${q}${next || "./"}${q}`;
+  });
+}
+
+/** r82: the parts of a page every page shares (header, menu bar, footer), to show Claude what another page should match. */
+export function sharedParts(html: string): string {
+  const out: string[] = [];
+  const header = /<header\b[\s\S]*?<\/header>/i.exec(html)?.[0];
+  if (header) out.push(header.slice(0, 7000));
+  const nav = /<nav\b[\s\S]*?<\/nav>/i.exec(html)?.[0];
+  if (nav && !(header ?? "").includes(nav.slice(0, 200))) out.push(nav.slice(0, 5000));
+  const footer = /<footer\b[\s\S]*?<\/footer>/i.exec(html)?.[0];
+  if (footer) out.push(footer.slice(0, 5000));
+  if (out.length) return out.join("\n\n");
+  // A page without those tags: the top of its body is the best guide there is.
+  const body = /<body\b[^>]*>([\s\S]*)/i.exec(html)?.[1] ?? "";
+  return body.slice(0, 6000).trim();
+}
+
 /** The address of a site file as written inside `fromPage` ("about/index.html" → "../media/uploads/a.jpg"). */
 export function relHref(fromPage: string, target: string): string {
   const depth = fromPage.split("/").length - 1;
@@ -181,7 +220,7 @@ export function rewritePrompt(wish: string, page: { path: string; html: string }
 
 export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[], styles: PageInfo[] = [], history = ""): { system: string; user: string } {
   return {
-    system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit", "question": {"ask": "one or two short sentences to the owner", "options": ["two to four short answers the owner can press"]} (see below, else omit)}. Ask a question INSTEAD of changing anything only in these cases: (1) the owner wants an earlier change taken out or altered and later changes were built on it (say plainly which later changes depend on it and suggest what to do, e.g. take those out too, or keep them and adjust them); (2) the request could mean two clearly different things and guessing wrong would undo the owner's work. Do not ask about small details you can reasonably decide yourself, and never ask twice about the same thing: if the earlier requests show you already asked, treat the new request as the answer and do the work. When you ask, leave "pages" empty and "new_page" null. A change to the menu bar or footer is made on one page with all_pages edits, so list just the home page for it. If the request is unclear, pick the most likely meaning.`,
+    system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit", "question": {"ask": "one or two short sentences to the owner", "options": ["two to four short answers the owner can press"]} (see below, else omit)}. Ask a question INSTEAD of changing anything only in these cases: (1) the owner wants an earlier change taken out or altered and later changes were built on it (say plainly which later changes depend on it and suggest what to do, e.g. take those out too, or keep them and adjust them); (2) the request could mean two clearly different things and guessing wrong would undo the owner's work. Do not ask about small details you can reasonably decide yourself, and never ask twice about the same thing: if the earlier requests show you already asked, treat the new request as the answer and do the work. When you ask, leave "pages" empty and "new_page" null. A change to the menu bar or footer (adding, renaming or removing a link) is made on one page with all_pages edits, so list just the home page for it. But when the owner wants the pages made to MATCH each other (for example "use the home page's menu on every page", or a part that differs from page to page), add "every_page": true and list first the page that has it right: every other page is then brought in line with that one. If the request is unclear, pick the most likely meaning.`,
     user: [history, `The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), styles.length ? `\nStyle sheets (list one in "pages" when the request is about colors, lettering or spacing across the site; a page's own <style> block is edited on that page):\n${styles.map((p) => `- ${p.path}`).join("\n")}` : "", uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
   };
 }
