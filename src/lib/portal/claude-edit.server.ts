@@ -4,7 +4,7 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, planQuestion, reDepth, sharedParts, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, mainOf, newMainPrompt, newPagePath, newPagePrompt, pageFromModel, historyNote, pageIndex, planQuestion, reDepth, sharedParts, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
 export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string; question?: { ask: string; options: string[] } };
@@ -72,7 +72,16 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
     if (path && text(like)) {
       await opts.say(`Writing a new page: ${name}`);
       try {
-        const made = await ask<{ html?: string; nav_label?: string; note?: string }>(newPagePrompt(opts.wish, name, path, { path: like, html: text(like).slice(0, MAX_PAGE_CHARS) }, opts.uploads), 12_000, 150_000);
+        // r83: Claude writes only the main part; the rest of the page is the model page's own. A site whose pages
+        // have no <main> gets the whole page written, with room to finish.
+        const modelMain = mainOf(text(like));
+        let made: { html?: string; nav_label?: string; note?: string };
+        if (modelMain) {
+          const part = await ask<{ main_html?: string; title?: string; nav_label?: string; note?: string }>(newMainPrompt(opts.wish, name, path, { path: like, main: modelMain }, opts.uploads), 8000, 150_000);
+          made = { html: part.main_html ? pageFromModel({ path: like, html: text(like) }, path, { main: String(part.main_html), title: String(part.title ?? name) }) : "", nav_label: part.nav_label, note: part.note };
+        } else {
+          made = await ask(newPagePrompt(opts.wish, name, path, { path: like, html: text(like).slice(0, MAX_PAGE_CHARS) }, opts.uploads), 32_000, 240_000);
+        }
         const ok = acceptNewPage(String(made.html ?? ""), text(like));
         if (ok.ok) {
           files.set(path, htmlFile(path, ok.html));
@@ -81,12 +90,13 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
           if (made.note) notes.push(String(made.note).slice(0, 200));
           if (!targets.length) targets.push("index.html");
         } else {
+          // r83: no page means no link to it either. Nothing is changed.
           console.info(`[builder] new page refused: ${ok.why}`);
-          notes.push(`I could not add the ${name} page (${ok.why}).`);
+          return { ok: false, error: `I could not add the ${name} page (${ok.why}), so I changed nothing. Please try again.` };
         }
       } catch (error) {
         console.info(`[builder] new page failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
-        notes.push(`I could not write the ${name} page this time.`);
+        return { ok: false, error: `I could not write the ${name} page this time, so I changed nothing. Please try again.` };
       }
     }
   }

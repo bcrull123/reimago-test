@@ -67,7 +67,42 @@ export function reDepth(html: string, fromPage: string, toPage: string): string 
     if (ups > from) return whole;
     const next = "../".repeat(ups + (to - from)) + rest;
     return `${attr}${eq}${q}${next || "./"}${q}`;
+  }).replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (whole, q: string, url: string) => {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(url) || to < from) return whole;
+    return `url(${q}${"../".repeat(to - from)}${url.replace(/^\.\//, "")}${q})`;
   });
+}
+
+/**
+ * r83 (Bob's "Add a page called Fresh" on rocketsalsa.com ran out of room writing the whole page, and left a menu
+ * link to nothing): a new page is the model page with only its main part swapped. Claude writes just that part,
+ * so the size of the site's head and styles no longer matters. Undefined when the model has no <main>.
+ */
+export function pageFromModel(model: { path: string; html: string }, toPath: string, part: { main: string; title: string }): string | undefined {
+  const open = /<main\b[^>]*>/i.exec(model.html);
+  const close = model.html.toLowerCase().lastIndexOf("</main>");
+  if (!open || close < open.index) return undefined;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const before = reDepth(model.html.slice(0, open.index + open[0].length), model.path, toPath);
+  const after = reDepth(model.html.slice(close), model.path, toPath);
+  const title = part.title.replace(/\s+/g, " ").trim().slice(0, 120);
+  const page = `${before}\n${part.main.trim()}\n${after}`;
+  return (title ? page.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`) : page).replace(/\s+aria-current\s*=\s*(["'])page\1/gi, "");
+}
+
+/** The model page's main part, for Claude to see which classes and structure the site uses. */
+export function mainOf(html: string): string {
+  const open = /<main\b[^>]*>/i.exec(html);
+  const close = html.toLowerCase().lastIndexOf("</main>");
+  return open && close > open.index ? html.slice(open.index + open[0].length, close) : "";
+}
+
+export function newMainPrompt(wish: string, name: string, path: string, model: { path: string; main: string }, uploads: Upload[]): { system: string; user: string } {
+  const files = uploads.map((u) => `- ${u.name} (${u.kind}): use the address "${relHref(path, u.path)}"`).join("\n");
+  return {
+    system: `${EDIT_RULES}\n\nYou write the main content of one new page for the site. The page's head, styles, menu bar and footer are copied from an existing page for you; you write ONLY what goes inside its <main> element, using the same classes and section structure as the example so it looks like part of the same site. Keep it short unless the owner gave a lot to say: a heading and what the owner asked for. The new page will live at ${path}, one folder deep, so any link or picture address must be written for that depth. Answer ONLY with JSON: {"main_html": "the HTML that goes inside <main>, without the <main> tag itself", "title": "the page's title for the browser tab", "nav_label": "the short word for the menu bar", "note": "one short sentence to the owner"}.`,
+    user: [`The owner's request:\n${wish}`, `\nThe new page is called: ${name}`, files ? `\nUploaded files you may use:\n${files}` : "", `\nFor the classes and structure, this is the inside of <main> on an existing page (${model.path}); its addresses are written for that page:\n${model.main.slice(0, 40_000)}`].join("\n"),
+  };
 }
 
 /** r82: the parts of a page every page shares (header, menu bar, footer), to show Claude what another page should match. */

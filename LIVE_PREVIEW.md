@@ -1930,3 +1930,19 @@ changes aren't clear enough." They were clear; the builder could not do them:
   it reads "Connected" with "Work on this site".
 
 Checked here with stand-ins (0 real builds). Cost note: a match-every-page request is one Claude call per page.
+
+### Round 83 (5 Dec 2026): a new page can no longer come back as a dead link
+
+Bob connected rocketsalsa.com over SFTP ("worked perfectly"), asked for a page called Fresh, and the preview
+showed a Fresh link in the menu that led to "Not found". Server log: `new page failed: claude-sonnet-5-5 ran out
+of tokens before finishing (max_tokens 12000)`. rocketsalsa's pages are large, and the builder was writing the
+whole page out, head and styles included. It then carried on and added the menu link anyway.
+
+- **A new page is the model page with only its main part swapped** (`pageFromModel`, `mainOf`, `newMainPrompt`).
+  Claude writes just what goes inside `<main>`; the head, styles, menu bar and footer are the site's own, with
+  addresses rewritten for the new folder (`reDepth`, now also `url(...)` in styles). Smaller, faster, cheaper,
+  and the size of the site's styles no longer matters. A site whose pages have no `<main>` still gets a whole
+  page written, with 32,000 tokens of room.
+- **If the page cannot be written, nothing is changed**: no link is added, and the request says so.
+
+Checked here with stand-ins (0 real builds).

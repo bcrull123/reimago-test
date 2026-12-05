@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, newPagePath, planPrompt, planQuestion, reDepth, rewritePrompt, sharedParts, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, mainOf, newMainPrompt, newPagePath, pageFromModel, planPrompt, planQuestion, reDepth, rewritePrompt, sharedParts, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
 
 const page = `<!doctype html><html><head><title>Ann's Bakery</title></head><body><nav><a href="./">Home</a></nav><main><h1>Fresh bread daily</h1><p>Open 7 to 3.</p><img src="media/a.jpg" alt=""></main><footer>Ann's</footer></body></html>`;
 const file = (path: string, html: string) => ({ path, type: "text/html", bytes: Buffer.from(html), sha256: "" });
@@ -112,5 +112,34 @@ describe("r82: one change on every page", () => {
   });
   it("tells the plan about pages that should match", () => {
     assert.match(planPrompt("x", [{ path: "index.html", title: "Home", chars: 40 }], []).system, /"every_page": true/);
+  });
+});
+
+describe("r83: a new page is the model page with its main part swapped", () => {
+  const home = `<!doctype html><html><head><title>Rocket Salsa</title><link rel="stylesheet" href="media/site.css"><style>.hero{background:url(media/bg.jpg)}</style></head><body><header><nav><a href="./" aria-current="page">Home</a><a href="contact/">Contact</a></nav></header><main class="wrap"><section class="hero"><h1>Salsa</h1></section></main><footer><a href="contact/">Contact</a></footer></body></html>`;
+  it("builds the page one folder down, with addresses rewritten", () => {
+    const page = pageFromModel({ path: "index.html", html: home }, "fresh/index.html", { main: '<section class="hero"><h1>Fresh</h1><p>We use the freshest ingredients</p></section>', title: "Fresh & good" })!;
+    assert.match(page, /^<!doctype html>/);
+    assert.match(page, /<title>Fresh &amp; good<\/title>/);
+    assert.match(page, /href="\.\.\/media\/site\.css"/);
+    assert.match(page, /url\(\.\.\/media\/bg\.jpg\)/);
+    assert.match(page, /<a href="\.\.\/">Home<\/a><a href="\.\.\/contact\/">Contact<\/a>/);
+    assert.match(page, /<main class="wrap">\n<section class="hero"><h1>Fresh<\/h1>/);
+    assert.ok(!page.includes("<h1>Salsa</h1>") && !page.includes("aria-current"));
+    assert.equal(acceptNewPage(page, home).ok, true);
+  });
+  it("keeps addresses when the model is already one folder down", () => {
+    const sub = home.replace('href="media/site.css"', 'href="../media/site.css"');
+    assert.match(pageFromModel({ path: "contact/index.html", html: sub }, "fresh/index.html", { main: "<p>x</p>", title: "" })!, /href="\.\.\/media\/site\.css"/);
+  });
+  it("says so when the model has no main part", () => {
+    assert.equal(pageFromModel({ path: "index.html", html: "<!doctype html><html><body><div>x</div></body></html>" }, "a/index.html", { main: "<p>x</p>", title: "A" }), undefined);
+    assert.equal(mainOf("<div>x</div>"), "");
+    assert.equal(mainOf(home), '<section class="hero"><h1>Salsa</h1></section>');
+  });
+  it("asks Claude for the main part only", () => {
+    const p = newMainPrompt("Add a page called Fresh", "Fresh", "fresh/index.html", { path: "index.html", main: mainOf(home) }, []);
+    assert.match(p.system, /ONLY what goes inside its <main>/);
+    assert.ok(!p.user.includes("site.css"));
   });
 });

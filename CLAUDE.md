@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r82)
+## How the product works today (r83)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -277,6 +277,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   "+ Connect a site hosted elsewhere"; an unconnected outside site shows "Connect this site". **Bob's next test
   (5 Dec): connect rocketsalsa.com from his own login and type its SFTP details himself.** Connecting needs a
   confirmed email. The first import reads at most 80 files / 8 MB.
+- **r83:** a new page is the model page with only `<main>` swapped (`pageFromModel`); if it cannot be written
+  nothing changes (no dead menu link). **rocketsalsa.com is connected (Bob, 5 Dec, SFTP "worked perfectly") under
+  robert@crull.com; it is his real live site: Claude never presses Publish on it.**
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
