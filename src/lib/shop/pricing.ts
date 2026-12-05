@@ -98,3 +98,19 @@ export function endingSold(domain: string, endings: string[]): boolean {
   const parts = domain.toLowerCase().split(".");
   return parts.length === 2 && endings.includes(parts[1]!);
 }
+
+/** r72: what the card boxes show as someone types: "1234 5678 4321 8765" and "MM/YY". Digits only, nothing stored. */
+export function formatCard(typed: string): string {
+  return cardDigits(typed).slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+export function formatExpiry(typed: string): string {
+  let d = cardDigits(typed).slice(0, 4);
+  // "4" can only be April: show "04" so the slash lands in the right place.
+  if (d.length === 1 && Number(d) > 1) d = `0${d}`;
+  return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d.length === 2 && /\/$/.test(typed.trim()) ? `${d}/` : d;
+}
+/** What to say under the second password box while they type. Empty until there is something to compare. */
+export function passwordMatch(password: string, confirm: string): "" | "match" | "differ" {
+  if (!confirm) return "";
+  return password === confirm ? "match" : "differ";
+}

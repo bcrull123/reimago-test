@@ -1677,3 +1677,14 @@ Bob (4 Dec, late): "adding a Domain and Hosting … with Build later under it in
   (`holdingPage`, `putHolding`: one file, no scripts) until a look is put live on it. The portal customer has a
   site record with no made site yet. The confirmation email and the finished screen say "build later" wording.
 - The order page shows the real site name (it read a field that does not exist and said "your site").
+
+### Round 72: the order form checks the passwords as you type, and spaces the card and date
+
+Bob (5 Dec): "test whether the passwords match when they type them. Also add a space after each 4 numbers on a
+card and / during date."
+
+- Under the two password boxes: how many characters are still needed, then "The passwords match" or "do not
+  match yet", updated on every key.
+- The card number is shown in groups of four as it is typed, the date gets its slash after the month (a first
+  digit above 1 becomes "0N"), and the code takes digits only. None of the three is sent to the server; only
+  the card's SHA-256 is, as before.

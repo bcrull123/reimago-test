@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { aiCharge, cardDigits, cleanPrices, DEFAULT_PRICES, dollars, endingSold, sellEndings, orderMoney, orderProblems, paymentModeOf, sellPrice, TEST_CARD_DISPLAY, testCardOk } from "./pricing.ts";
+import { aiCharge, cardDigits, cleanPrices, DEFAULT_PRICES, dollars, endingSold, formatCard, formatExpiry, passwordMatch, sellEndings, orderMoney, orderProblems, paymentModeOf, sellPrice, TEST_CARD_DISPLAY, testCardOk } from "./pricing.ts";
 import { orderMail } from "./order-mail.ts";
 import { cleanZoneName, zoneChange } from "../registrar/register.ts";
 
@@ -39,6 +39,22 @@ describe("shop prices", () => {
     assert.equal(endingSold("annsbakery.ai", sellEndings(undefined)), false);
     assert.equal(endingSold("a.b.com", sellEndings(undefined)), false);
     assert.deepEqual(sellEndings(".com, .AI"), ["com", "ai"]);
+  });
+  it("spaces a card number in fours, puts the slash in the date, and compares passwords as typed", () => {
+    assert.equal(formatCard("1234567843218765"), "1234 5678 4321 8765");
+    assert.equal(formatCard("1234 5"), "1234 5");
+    assert.equal(formatCard("12345678"), "1234 5678");
+    assert.equal(formatCard("12ab34"), "1234");
+    assert.equal(formatExpiry("1"), "1");
+    assert.equal(formatExpiry("4"), "04");
+    assert.equal(formatExpiry("12"), "12");
+    assert.equal(formatExpiry("12/"), "12/");
+    assert.equal(formatExpiry("122"), "12/2");
+    assert.equal(formatExpiry("1228"), "12/28");
+    assert.equal(formatExpiry("12/289"), "12/28");
+    assert.equal(passwordMatch("abc", ""), "");
+    assert.equal(passwordMatch("abcdefghij", "abcdefghij"), "match");
+    assert.equal(passwordMatch("abcdefghij", "abcdefghi"), "differ");
   });
   it("lists what an order still needs", () => {
     const ok = { domain: "a.com", lookId: "0123456789abcdef", password: "longenough1", confirm: "longenough1", agree: true };

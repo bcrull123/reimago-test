@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { SiteShell } from "@/components/site-shell";
-import { cardDigits, dollars } from "@/lib/shop/pricing";
+import { cardDigits, dollars, formatCard, formatExpiry, passwordMatch } from "@/lib/shop/pricing";
 
 /**
  * Round 70 — /order: put a finished site on the buyer's own domain. One page: find a name, see the price (the
@@ -42,6 +42,8 @@ export function OrderPage({ lookId }: { lookId: string }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [card, setCard] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [code, setCode] = useState("");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -113,6 +115,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
 
   const set = (key: keyof typeof buyer) => (e: { target: { value: string } }) => setBuyer((b) => ({ ...b, [key]: e.target.value }));
   const siteName = config?.site?.name || "your site";
+  const match = passwordMatch(password, confirm);
   /** r71: no site chosen = "Domain and Hosting, build later". */
   const later = !lookId;
 
@@ -210,6 +213,10 @@ export function OrderPage({ lookId }: { lookId: string }) {
                     <label className={label}>Password (10 or more characters)<input className={field} required type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
                     <label className={label}>Type it again<input className={field} required type="password" minLength={10} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>
                   </div>
+                  {/* r72 (Bob: "test whether the passwords match when they type them"). */}
+                  <p className="mt-3 min-h-5 text-sm font-medium" aria-live="polite" data-order-pwmatch={match || "none"}>
+                    {password && password.length < 10 ? <span className="text-red-700">{10 - password.length} more character{10 - password.length === 1 ? "" : "s"} needed.</span> : match === "match" ? <span className="text-emerald-700">✓ The passwords match.</span> : match === "differ" ? <span className="text-red-700">✗ The passwords do not match yet.</span> : null}
+                  </p>
                 </Card>
 
                 <Card title="Pay" n={4}>
@@ -219,9 +226,9 @@ export function OrderPage({ lookId }: { lookId: string }) {
                     </p>
                   ) : null}
                   <div className="mt-4 grid gap-4 sm:grid-cols-4">
-                    <label className={`${label} sm:col-span-2`}>Card number<input className={field} required inputMode="numeric" value={card} onChange={(e) => setCard(e.target.value)} placeholder="1234 5678 4321 8765" autoComplete="off" data-order-card /></label>
-                    <label className={label}>Expires<input className={field} placeholder="MM/YY" autoComplete="off" /></label>
-                    <label className={label}>Code<input className={field} placeholder="123" autoComplete="off" /></label>
+                    <label className={`${label} sm:col-span-2`}>Card number<input className={field} required inputMode="numeric" maxLength={23} value={card} onChange={(e) => setCard(formatCard(e.target.value))} placeholder="1234 5678 4321 8765" autoComplete="off" data-order-card /></label>
+                    <label className={label}>Expires<input className={field} inputMode="numeric" maxLength={5} value={expiry} onChange={(e) => setExpiry(e.target.value.length < expiry.length ? e.target.value : formatExpiry(e.target.value.length === 2 && !e.target.value.includes("/") ? `${e.target.value}/` : e.target.value))} placeholder="MM/YY" autoComplete="off" data-order-expiry /></label>
+                    <label className={label}>Code<input className={field} inputMode="numeric" maxLength={4} value={code} onChange={(e) => setCode(cardDigits(e.target.value).slice(0, 4))} placeholder="123" autoComplete="off" data-order-code /></label>
                   </div>
                   <label className="mt-5 flex items-start gap-3 text-sm text-fg">
                     <input type="checkbox" className="mt-1 size-4" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-order-agree />
