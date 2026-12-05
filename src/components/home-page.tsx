@@ -948,11 +948,19 @@ export function HomePage() {
           <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-0 mx-auto h-[34rem] max-w-5xl rounded-full bg-[radial-gradient(closest-side,var(--night-glow),transparent)] opacity-60 blur-2xl" />
           <div className="relative mx-auto max-w-6xl px-4 pt-8 text-center sm:px-6 sm:pt-14">
             <h1 className="mx-auto max-w-5xl text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem]">
-              {pitch ? PITCH_HERO.title : "Reimagine Your Site in Minutes with AI"}
+              {pitch ? PITCH_HERO.title : brand.copy?.headline || "Reimagine Your Site in Minutes with AI"}
             </h1>
-            <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
-              {pitch ? PITCH_HERO.lede : "Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place."}
-            </p>
+            {/* r62 (Bob: "a small Bob… just make it an icon then Bob says in the text, so not a redesign"). */}
+            {!pitch && brand.copy?.says ? (
+              <p className="mx-auto mt-4 flex max-w-4xl items-center justify-center gap-2.5 text-[15px] font-medium leading-relaxed text-fg sm:text-[17px]" data-house-says>
+                {brand.iconUrl ? <img src={brand.iconUrl} alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg" /> : null}
+                <span>{brand.copy.says}</span>
+              </p>
+            ) : (
+              <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
+                {pitch ? PITCH_HERO.lede : "Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place."}
+              </p>
+            )}
             {pitch ? <WhiteLabelLine /> : null}
           </div>
           <div className="relative mx-auto mt-12 w-full max-w-[52rem] px-4 sm:mt-14 sm:px-6">
@@ -1330,7 +1338,7 @@ export function HomePage() {
         <section id="how-it-works" className="scroll-mt-20" data-steps>
           <ol className="mx-auto grid max-w-5xl grid-cols-3 gap-3 px-4 pt-12 pb-4 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:gap-4 sm:px-6 sm:pt-16 sm:pb-6">
             {STEPS.map((step, i) => (
-              <Step key={step.n} step={step} last={i === STEPS.length - 1} />
+              <Step key={step.n} step={!pitch && brand.copy?.steps?.[i] ? { ...step, title: brand.copy.steps[i]! } : step} last={i === STEPS.length - 1} />
             ))}
           </ol>
         </section>

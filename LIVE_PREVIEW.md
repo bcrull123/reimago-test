@@ -1555,3 +1555,12 @@ Bob (4 Dec): "go look at artifacts with the Cartoon Bob mark and pick the small 
 - **The "still says Reimago" check.** The page title was already bob.me and no Reimago email or copyright line is in the page any more. What still said "reimago.ai" were the link-preview title and the phone home-screen name, added to every page by Grok's hosting helper. On our own servers that helper no longer adds them; the page carries its own: the install's name and tagline, a plain description, and the share picture. A share picture for bob.me is included (`/bob-og.png`: the badge, "bob.me", "Your web guy.").
 - **Not done, from the branding list:** the nine site changes (new headline, Bob beside the form with a speech bubble, before-and-afters, pricing and hosting sections, the shorter form, renamed steps, Bob's signed note, the black band). They need a bob.me page of its own, because the current home page is shared with every plain-look storefront (sitesucker.com). Two things in the list need Bob first: the headline says "three better ones" and the product now shows two; before-and-afters need owners who agreed; prices need his approval.
 - Tests: main group 630 pass; `tsc` still 21 old errors. Header and tab icon checked in a local browser. Not deployed.
+
+### Round 62: bob.me speaks as Bob (wording only, no redesign)
+
+Bob (4 Dec), on the branding list: "say two. That was just done when we had 3. Just add the tab and the wording changes. Maybe we could have a small Bob before the first text, 'Bob says'. Just make it an icon then Bob says in the text, so not a redesign."
+
+- Three new settings let an install put its own words on the shared home page; unset, nothing changes (sitesucker.com is untouched): `HOUSE_HEADLINE`, `HOUSE_SAYS` (one line under the headline, with the tab picture as a small icon in front), `HOUSE_STEPS` (the three step names, separated by `|`).
+- For bob.me: headline "Type in your website. Bob shows you two better ones. Free."; under it small Bob and "Bob says: go on, type it in. It takes about three minutes."; steps "Tell Bob your site", "Bob builds two", "Pick one".
+- The tab picture is r61's small Bob (`HOUSE_ICON_URL=/bob-tab.svg`). The header keeps its black "B" square: the badge logo waits for Bob's sign-off, so `HOUSE_LOGO_URL` and the share picture are not set.
+- Tests: main group 630 pass; `tsc` still 21 old errors. Checked in a local browser.
