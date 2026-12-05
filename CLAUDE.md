@@ -126,7 +126,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r49)
+## How the product works today (r50)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

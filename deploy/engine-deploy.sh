@@ -27,6 +27,11 @@ test -s .output/server/index.mjs
 # Keep the installed copies of these two scripts in step with the code just deployed.
 install -m 755 deploy/engine-deploy.sh /usr/local/bin/engine-deploy
 [ -f deploy/engine-secrets.sh ] && install -m 755 deploy/engine-secrets.sh /usr/local/bin/engine-secrets
+if [ -f deploy/engine-backup.sh ]; then
+  install -m 755 deploy/engine-backup.sh /usr/local/bin/engine-backup
+  # Every night at 09:17 UTC (about 3 in the morning, US Central). One line per step in the log.
+  printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n17 9 * * * root /usr/local/bin/engine-backup >> /var/log/engine-backup.log 2>&1\n' > /etc/cron.d/engine-backup
+fi
 systemctl restart engine
 sleep 6
 systemctl is-active --quiet engine

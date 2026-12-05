@@ -1439,3 +1439,12 @@ Bob (4 Dec), on r48: "The change something is supposed to be in each individual 
 
 - The bar above the big preview is for choosing only: its "Change something" link and the second "What would you change?" box are gone. Each card keeps its own box, which was always there. (r48 had folded the second box behind the link; that was the wrong fix.)
 - `LivePreview` still accepts a change link and box for any other caller; the home page no longer passes them.
+
+### Round 50: nightly backups for our own servers
+
+Bob (4 Dec) asked whether bob.me's database is backed up to Neon like ONEsite's. It was not: the database lived only on the server. "Let's get both of these done" (DigitalOcean backups and a nightly copy to Neon).
+
+- **`deploy/engine-backup.sh`** (installed as `engine-backup`, run by cron at 09:17 UTC every night): writes a compressed copy of the whole database to `/var/backups/engine` (7 nights kept), then, when `BACKUP_DATABASE_URL` is set, loads it into that off-site database in one transaction, replacing what was there. Its log (`/var/log/engine-backup.log`) has one line per step and never an address.
+- **`engine-secrets`** asks an eighth question: the off-site backup database address. Setting it also switches on the control panel's existing "Mirror to backup database" button (BACKUP.md).
+- **`engine-deploy`** installs the backup script and its cron entry.
+- No change to the app.
