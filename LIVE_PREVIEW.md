@@ -1458,3 +1458,14 @@ Bob (4 Dec) ran cafe501.com on r50, asked for a change on Claude's card, chose i
 - **Email.** The address of the new site is now the first line, written out as a link, above the words and the button. The homepage picture travels inside the message (Resend inline attachment, `cid:homepage`), so Outlook shows it without "images are blocked"; if Resend refuses a message with a picture inside, the same email is sent once more with the picture as a link.
 - Known and not fixed here: the stand-in draft's copy can use the look's name as if it were about the business. It is only reachable if Claude's page fails and the card falls back.
 - Tests: lead-mail test extended. Main group 619 pass; `tsc` still 21 old errors. Not tested with a real send or a real build from this machine.
+
+### Round 52: what Claude's own test on bob.me showed
+
+Bob (4 Dec): "Why can't you test using my browser in chrome. I have bob.me up." Claude deployed r51 with his go and ran cafe501.com through bob.me in his Chrome (bob@crull.com).
+
+- **Worked on r51:** the build screen stays yellow with the white progress card; the site's photos and words drift across in the first build; Claude's card says it is still being designed, its change box and Choose button wait, and both switch on when the page is ready.
+- **Found: a change typed in Claude's finished card rebuilt all three cards.** "make the food picture better and larger" has none of the preset change words, so it was treated as a note for a whole new round (three new looks, Claude's page designed a second time: the cost of a second build). Now a request typed in the box of a from-scratch card always goes to that page's designer as written, and only that card changes. Cards 1 and 2 behave as before. The line under the card says "Changed: edited by Claude" (it used to say Grok even when Claude did the edit).
+- **Build show tidy-up:** banners, maps and blank images are left out of the photo band; words lose a trailing price ("Coyote Chicken Sandwich 16") and page furniture ("reCAPTCHA", "Privacy Policy") is skipped. The site's logo can still slip in when its file name does not say so.
+- **Correction to Round 51:** "Crispy coyote sandwiches" was not invented from the look's name. The Coyote Chicken Sandwich is on Cafe 501's real menu. The rest of that round stands (the draft was chosen, not Claude's page).
+- Cost of the test: 2 builds (the second was the unwanted new round), Claude's page designed twice.
+- Tests: build-show test extended. Main group 619 pass; `tsc` still 21 old errors. The card-box fix is not yet tested with a real build.

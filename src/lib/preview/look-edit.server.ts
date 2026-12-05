@@ -545,7 +545,8 @@ export async function buildEdits(stored: StoredSite, edit: LookEdit, feedback: s
       site.custom = done.design;
       site.palette = done.palette;
       site.design = { ...site.design!, palette: done.palette };
-      tune.changed = `${changed} · ${done.how}`;
+      // r52: with no preset adjustment, say what the designer did and nothing about "nothing measurable".
+      tune.changed = /nothing measurable$/.test(changed) ? `Changed: ${done.how}` : `${changed} · ${done.how}`;
     }
     await saveSite(site);
     const n = tuneNumbers(levels, tune.scrimMin);

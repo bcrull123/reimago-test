@@ -467,8 +467,15 @@ export const previewRefine = createServerFn({ method: "POST" })
       // If we can't read a concrete tweak, apply the text as a direction for all three looks.
       const { hasEditWork } = await import("./preview/look-edit");
       if (!hasEditWork({ ...edit, borrow: edit.borrow ?? (lender ? edit.borrow : undefined) }) && !lender && !edit.restyle) {
-        console.info(`[refine] no change verb in "${data.text.slice(0, 80)}"; applying as a free-form note to all looks`);
-        return { ok: true, mode: "new" };
+        // r52: a request typed into the box of a from-scratch card goes to that page's designer as written, and
+        // only that card changes. (It used to count as "no change verb" and rebuild all three looks: a whole new
+        // round, at the price of one, for "make the food picture better and larger".)
+        const ownBox = Boolean(data.card?.id) && data.card!.id === edit.targetId && Boolean(target.custom) && !target.design?.custom?.failed;
+        if (!ownBox) {
+          console.info(`[refine] no change verb in "${data.text.slice(0, 80)}"; applying as a free-form note to all looks`);
+          return { ok: true, mode: "new" };
+        }
+        console.info(`[refine] card box on the from-scratch look “${name}”: no preset change read; sent to its designer as written`);
       }
       const feedback = [...data.feedback, data.text].slice(-5);
       const edits = await buildEdits(target, edit, feedback, lender, sites);

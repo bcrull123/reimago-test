@@ -20,5 +20,8 @@ describe("r48: what drifts across the build screen", () => {
     });
     assert.deepEqual(words, ["Brunch", "Catering", "Menu", "Private Dining"]);
     assert.deepEqual(showWords(undefined), []);
+    // r52: prices and page furniture stay out; banners and maps are not photos.
+    assert.deepEqual(showWords({ name: "x", services: ["COYOTE CHICKEN SANDWICH 16", "reCAPTCHA", "Privacy Policy", "Latte $4.50"], pages: [] }), ["COYOTE CHICKEN SANDWICH", "Latte"]);
+    assert.deepEqual(showPhotos({ logo: "", images: ["https://x.com/top-banner.png", "https://x.com/map.png", "https://x.com/staticmap?c=1", "https://x.com/blank.gif", "https://x.com/maple-pancakes.jpg"] }), ["https://x.com/maple-pancakes.jpg"]);
   });
 });

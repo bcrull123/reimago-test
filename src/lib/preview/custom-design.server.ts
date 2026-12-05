@@ -801,8 +801,8 @@ export async function editCustom(site: StoredSite, palette: SitePalette, request
       console.info(`[design] edit “${request.slice(0, 80)}”: Grok's edit failed checks (${structural(result.problems)[0]}); kept the page and retuned the colors`);
       return { design: base, palette, how: "colors retuned (the AI edit failed checks)" };
     }
-    console.info(`[design] edit “${request.slice(0, 80)}” by Grok in ${secs(Date.now() - t)}: ${draft.html ? "html+css" : "palette only"}${nextPalette.background !== site.palette.background ? ` · background ${site.palette.background} -> ${nextPalette.background}` : ""}${result.autofixed.length ? ` · contrast auto-fixed (${result.autofixed.length})` : ""} · edited in place${current.mockup ? " (the Imagine mockup is kept as the original design)" : ""}`);
-    return { design: { ...base, css: result.css, html: guardedCustomHtml(result.html, site.facts), brief: { ...base.brief, palette: nextPalette }, stripped: [...base.stripped, ...result.stripped] }, palette: nextPalette, how: "edited by Grok" };
+    console.info(`[design] edit “${request.slice(0, 80)}” by ${byClaude ? "Claude" : "Grok"} in ${secs(Date.now() - t)}: ${draft.html ? "html+css" : "palette only"}${nextPalette.background !== site.palette.background ? ` · background ${site.palette.background} -> ${nextPalette.background}` : ""}${result.autofixed.length ? ` · contrast auto-fixed (${result.autofixed.length})` : ""} · edited in place${current.mockup ? " (the Imagine mockup is kept as the original design)" : ""}`);
+    return { design: { ...base, css: result.css, html: guardedCustomHtml(result.html, site.facts), brief: { ...base.brief, palette: nextPalette }, stripped: [...base.stripped, ...result.stripped] }, palette: nextPalette, how: byClaude ? "edited by Claude" : "edited by Grok" };
   } catch (error) {
     console.info(`[design] edit failed (${error instanceof Error ? error.message.slice(0, 120) : "error"}); colors retuned only`);
     return { design: base, palette, how: "colors retuned (the AI edit failed)" };
