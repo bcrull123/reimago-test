@@ -59,6 +59,36 @@ function publicSite(s: SitePublic) {
   };
 }
 
+async function withCopies(customerId: string, sites: SitePublic[]) {
+  const of = await (await import("./working-copy.server.ts")).copiesOf(customerId).catch(() => ({}) as Record<string, string>);
+  return sites.map((s) => ({ ...publicSite(s), copy_of: of[s.id] ?? "" }));
+}
+
+/** r84: where this site stands with a working copy, and the designs on the account that could go on it. */
+async function copyInfo(customer: CustomerPublic, site: SitePublic) {
+  try {
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    const copy = await (await import("./working-copy.server.ts")).copyForSite(site.id, customer.id);
+    const { copyHeadline } = await import("./working-copy.ts");
+    const outside = Boolean(site.host) && site.host !== OWN_HOST;
+    const designs = outside
+      ? (await listSites(customer.id)).filter((s) => s.made_site_id).map((s) => ({ look_id: s.made_site_id, label: s.live_domain || `Design ${s.made_site_id.slice(0, 6)}` }))
+      : [];
+    return {
+      designs,
+      copy: copy
+        ? {
+            role: copy.working_site_id === site.id ? ("working" as const) : ("target" as const),
+            status: copy.status, note: copy.note, headline: copyHeadline(copy.status, copy.target_domain), target_domain: copy.target_domain, working_domain: copy.working_domain,
+            working_site_id: copy.working_site_id, kept: copy.kept, files: copy.files, backup_folder: copy.backup_folder,
+          }
+        : null,
+    };
+  } catch {
+    return { designs: [], copy: null };
+  }
+}
+
 async function siteHome(customer: CustomerPublic, site: SitePublic) {
   const now = new Date();
   const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"), site.id);
@@ -77,6 +107,7 @@ async function siteHome(customer: CustomerPublic, site: SitePublic) {
     latest,
     versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
     requests: requests.filter((r) => r.status !== "removed").map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
+    ...(await copyInfo(customer, site)),
   };
 }
 
@@ -262,6 +293,25 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
 
   // r78: a site the customer hosts somewhere else. First its name is added to their list; then, on the site's
   // own page, its server details ("Edit FTP"). Only for a login whose email is confirmed.
+  // r84: the working copy of a site hosted elsewhere. Each answers at once; the work goes on in the background.
+  const copyRoute = /^sites\/([a-z0-9]{8,32})\/(copy|golive|putback)$/.exec(route);
+  if (copyRoute && method === "POST") {
+    if (!actor.accountId || !actor.customerId) return json({ error: "This is for registered accounts." }, 400);
+    if (!(await (await import("./email-code.server.ts")).emailVerified(actor.accountId))) return json({ error: "Confirm your email first (Your sites → Email me a code)." }, 403);
+    const wc = await import("./working-copy.server.ts");
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const siteId = copyRoute[1]!;
+    const started =
+      copyRoute[2] === "copy"
+        ? await wc.startCopy({ customerId: actor.customerId, targetSiteId: siteId, lookId: String(body.look ?? ""), owner: await (await import("./owner.server.ts")).portalOwner() })
+        : copyRoute[2] === "golive"
+          ? await wc.startGoLive(actor.customerId, siteId)
+          : await wc.startPutBack(actor.customerId, siteId);
+    if (!started.ok) return json({ error: started.error }, 400);
+    void started.run;
+    return json({ ok: true });
+  }
+
   if ((route === "sites/add" || /^sites\/[a-z0-9]{8,32}\/ftp$/.test(route)) && method === "POST") {
     if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
     if (!(await (await import("./email-code.server.ts")).emailVerified(actor.accountId))) return json({ error: "Confirm your email first (Your sites → Email me a code)." }, 403);
@@ -373,12 +423,12 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (qSite) {
       const site = await assertSiteOwner(qSite, customer.id);
       if (!site) return json({ error: "That site is not on this account." }, 404);
-      return json({ ...(await siteHome(customer, site)), sites: sites.map(publicSite), empty: false, must_change_password: actor.mustChange });
+      return json({ ...(await siteHome(customer, site)), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
     }
-    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: sites.map(publicSite), empty: false, must_change_password: actor.mustChange });
+    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
     return json({
       customer: homeCustomer(customer),
-      sites: sites.map(publicSite),
+      sites: await withCopies(customer.id, sites),
       pick: sites.length > 1,
       empty: false,
       must_change_password: actor.mustChange,
@@ -547,7 +597,17 @@ export async function handlePortalPreview(request: Request, versionId: string, r
   const path = (rel || "index.html").replace(/^\/+/, "");
   if (path.includes("..")) return new Response("Not found.", { status: 404 });
   const file = await loadFile(versionId, path) || (!path.endsWith(".html") ? await loadFile(versionId, `${path.replace(/\/$/, "")}/index.html`) : undefined);
-  if (!file) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
+  if (!file) {
+    // r84: a working copy keeps its pictures and other files on disk only (the builder is given pages and style
+    // sheets). The preview reads those from the site's own folder on this server.
+    const { getSite } = await import("./db.server.ts");
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    const site = ver.site_id ? await getSite(ver.site_id) : undefined;
+    const disk = site?.host === OWN_HOST ? await (await import("@/lib/hosting/hosted.server")).diskFsFor(site.live_domain) : undefined;
+    const bytes = disk ? await disk.fs.get(`${disk.root}/${path}`).catch(() => undefined) : undefined;
+    if (!bytes) return new Response("Not found.", { status: 404, headers: { "x-robots-tag": "noindex" } });
+    return new Response(new Uint8Array(bytes), { headers: { "content-type": (await import("./publish.server.ts")).typeOf(path), "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "x-frame-options": "SAMEORIGIN" } });
+  }
   const type = file.type || (path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html; charset=utf-8" : "application/octet-stream");
   return new Response(new Uint8Array(file.bytes), { headers: { "content-type": type, "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "x-frame-options": "SAMEORIGIN" } });
 }

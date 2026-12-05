@@ -26,7 +26,7 @@ function hostingOf(site: { host: string; port: number; username: string; web_roo
  * r73: where a site's files go. A site hosted on this install's own server (host = OWN_HOST) is written straight
  * into its folder; any other site is reached over SFTP with its stored login.
  */
-async function openTarget(site: { host: string; port: number; username: string; web_root: string; password_cipher: string; live_domain: string }): Promise<{ fs: RemoteFs; root: string; opened: boolean } | { error: string }> {
+export async function openTarget(site: { host: string; port: number; username: string; web_root: string; password_cipher: string; live_domain: string }): Promise<{ fs: RemoteFs; root: string; opened: boolean } | { error: string }> {
   const { OWN_HOST } = await import("@/lib/hosting/hosted");
   if (site.host === OWN_HOST) {
     const disk = await (await import("@/lib/hosting/hosted.server")).diskFsFor(site.live_domain);
@@ -148,7 +148,7 @@ export async function rollbackTo(opts: { customerId: string; versionId: string; 
 
 /** r74: an imported file's type from its name, so a preview of it shows as a page and not as a download. */
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", ico: "image/x-icon", txt: "text/plain; charset=utf-8", xml: "application/xml", pdf: "application/pdf", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf" };
-const typeOf = (path: string) => TYPES[(/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase()] ?? "application/octet-stream";
+export const typeOf = (path: string) => TYPES[(/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase()] ?? "application/octet-stream";
 
 const IMPORT_MAX_FILES = 80;
 const IMPORT_MAX_BYTES = 8_000_000;

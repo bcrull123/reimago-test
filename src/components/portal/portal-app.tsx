@@ -7,10 +7,11 @@ import { BuilderBox } from "@/components/portal/builder-box";
 import { insteadRequest, takeOutRequest } from "@/lib/portal/claude-edit";
 import { CodePopup } from "@/components/portal/code-popup";
 import { FtpPanel } from "@/components/portal/ftp-panel";
+import { CopyPanel, type CopyInfo } from "@/components/portal/copy-panel";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number; port: number; username: string; web_root: string; has_password: boolean };
+type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number; port: number; username: string; web_root: string; has_password: boolean; copy_of?: string };
 
 type Home = {
   customer: { id: string; name: string; email: string; phone: string; live_domain: string; daily_limit: number; monthly_limit: number };
@@ -27,6 +28,9 @@ type Home = {
   empty?: boolean;
   must_change_password?: boolean;
   account?: { name: string; email: string };
+  /** r84: a working copy this site has or is, and the designs on the account that could go on it. */
+  copy?: CopyInfo | null;
+  designs?: { look_id: string; label: string }[];
 };
 
 type View = "login" | "code" | "picker" | "home" | "preview" | "empty" | "password";
@@ -720,7 +724,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
-                        <span className="block text-xs text-muted">{s.host && s.host !== "this-server" ? "Hosted elsewhere. Connected." : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Not connected yet." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
+                        <span className="block text-xs text-muted">{s.copy_of ? `Working copy of ${s.copy_of}` : s.host && s.host !== "this-server" ? "Hosted elsewhere. Connected." : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Not connected yet." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         {s.live_domain ? <a href={`https://${s.live_domain}/`} target="_blank" rel="noreferrer" className="rounded-md border border-border px-3 py-2 text-sm">View</a> : null}
@@ -728,7 +732,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                         {/* r82 (Bob: "have something like connect this site in the list of sites to manage for external sites"). */}
                         {!s.host && !s.made_site_id ? (
                           <button type="button" onClick={() => { setFtpOpen(true); void load(s.id); }} data-portal-pick={s.id} data-portal-connect className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Connect this site</button>
-                        ) : s.made_site_id || (s.host && s.host !== "this-server") ? (
+                        ) : s.made_site_id || s.copy_of || (s.host && s.host !== "this-server") ? (
                           <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
                         ) : (
                           <>
@@ -752,7 +756,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             <div className="rounded-xl border border-border bg-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm text-muted">{home.site?.preview_only ? "Preview only" : "Your live site"}</p>
+                  <p className="text-sm text-muted">{home.copy?.role === "working" ? "Working copy" : home.site?.preview_only ? "Preview only" : "Your live site"}</p>
                   <h1 className="font-display text-3xl text-ink">{home.site?.live_domain || home.customer.live_domain || home.customer.name}</h1>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -785,6 +789,19 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     setNotice(message);
                     void load(home.site!.id);
                   }}
+                />
+              ) : null}
+              {/* r84: a connected site hosted elsewhere can get a working copy; a working copy shows where it stands. */}
+              {home.site && (home.copy?.role === "working" || (home.site.host && home.site.host !== "this-server")) ? (
+                <CopyPanel
+                  key={home.site.id}
+                  call={call}
+                  siteId={home.site.id}
+                  domain={home.site.live_domain}
+                  copy={home.copy ?? null}
+                  designs={home.designs ?? []}
+                  onOpen={(id) => void load(id)}
+                  onChanged={() => void load(home.site!.id)}
                 />
               ) : null}
               {notice && view === "home" ? <p className="mt-3 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}

@@ -1946,3 +1946,30 @@ whole page out, head and styles included. It then carried on and added the menu 
 - **If the page cannot be written, nothing is changed**: no link is added, and the request says so.
 
 Checked here with stand-ins (0 real builds).
+
+### Round 84 (5 Dec 2026): a working copy of a site hosted elsewhere
+
+Bob asked how a new design made on the front page and an existing site read in over SFTP come together, and
+chose this: "bring that site into a temp directory that they can apply the new design to, and then modify from
+there."
+
+- **Make a working copy.** On a connected site hosted elsewhere, "Put a new design on this site" lists the
+  designs on the account. The whole old site is copied over SFTP (up to 3,000 files / 500 MB; programs, dot
+  files and backup folders are left alone), kept as a snapshot outside any web folder
+  (`…/site-backups/<domain>/<date>/`), then put on a temporary address (`<name>-new.<our domain>`) with the new
+  design's files on top. Old pages the new design does not cover are kept and listed.
+- **Modify from there.** The working copy is a site in "Your sites" ("Working copy of …"). The builder is given
+  its pages and style sheets, old and new (up to 400 files); pictures stay on disk and the preview reads them
+  from there. Publishing in the builder updates the temporary address only.
+- **Put it live.** One button, pressed by the owner. The first time, the old site is uploaded into a dated folder
+  on their own server (`_backup-2026-12-05-1545/`); then every file that differs from what is on their server is
+  uploaded. Pressing it again later uploads only what changed. **Nothing on their server is ever deleted**, and
+  `.htaccess`, programs and `cgi-bin` are never touched.
+- **Put my old site back** uploads the snapshot over the site again; the working copy stays.
+- A site made by WordPress or PHP is turned away before anything is copied, with "needs to move to our hosting".
+- Needs a confirmed email. Code: `working-copy.ts`, `working-copy.server.ts`, `copy-panel.tsx`, table
+  `portal_copies`.
+
+Checked here: the whole path against a stand-in server in tests (copy → design → go live with backup → second
+go live sends one file → put back → live again). **The screens were not seen in a browser** (the local test site
+cannot reach an outside server), and nothing has run against a real server. 0 real builds.

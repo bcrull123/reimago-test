@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r83)
+## How the product works today (r84)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -280,6 +280,20 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - **r83:** a new page is the model page with only `<main>` swapped (`pageFromModel`); if it cannot be written
   nothing changes (no dead menu link). **rocketsalsa.com is connected (Bob, 5 Dec, SFTP "worked perfectly") under
   robert@crull.com; it is his real live site: Claude never presses Publish on it.**
+- **r84 (working copy; Bob 5 Dec: "bring that site into a temp directory that they can apply the new design
+  to, and then modify from there"):** a connected outside site gets "Put a new design on this site": the whole
+  old site is copied (snapshot in `site-backups/` beside the sites folder), put on `<name>-new.bob.me` with the
+  chosen design on top, and worked on with the builder. "Put this live" (the owner presses it) backs the old site
+  up into `_backup-<date>/` on their own server, then uploads what differs; "Put my old site back" restores it.
+  Nothing on their server is deleted. `working-copy*.ts`, `copy-panel.tsx`, table `portal_copies`. Screens not
+  yet seen in a browser; not yet run against a real server.
+- **Bob's direction (5 Dec, next to build):** anyone who builds or changes a site, from any of the three
+  choices, gets a portal login the moment they confirm their email with the code; "we can sell from there".
+  **A token balance like Claude's own billing: a few free tokens to start, then they deposit money** (card
+  processor still to choose; PayPal sandbox keys are on the server). "Since we are an engine on top I think that
+  is the best way to go." "Like I am hooked to Claude, they can be hooked to Claude too. We will have to have
+  more prompts and training." His login (robert@crull.com) should show all his test sites, to change or delete
+  (deleting a site from the list is not built).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
