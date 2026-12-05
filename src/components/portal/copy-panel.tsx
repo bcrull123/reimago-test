@@ -137,18 +137,25 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
       {designs.length ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="block text-sm font-medium text-ink">
-            Which design?
+            Which of your designs?
             <select value={look} onChange={(e) => setLook(e.target.value)} className="mt-1 block h-10 rounded-md border border-border bg-bg px-3 text-sm" data-copy-look>
-              {designs.map((d) => <option key={d.look_id} value={d.look_id}>{d.label}</option>)}
+              {designs.map((d) => <option key={d.look_id} value={d.look_id}>The design made for {d.label}</option>)}
             </select>
           </label>
           <button type="button" className={primary} disabled={busy || !look} onClick={() => void start("copy")} data-copy-start>{busy ? "Starting…" : "Make a working copy"}</button>
         </div>
-      ) : (
+      ) : null}
+      {/* r86 (Bob saw only "rocketflier.com" in the list while working on rocketsalsa.com): say what the list is. */}
+      {designs.length && !designs.some((d) => d.label.split(".")[0] === domain.split(".")[0]) ? (
+        <p className="mt-3 text-sm text-muted" data-copy-none-for-site>
+          These are the designs already on your account. None was made from {domain}. To get one, <a className="underline" href="/?mode=reimagine" data-copy-build>run Reimagine My Site on {domain}</a> with this email, choose the look you like, then come back here and it will be in this list.
+        </p>
+      ) : null}
+      {!designs.length ? (
         <p className="mt-3 text-sm text-fg">
           You have no design on this account yet. <a className="font-semibold underline" href={`/?mode=reimagine`} data-copy-build>Build one for {domain}</a>, choose the look you like, then come back here.
         </p>
-      )}
+      ) : null}
       {error ? <p className="mt-2 text-sm text-red-700" role="alert">{error}</p> : null}
     </div>
   );

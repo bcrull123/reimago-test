@@ -2009,3 +2009,19 @@ Checked here with stand-ins (0 real builds, no real registration): code sign-in 
 bar, a metered change ($0.06 with the stand-in), a refused real-looking card, a $20 practice deposit, the ledger
 and auto fill-up in tests. Not yet seen: the front-page popup after a real build, a tester's real registration.
 **Our cost numbers are list-price estimates** (`usage-meter.server.ts`); the provider's own console is the truth.
+
+### Round 86 (5 Dec 2026): say when a publish has gone; explain the design list
+
+Bob published a change on rocketsalsa.com (his real site, over SFTP) and reported it "didn't sftp it to the
+hosted site". The server's record says it did (`publish v3 11 files`), and the live site confirms it: its menu
+and footer now carry the "Fresh" link. He was most likely looking at a saved copy in his browser, and the portal
+gave no clear word that the upload had happened.
+
+- After Publish the site's page says: "Published to rocketsalsa.com: 11 files uploaded. If you still see the old
+  page there, press Ctrl+F5…".
+- "Put a new design on this site": the list reads "The design made for rocketflier.com", and when none of the
+  account's designs was made from this site a line says so and links to Reimagine My Site.
+
+**Found while checking: the "Fresh" link on live rocketsalsa.com leads to a page that does not exist.** The r82
+change that added the link without the page was still waiting when he published a later change, and waiting
+changes are published together. Bob to fix from the portal (Claude does not publish to rocketsalsa.com).

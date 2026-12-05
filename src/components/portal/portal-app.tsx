@@ -409,7 +409,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   async function act(id: string, what: "approve" | "discard") {
     setBusy(true);
     setError("");
-    const res = await call<{ error?: string; liveOk?: boolean }>(`request/${id}/${what}`, { method: "POST", body: {} });
+    const res = await call<{ error?: string; liveOk?: boolean; uploaded?: number }>(`request/${id}/${what}`, { method: "POST", body: {} });
     setBusy(false);
     if (!res.ok) return setError(res.data.error ?? "That did not work.");
     if (what === "approve" && res.data.liveOk === false) setError("The files were uploaded, but the live site did not respond yet. Give it a minute and check the live URL.");
@@ -427,6 +427,8 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     }
     setView("home");
     await load();
+    // r86 (Bob published to rocketsalsa.com and could not tell it had gone: his browser showed a saved copy).
+    if (what === "approve") setNotice(`Published to ${home?.site?.live_domain ?? "your site"}${res.data.uploaded ? `: ${res.data.uploaded} file${res.data.uploaded === 1 ? "" : "s"} uploaded` : ""}. If you still see the old page there, press Ctrl+F5 (Cmd+Shift+R on a Mac): your browser may be showing a saved copy.`);
   }
 
   /**
