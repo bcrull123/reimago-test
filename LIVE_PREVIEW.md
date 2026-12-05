@@ -1490,3 +1490,12 @@ Bob (4 Dec): "Lets cut it down to two sites and make them better." "Have Claude 
 - Wording: "3 new looks" follows the number of cards; ONEsite and reseller pages say two designs.
 - Cost and time, not measured: two Claude designs per build where there was one, and the Grok planning call still runs as the fallback. The wait before cards appear is longer than before because nothing is shown early.
 - Tests: `two-cards.test.ts` (4). Main group 623 pass; `tsc` still 21 old errors. **Not tested with a real build**: the first run on bob.me is the test.
+
+### Round 55: why r54's two cards were worse than the one Bob liked
+
+Bob (4 Dec), on r54's two cards for the nursing site: "these are terrible. The one I had before was 100 times better" (the earlier "Candy Stripe Stickers" card: Claude's page with an AI photo of a pink study desk). The server log shows two causes, neither of them the designs.
+
+- **Photos.** For "cute nursing study desk" the looks took real photos from Google Images in order: card 1 the first, card 2 the second, and a third card got an AI photo only because Google ran out. The card Bob liked was that third card. With two cards, both got Google's photos: three strangers from a nursing news site, and a woman in a hallway. Now a card Claude designs, and any brand-new site, gets an AI photo of the scene first (the owner's own matching photo still wins); web photos are only used if the AI photo cannot be made.
+- **Card 1 was not Claude's page.** "Candy Scrubs Sticker Book" ran out of time at 125 seconds, so the card fell back to a template named "Playful" ("Designed by Claude", not "designed and written"). On our own servers the step now has 260 seconds and Claude's page up to 210 (Vercel keeps 150 and 125).
+- Not measured: the longer limit means a slow page can keep the build screen up for over three minutes.
+- Tests: main group 623 pass; `tsc` still 21 old errors. Not tested with a real build.

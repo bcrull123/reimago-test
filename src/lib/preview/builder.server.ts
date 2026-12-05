@@ -1075,6 +1075,11 @@ export async function buildLook(
     // Up to three real photos of the scene (the site's own match first, then web photos); each look takes a
     // different one. With fewer photos than looks, a later look gets an AI photo (when images are on) or
     // shows the same photo in its own treatment.
+    // r55 (Bob, 4 Dec: Google's "cute nursing study desk" was three strangers from a news site; the AI photo of a
+    // pink desk on his earlier card was "100 times better"). A card Claude designs, and any brand-new site, gets
+    // an AI photo of the scene it asked for. Photos from the web are only the last resort if that cannot be made.
+    const aiPhotoFirst = imagesEnabled() && (design.directedBy === "Claude" || (facts.mode === "create" && !facts.sourceUrl));
+    let webAllowed = !aiPhotoFirst;
     const findReal = async (): Promise<boolean> => {
       type Real = { photo: Photo; credit: PhotoCredit; source: "photo" | "web"; alt: string; temp?: TemporaryPhoto };
       const real: Real[] = [];
@@ -1090,13 +1095,13 @@ export async function buildLook(
       // A regenerated round looks further down the results, so it can skip the photos earlier rounds showed.
       const avoid = plan.avoidPhotos;
       const want = avoid ? 6 : 3;
-      if (real.length < want && photoSearchEnabled() && !imagineFirst) {
+      if (real.length < want && photoSearchEnabled() && !imagineFirst && webAllowed) {
         const google = await findGooglePhotos(scene, facts, useAi, photoDeadline, want);
         for (const g of google.photos.slice(0, want - real.length)) real.push({ photo: g.photo, source: "web", alt: g.temp.title, credit: googleCredit(g.temp), temp: g.temp });
         entry.search = googleSearchNote(google);
       }
       // Round 9b: Google Images being off is a server log line only ("[photo-search] Google Images disabled…"), not UI.
-      if (real.length < want && webPhotosEnabled() && !imagineFirst) {
+      if (real.length < want && webPhotosEnabled() && !imagineFirst && webAllowed) {
         const web = await findWebPhotos(scene, place, 8_000, want - real.length).catch(() => []);
         entry.search = `${entry.search ? `${entry.search} · ` : ""}web search ${webQueries(scene, place).map((x) => `“${x.q}”`).join(" / ")} (Openverse, Wikimedia Commons; CC0 / public domain / CC BY / CC BY-SA): ${web.length ? `${web.length} matching photo${web.length > 1 ? "s" : ""}` : "no matching photo"}`;
         // The same gate as every other hero: a free-license photo matched by title words alone proves nothing
@@ -1123,6 +1128,8 @@ export async function buildLook(
       const rank = photoRank(design, index);
       let pick = real[rank];
       if (!pick && imagineFirst) pick = real[0];
+      // The last resort (the AI photo could not be made): any real photo beats none.
+      if (!pick && aiPhotoFirst && webAllowed) pick = real[0];
       if (!pick) {
         if (imagesEnabled()) {
           entry.search = `${entry.search ?? ""}${entry.search ? " · " : ""}only ${real.length} real photo${real.length > 1 ? "s" : ""}, so this look gets an AI photo instead of repeating one`;
@@ -1142,7 +1149,14 @@ export async function buildLook(
       );
       return true;
     };
-    wantImage("hero", "hero", heroAspect, `photo of ${scene}: the owner asked for this, so use it as the hero background image`, findReal, entry, !imagineFirst);
+    if (aiPhotoFirst) console.info(`[photo] look ${index + 1} "${design.name}": hero "${scene}" → AI photo (web photos only if it cannot be made)`);
+    const webLastResort = aiPhotoFirst
+      ? async (): Promise<boolean> => {
+          webAllowed = true;
+          return findReal();
+        }
+      : undefined;
+    wantImage("hero", "hero", heroAspect, `photo of ${scene}: the owner asked for this, so use it as the hero background image`, findReal, entry, !imagineFirst, webLastResort);
   } else if (kept) {
     // The kept picture is the hero; nothing is generated in its place.
   } else if (pre?.photos.length) {

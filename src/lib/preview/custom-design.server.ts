@@ -244,7 +244,9 @@ export function imagineDesignEnabled(): boolean {
 /** Time box for the custom page's own request (build + optional repair + art): default 150 s (set the host's function maxDuration above it). */
 export function customStepBudgetMs(): number {
   const raw = Number(process.env.PREVIEW_CUSTOM_BUDGET_MS);
-  return Number.isFinite(raw) && raw >= 30_000 ? raw : 150_000;
+  // r55: on our own servers nothing cuts a request short, so a rich page (many drawn stickers) gets time to finish.
+  // Bob's "Candy Scrubs Sticker Book" ran out at 125 s and the card fell back to a template. Vercel keeps 150 s.
+  return Number.isFinite(raw) && raw >= 30_000 ? raw : process.env.VERCEL ? 150_000 : 260_000;
 }
 
 const MOCKUP_MS = () => Math.max(10_000, Number(process.env.PREVIEW_IMAGINE_TIMEOUT_MS) || 60_000);
@@ -541,7 +543,7 @@ export async function designCustom(site: StoredSite, deadline: number, mockup?: 
         temperature: byClaude ? 1 : fromMockup ? 0.4 : 0.8,
         maxTokens: byClaude ? 24_000 : 16_000,
         // A whole page takes Claude longer than a template fill; it gets most of the step.
-        timeoutMs: Math.min(byClaude ? 125_000 : fromMockup ? BUILD_MS() : 75_000, left - 4000),
+        timeoutMs: Math.min(byClaude ? Math.max(125_000, customStepBudgetMs() - 50_000) : fromMockup ? BUILD_MS() : 75_000, left - 4000),
         deadline,
         retry: false,
         reasoningEffort: "high",
