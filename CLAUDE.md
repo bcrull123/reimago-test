@@ -82,6 +82,9 @@ Decisions Bob made on 4 Dec 2026 for this install:
   control panel (Resend inbound webhook), and the same per reseller domain.
 - Openprovider: API access is enabled on Bob's own contact (username is his login). Better before real
   customers: a separate API-only contact person.
+- Openprovider membership: Bob activated Basic "S" on 4 Dec ($4.99 the first year, shown against $49.99 a year;
+  up to 100 domains at cost price). Privacy is to be switched on by default for customers' domains; its price for
+  his account was not confirmed. r59 (Mail) was deployed the same evening; Bob had not yet reported on it.
 
 ## Where the detail lives
 
