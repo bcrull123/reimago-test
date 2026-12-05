@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { aiCharge, cardDigits, cleanPrices, DEFAULT_PRICES, dollars, endingSold, formatCard, formatExpiry, passwordMatch, sellEndings, orderMoney, orderProblems, paymentModeOf, sellPrice, TEST_CARD_DISPLAY, testCardOk } from "./pricing.ts";
+import { aiCharge, cardDigits, cleanPrices, DEFAULT_PRICES, dollars, endingSold, formatCard, formatExpiry, formatPhone, passwordMatch, sellEndings, orderMoney, orderProblems, paymentModeOf, sellPrice, TEST_CARD_DISPLAY, testCardOk } from "./pricing.ts";
 import { orderMail } from "./order-mail.ts";
 import { cleanZoneName, zoneChange } from "../registrar/register.ts";
 
@@ -52,6 +52,14 @@ describe("shop prices", () => {
     assert.equal(formatExpiry("122"), "12/2");
     assert.equal(formatExpiry("1228"), "12/28");
     assert.equal(formatExpiry("12/289"), "12/28");
+    assert.equal(formatPhone("4"), "+1 4");
+    assert.equal(formatPhone("4055550123"), "+1 405 555 0123");
+    assert.equal(formatPhone("14055550123"), "+1 405 555 0123");
+    assert.equal(formatPhone("+1 405 555 01"), "+1 405 555 01");
+    assert.equal(formatPhone("(405) 555-0123 x9"), "+1 405 555 0123");
+    assert.equal(formatPhone("1"), "+1");
+    assert.equal(formatPhone(""), "");
+    assert.equal(formatPhone("+44 20 7946 0958", "GB"), "+44 20 7946 0958");
     assert.equal(passwordMatch("abc", ""), "");
     assert.equal(passwordMatch("abcdefghij", "abcdefghij"), "match");
     assert.equal(passwordMatch("abcdefghij", "abcdefghi"), "differ");

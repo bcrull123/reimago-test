@@ -88,6 +88,22 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
 
   if (method !== "GET" && method !== "HEAD" && !csrfOk(request)) return json({ error: "Bad request." }, 400);
 
+  // r73: the shop, reached under /portal so it can see who is signed in (the sign-in cookie only travels here).
+  if (route === "shop" || route.startsWith("shop/")) {
+    let me: { accountId: string; email: string; name: string } | undefined;
+    try {
+      const s = sessionFromRequest(request);
+      if (s.ok && !store) {
+        const a = await resolveActor(s);
+        if (a && !a.disabled && a.accountId) me = { accountId: a.accountId, email: a.email, name: a.name };
+      }
+    } catch {
+      /* not signed in */
+    }
+    const { handleOrderApi } = await import("@/lib/shop/api.server");
+    return handleOrderApi(request, route.slice(5), me);
+  }
+
   if (route === "login" && method === "POST") {
     if (store) return json({ error: store }, 503);
     if (sessionProblem) return json({ error: sessionProblem }, 503);
@@ -190,7 +206,17 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ error: "Please choose a new password before continuing.", must_change_password: true }, 403);
   }
 
-  const customer = actor.customerId ? await getCustomer(actor.customerId) : undefined;
+  // r73: one email, many sites. Sites this email built since the last visit are listed before the answer is made.
+  let customerId = actor.customerId;
+  if ((route === "me" || route === "") && method === "GET" && actor.accountId && !actor.mustChange) {
+    try {
+      const added = await (await import("@/lib/shop/shop.server")).syncBuiltSites(actor.email, await (await import("./owner.server.ts")).portalOwner());
+      if (added && !customerId) customerId = (await resolveActor(session))?.customerId;
+    } catch {
+      /* the list is simply not extended this time */
+    }
+  }
+  const customer = customerId ? await getCustomer(customerId) : undefined;
 
   if ((route === "me" || route === "") && method === "GET" && !customer) {
     return json({

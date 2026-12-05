@@ -2,8 +2,8 @@
  * Round 58 — the hosted-sites store and the writer (see hosted.ts for what this is).
  * Folder: HOSTED_SITES_DIR (default /srv/sites), one sub-folder per domain. The web server serves it.
  */
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { cp, lstat, mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import { cleanDomain, freeSubdomain, holdingPage, safeFilePath, subdomainLabel } from "./hosted.ts";
 
 export type HostedSite = { domain: string; look_id: string; owner: string; status: "live" | "off"; files: number; note: string; created_at: string; updated_at: string };
@@ -18,9 +18,15 @@ export function serverIp(): string {
 }
 
 let ready: Promise<void> | null = null;
+type SqlLike = { query: (text: string, params?: unknown[]) => Promise<unknown> };
+let testSql: SqlLike | null = null;
+/** Tests only: node's test runner cannot load the app's own database module, so a test hands in a database. */
+export function useSqlForTests(sql: SqlLike | null): void {
+  testSql = sql;
+  ready = null;
+}
 async function table() {
-  const { getSql } = await import("../db.ts");
-  const sql = await getSql();
+  const sql = (testSql ?? (await (await import("../db.ts")).getSql())) as Awaited<ReturnType<typeof import("../db.ts").getSql>>;
   ready ??= (async () => {
     await sql.query(`create table if not exists hosted_sites (
       domain text primary key,
@@ -179,4 +185,94 @@ export async function hostChosenLook(lookId: string, name: string, owner = "hous
     console.info(`[hosting] chosen look ${lookId}: could not be put live (${error instanceof Error ? error.message.slice(0, 120) : "error"})`);
     return undefined;
   }
+}
+
+/**
+ * r73: the folder of a site that is live here, as the small file interface the portal publishes through. Every
+ * path is checked to be inside that one folder. The portal's "backup before publish" copies are kept in the
+ * database only: a backup folder inside a web root would be served to the public.
+ */
+export async function diskFsFor(domainInput: string): Promise<{ root: string; fs: { list(dir: string): Promise<{ name: string; type: "d" | "-" }[]>; mkdir(dir: string, recursive?: boolean): Promise<void>; get(file: string): Promise<Buffer | undefined>; put(file: string, data: Buffer): Promise<void> } } | undefined> {
+  const domain = cleanDomain(domainInput);
+  if (!domain || !(await isHosted(domain))) return undefined;
+  const root = resolve(hostedDir(), domain);
+  const inside = (p: string) => {
+    const full = resolve(p);
+    if (full !== root && !full.startsWith(root + sep)) throw new Error("outside the site's folder");
+    return full;
+  };
+  const skip = (p: string) => p.includes(`${sep}.reimago-backup`);
+  return {
+    root,
+    fs: {
+      async list(dir) {
+        const entries = await readdir(inside(dir), { withFileTypes: true }).catch(() => []);
+        return entries.filter((e) => !e.name.startsWith(".")).map((e) => ({ name: e.name, type: e.isDirectory() ? ("d" as const) : ("-" as const) }));
+      },
+      async mkdir(dir) {
+        if (skip(resolve(dir))) return;
+        await mkdir(inside(dir), { recursive: true });
+      },
+      async get(file) {
+        return readFile(inside(file)).catch(() => undefined);
+      },
+      async put(file, data) {
+        const full = inside(file);
+        if (skip(full)) return;
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, data);
+      },
+    },
+  };
+}
+
+/** The free address under this install's own domain that a look is live on, if any. */
+export async function freeAddressOf(lookId: string): Promise<string> {
+  const base = baseDomain();
+  if (!base || !/^[a-f0-9]{16}$/.test(lookId)) return "";
+  const sql = await table();
+  const rows = (await sql.query("select domain from hosted_sites where look_id = $1 and status = 'live' and domain like $2 order by created_at limit 1", [lookId, `%.${base}`])) as { domain: string }[];
+  return rows[0]?.domain ?? "";
+}
+
+/**
+ * r73: a site that is live on its free address moves onto a bought name. The files as they are now (with any
+ * changes the customer made since) are copied to the new name, and the free address becomes a pointer to the
+ * same folder, so both show the same site from then on. When there is no free address the look is put live fresh.
+ */
+export async function moveToDomain(input: { lookId: string; domain: string; owner?: string }): Promise<{ ok: true; site: HostedSite; moved: boolean } | { ok: false; error: string }> {
+  const domain = cleanDomain(input.domain);
+  if (!domain) return { ok: false, error: "That is not a domain name." };
+  const free = await freeAddressOf(input.lookId);
+  if (!free || free === domain) {
+    const put = await putLive({ domain, lookId: input.lookId, owner: input.owner });
+    return put.ok ? { ...put, moved: false } : put;
+  }
+  const from = join(hostedDir(), free);
+  const to = join(hostedDir(), domain);
+  try {
+    const st = await lstat(from);
+    if (st.isSymbolicLink()) throw new Error("the free address already points at another name");
+    await rm(to, { recursive: true, force: true });
+    await cp(from, to, { recursive: true });
+    const old = join(hostedDir(), `.old-${free}-${Date.now()}`);
+    await rename(from, old);
+    await symlink(domain, from);
+    await rm(old, { recursive: true, force: true }).catch(() => undefined);
+  } catch (error) {
+    console.info(`[hosting] ${domain}: could not take over from ${free} (${error instanceof Error ? error.message.slice(0, 120) : "error"}); putting the look live fresh`);
+    const put = await putLive({ domain, lookId: input.lookId, owner: input.owner });
+    return put.ok ? { ...put, moved: false } : put;
+  }
+  const sql = await table();
+  const files = (await sql.query("select files from hosted_sites where domain = $1", [free])) as { files: number }[];
+  const rows = (await sql.query(
+    `insert into hosted_sites (domain, look_id, owner, status, files, note) values ($1, $2, $3, 'live', $4, $5)
+     on conflict (domain) do update set look_id = excluded.look_id, owner = excluded.owner, status = 'live', files = excluded.files, note = excluded.note, updated_at = now()
+     returning *`,
+    [domain, input.lookId, input.owner || "house", Number(files[0]?.files ?? 0), `moved from ${free}`],
+  )) as Record<string, unknown>[];
+  await sql.query("update hosted_sites set note = $2, updated_at = now() where domain = $1", [free, `shows ${domain}`]);
+  console.info(`[hosting] ${domain}: live, taken over from ${free} (the free address now shows the same folder)`);
+  return { ok: true, site: row(rows[0]!), moved: true };
 }

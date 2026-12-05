@@ -1688,3 +1688,40 @@ card and / during date."
 - The card number is shown in groups of four as it is typed, the date gets its slash after the month (a first
   digit above 1 becomes "0N"), and the code takes digits only. None of the three is sent to the server; only
   the card's SHA-256 is, as before.
+
+### Round 73: one email, many sites. The login, "Your sites", and the header line
+
+Bob (5 Dec, after the first full checkout passed in practice: rocketflier.com, five ticks): "one customer with
+one email to register many sites and build many sites… login is under their email always as username… take
+existing customers to their control panel and have the same three options and the option to work on their site
+or sites." Then: "get rid of Start Free and put the login there", "in the cartoon bubble add Bob says, to Pick
+one", and the header line "Be your own Bob. Get a business like this." with "You are in business in 5 minutes"
+under it and "a simple page for now".
+
+- **The email is the customer.** Checkout (`/portal/api/shop/*`, so it can see the sign-in cookie): signed in →
+  "Signed in as…", no password; an email that already has a login → "Welcome back", its password, and they are
+  signed in; a new email → choose a password (and they are signed in after the order). An order for a built
+  site is only taken from the email that chose that look (`emailsForLook`); the page never shows that email.
+- **Control panel lands on "Your sites"**, even with one site: View, Work on this site, Get its own domain (a
+  site on a free address), and "Start something new" with the same three choices as the home page. Sites the
+  email built (chosen looks on a free address) are added to the list when the customer signs in, buys, or
+  chooses another look (`syncBuiltSites`). Building never makes a login: the first purchase does.
+- **Changes go live on our own hosting.** A portal site on this server has host `this-server` (`OWN_HOST`):
+  publish, rollback and import write straight into `/srv/sites/<domain>` through `diskFsFor` (every path checked
+  to be inside that folder; the backup copy stays in the database, not in the public folder).
+- **A site moves to its bought name as it is now** (`moveToDomain`): the free address's files, edits included,
+  are copied to the new name and the free address becomes a pointer to the same folder. The portal site record
+  moves with it (same site, new name) instead of becoming a second site.
+- Order form: phone typed as `+1 405 555 0123` (US/CA), the headline no longer uses a web address as a site
+  name or shows another bought name as "where it is now", and the top says "Thank you. Your order is in." when
+  done.
+- Header: **Sign in** replaces Start Free on plain-look installs. `HOUSE_PITCH` ("line|smaller line") puts a
+  black pill with the install's line in the middle of the header, linking to the new **/business** page; the two
+  header links move to the footer; on a phone the line is a strip under the header. /business: three plain
+  points and a form whose answers arrive as an email at the install's own address (control panel → Mail). No
+  prices, no promises about money.
+- Tests: `own-hosting.test.ts` (move to a bought name, writing only inside the site's folder, holding page).
+
+Known gaps: no "forgot my password" yet (the page says to reply to an email); a build-later customer's new site
+does not yet land on the name they bought; "in business in 5 minutes" is Bob's line, and today the first
+resellers are set up by hand.

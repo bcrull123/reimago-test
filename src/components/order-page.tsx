@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { SiteShell } from "@/components/site-shell";
-import { cardDigits, dollars, formatCard, formatExpiry, passwordMatch } from "@/lib/shop/pricing";
+import { cardDigits, dollars, formatCard, formatExpiry, formatPhone, passwordMatch } from "@/lib/shop/pricing";
 
 /**
  * Round 70 — /order: put a finished site on the buyer's own domain. One page: find a name, see the price (the
@@ -8,7 +8,7 @@ import { cardDigits, dollars, formatCard, formatExpiry, passwordMatch } from "@/
  * pay. In test mode the only card that works is the test card, and its number never leaves the browser (only its
  * SHA-256 is sent).
  */
-type Config = { open: boolean; why: string; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
+type Config = { open: boolean; why: string; me?: { email: string; name: string }; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
 type Quote = { domain: string; available: boolean; reason?: string; domain_price?: number; hosting_price?: number; total?: number };
 type Done = { id: string; domain: string; status: string; total: number; practice: boolean; build_later?: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
 
@@ -48,10 +48,27 @@ export function OrderPage({ lookId }: { lookId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  /** Does the typed email already have a login (asked when they leave the email box). */
+  const [known, setKnown] = useState(false);
+  async function checkEmail(value: string) {
+    const email = value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setKnown(false);
+    try {
+      const res = await fetch(`/portal/api/shop/account?email=${encodeURIComponent(email)}`, { credentials: "same-origin" });
+      const data = (await res.json()) as { exists?: boolean };
+      setKnown(data.exists === true);
+      if (data.exists) setConfirm("");
+    } catch {
+      /* treated as a new email; the server checks again when they pay */
+    }
+  }
+  useEffect(() => {
+    if (config?.me?.email) setBuyer((b) => ({ ...b, email: config.me!.email }));
+  }, [config?.me?.email]);
 
   useEffect(() => {
     let live = true;
-    fetch(`/order/api/config?look=${encodeURIComponent(lookId)}`)
+    fetch(`/portal/api/shop/config?look=${encodeURIComponent(lookId)}`, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((c: Config) => live && setConfig(c))
       .catch(() => live && setConfig({ open: false, why: "We could not load this page. Try again in a moment." }));
@@ -70,7 +87,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
     setQuoteError("");
     setQuote(null);
     try {
-      const res = await fetch(`/order/api/quote?domain=${encodeURIComponent(full)}`);
+      const res = await fetch(`/portal/api/shop/quote?domain=${encodeURIComponent(full)}`, { credentials: "same-origin" });
       const data = (await res.json()) as Quote & { error?: string };
       if (!res.ok) setQuoteError(data.error ?? "We could not check that name.");
       else setQuote(data);
@@ -84,21 +101,25 @@ export function OrderPage({ lookId }: { lookId: string }) {
     event.preventDefault();
     if (!quote?.available || busy) return;
     setError("");
-    if (password.length < 10) return setError("Choose a password of at least 10 characters for your control panel.");
-    if (password !== confirm) return setError("The two passwords do not match.");
+    if (fresh) {
+      if (password.length < 10) return setError("Choose a password of at least 10 characters for your control panel.");
+      if (password !== confirm) return setError("The two passwords do not match.");
+    } else if (!me && !password) return setError("Type the password for your account.");
     if (!agree) return setError("Tick the box to agree to the terms.");
     const digits = cardDigits(card);
     if (digits.length < 12) return setError("Type the card number.");
     setBusy(true);
     try {
-      const res = await fetch("/order/api/place", {
+      const res = await fetch("/portal/api/shop/place", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-rmg-order": "1" },
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", "x-rmg-order": "1", "x-rmg-portal": "1" },
         body: JSON.stringify({ look_id: lookId, domain: quote.domain, buyer, password, confirm, agree, total: quote.total, card_digest: await sha256Hex(digits) }),
       });
       const data = (await res.json()) as { ok?: boolean; order?: Done; error?: string; total?: number };
       if (!res.ok || !data.order) {
         setError(data.error ?? "The order did not go through. Nothing was charged.");
+        if ((data as { needs_password?: boolean }).needs_password) setKnown(true);
         if (res.status === 409) void check();
       } else {
         setDone(data.order);
@@ -114,8 +135,11 @@ export function OrderPage({ lookId }: { lookId: string }) {
   }
 
   const set = (key: keyof typeof buyer) => (e: { target: { value: string } }) => setBuyer((b) => ({ ...b, [key]: e.target.value }));
-  const siteName = config?.site?.name || "your site";
+  const siteName = config?.site?.name || "your new site";
   const match = passwordMatch(password, confirm);
+  /** r73: the email is the customer. Signed in, or an email that already has a login, does not choose a new password. */
+  const me = config?.me;
+  const fresh = !me && !known;
   /** r71: no site chosen = "Domain and Hosting, build later". */
   const later = !lookId;
 
@@ -123,8 +147,8 @@ export function OrderPage({ lookId }: { lookId: string }) {
     <SiteShell>
       <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" data-order-page>
         <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">{later ? "Domain and hosting" : "Your own domain"}</p>
-        <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">{later ? "Get your domain and hosting. Build later." : `Put ${siteName} on your own name.`}</h1>
-        <p className="mt-4 text-base leading-relaxed text-muted">
+        <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">{done ? "Thank you. Your order is in." : later ? "Get your domain and hosting. Build later." : `Put ${siteName} on your own name.`}</h1>
+        <p className={`mt-4 text-base leading-relaxed text-muted ${done ? "hidden" : ""}`}>
           {later
             ? "Pick a domain. We register it in your name and set up a year of hosting. It shows a simple holding page until you build your site, which you can do here any time."
             : "Pick a domain. We register it in your name, put your site on it and keep it running for a year."}
@@ -197,16 +221,27 @@ export function OrderPage({ lookId }: { lookId: string }) {
                     <label className={label}>First name<input className={field} required value={buyer.firstName} onChange={set("firstName")} autoComplete="given-name" /></label>
                     <label className={label}>Last name<input className={field} required value={buyer.lastName} onChange={set("lastName")} autoComplete="family-name" /></label>
                     <label className={label}>Company (optional)<input className={field} value={buyer.company} onChange={set("company")} autoComplete="organization" /></label>
-                    <label className={label}>Email<input className={field} required type="email" value={buyer.email} onChange={set("email")} autoComplete="email" /></label>
+                    <label className={label}>Email{me ? " (your account)" : ""}<input className={`${field} ${me ? "opacity-70" : ""}`} required type="email" value={buyer.email} readOnly={Boolean(me)} onChange={(e) => { set("email")(e); setKnown(false); }} onBlur={(e) => void checkEmail(e.target.value)} autoComplete="email" data-order-email /></label>
                     <label className={label}>Street address<input className={field} required value={buyer.street} onChange={set("street")} autoComplete="address-line1" /></label>
                     <label className={label}>City<input className={field} required value={buyer.city} onChange={set("city")} autoComplete="address-level2" /></label>
                     <label className={label}>State<input className={field} required value={buyer.state} onChange={set("state")} autoComplete="address-level1" /></label>
                     <label className={label}>ZIP<input className={field} required value={buyer.zip} onChange={set("zip")} autoComplete="postal-code" /></label>
                     <label className={label}>Country (two letters)<input className={field} required maxLength={2} value={buyer.country} onChange={set("country")} autoComplete="country" /></label>
-                    <label className={label}>Phone<input className={field} required type="tel" value={buyer.phone} onChange={set("phone")} autoComplete="tel" /></label>
+                    <label className={label}>Phone<input className={field} required type="tel" value={buyer.phone} onChange={(e) => setBuyer((b) => ({ ...b, phone: e.target.value.length < b.phone.length ? e.target.value : formatPhone(e.target.value, b.country) }))} placeholder="+1 405 555 0123" autoComplete="tel" data-order-phone /></label>
                   </div>
                 </Card>
 
+                {me ? (
+                  <Card title="Your account" n={3}>
+                    <p className="text-base text-fg" data-order-signedin>Signed in as <strong>{me.email}</strong>. This name and site go on your account with your others.</p>
+                  </Card>
+                ) : known ? (
+                  <Card title="Welcome back" n={3}>
+                    <p className="text-sm text-muted">{buyer.email} already has an account. Type its password and this goes on the same account, with your other sites.</p>
+                    <label className={`${label} mt-4 sm:max-w-sm`}>Password<input className={field} required type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" data-order-password-existing /></label>
+                    <p className="mt-2 text-sm text-muted">Forgot it? Reply to any email from us and we will help you back in.</p>
+                  </Card>
+                ) : (
                 <Card title="Your control panel password" n={3}>
                   <p className="text-sm text-muted">{later ? "You sign in with your email and this password to manage your name and hosting." : "You sign in with your email and this password to see your site and ask for changes."}</p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -218,6 +253,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
                     {password && password.length < 10 ? <span className="text-red-700">{10 - password.length} more character{10 - password.length === 1 ? "" : "s"} needed.</span> : match === "match" ? <span className="text-emerald-700">✓ The passwords match.</span> : match === "differ" ? <span className="text-red-700">✗ The passwords do not match yet.</span> : null}
                   </p>
                 </Card>
+                )}
 
                 <Card title="Pay" n={4}>
                   {config.test_card ? (

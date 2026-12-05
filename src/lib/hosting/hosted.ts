@@ -115,3 +115,9 @@ a{color:inherit}
 </html>
 `;
 }
+
+/**
+ * r73: what a portal site's "host" says when the site lives on this install's own server (no SFTP login). The
+ * portal then writes changes straight into the site's folder.
+ */
+export const OWN_HOST = "this-server";

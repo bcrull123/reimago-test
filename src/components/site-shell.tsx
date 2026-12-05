@@ -72,6 +72,8 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
   // r44 "bold": the page is the brand color, so the accents (everything that reads --brand) turn black and the
   // color itself moves to --page. See styles.css, [data-theme="bold"].
   const bold = !reimago && brand.theme === "bold";
+  /** r74: the install's own line in the middle of the header (and its smaller second line), linking to /business. */
+  const housePitch = !reimago && !pitch && brand.copy?.pitch ? brand.copy.pitch.split("|").map((t) => t.trim()).filter(Boolean).slice(0, 2) : null;
   return (
     <div
       className={`min-h-screen bg-bg text-fg ${night ? "theme-night" : ""}`}
@@ -97,6 +99,15 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
               </>
             )}
           </Link>
+          {housePitch ? (
+            // r74 (Bob: "Put this at the top… Be your own Bob. Get a business like this. Under that line say:
+            // You are in business in 5 minutes"): one line that is a link to the business page, in place of the
+            // two header links (they are in the footer now).
+            <a href="/business" className="hidden min-w-0 flex-col items-center text-center leading-tight md:flex" data-house-pitch>
+              <span className="rounded-full bg-[#141414] px-4 py-1.5 text-[15px] font-semibold text-[var(--page,#ffc400)] lg:text-base" data-house-pitch-line>{housePitch[0]}</span>
+              {housePitch[1] ? <span className="mt-1 text-[13px] font-semibold text-black" data-house-pitch-sub>{housePitch[1]}</span> : null}
+            </a>
+          ) : (
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             <Link to="/" hash="how-it-works" className={linkClass}>
               How it works
@@ -130,7 +141,11 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
               </a>
             ) : null}
           </nav>
-          <div className="flex justify-end">
+          )}
+          <div className="flex items-center justify-end gap-2">
+            {/* r74 (Bob: "get rid of Start Free and put the login there"): on an install that sells from its own
+                control panel the header button is Sign in. Other looks keep Start Free. */}
+            {reimago || pitch ? (
             <Link
               to="/"
               hash="start"
@@ -140,8 +155,25 @@ export function SiteShell({ children, night = false }: { children: ReactNode; ni
             >
               Start Free
             </Link>
+            ) : (
+            <a
+              href="/portal"
+              data-start-free
+              data-nav-signin
+              className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#4f7dff]/80 px-4 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(79,125,255,0.15),0_0_22px_-8px_rgba(79,125,255,0.9)] transition-colors hover:bg-white/5"
+              style={{ borderColor: brand.color }}
+            >
+              Sign in
+            </a>
+            )}
           </div>
         </div>
+        {housePitch ? (
+          // On a phone the line does not fit beside the name: it is a thin strip under the header instead.
+          <a href="/business" className="block bg-[#141414] px-4 py-2 text-center text-sm font-semibold text-[var(--page,#ffc400)] md:hidden" data-house-pitch-strip>
+            {housePitch[0]}
+          </a>
+        ) : null}
         {night ? null : <div className="h-px bg-white/10" />}
       </header>
       {children}
@@ -230,6 +262,15 @@ function ResellerFooter() {
             )}
           </p>
           {brand.tagline ? <p className="max-w-sm text-sm text-muted">{brand.tagline}</p> : null}
+          {/* r74: the two links that used to sit in the header, when the header carries the install's own line. */}
+          {brand.copy?.pitch ? (
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 pt-2 text-sm" data-footer-site-links>
+              <li><a href="/#how-it-works" className="text-muted hover:text-fg">How it works</a></li>
+              <li><a href="/#rebuild" className="text-muted hover:text-fg">What we rebuild</a></li>
+              <li><a href="/business" className="text-muted hover:text-fg">Get a business like this</a></li>
+              <li><a href="/portal" className="text-muted hover:text-fg">Sign in</a></li>
+            </ul>
+          ) : null}
         </div>
         <div>
           <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">Legal notices</p>

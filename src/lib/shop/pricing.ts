@@ -114,3 +114,17 @@ export function passwordMatch(password: string, confirm: string): "" | "match" |
   if (!confirm) return "";
   return password === confirm ? "match" : "differ";
 }
+
+/**
+ * r73 (Bob: "start with a 1+ and then space the number appropriately"): a US or Canadian phone number as it is
+ * typed, "+1 405 555 0123". A leading 1 is the country code (no area code starts with 1). Other countries are
+ * left as typed, since their numbers are grouped differently.
+ */
+export function formatPhone(typed: string, country = "US"): string {
+  if (!["US", "CA", ""].includes(country.trim().toUpperCase())) return typed;
+  let d = String(typed ?? "").replace(/\D+/g, "");
+  if (!d) return "";
+  if (d.startsWith("1")) d = d.slice(1);
+  d = d.slice(0, 10);
+  return ["+1", d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(" ");
+}

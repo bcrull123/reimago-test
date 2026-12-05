@@ -22,6 +22,26 @@ function hostingOf(site: { host: string; port: number; username: string; web_roo
   return { host: site.host, port: site.port || 22, username: site.username, password, webRoot: site.web_root || "/public_html" };
 }
 
+/**
+ * r73: where a site's files go. A site hosted on this install's own server (host = OWN_HOST) is written straight
+ * into its folder; any other site is reached over SFTP with its stored login.
+ */
+async function openTarget(site: { host: string; port: number; username: string; web_root: string; password_cipher: string; live_domain: string }): Promise<{ fs: RemoteFs; root: string; opened: boolean } | { error: string }> {
+  const { OWN_HOST } = await import("@/lib/hosting/hosted");
+  if (site.host === OWN_HOST) {
+    const disk = await (await import("@/lib/hosting/hosted.server")).diskFsFor(site.live_domain);
+    if (!disk) return { error: "This site is not live on our hosting right now, so changes cannot be put on it." };
+    return { fs: disk.fs, root: disk.root, opened: false };
+  }
+  const target = hostingOf(site);
+  if ("error" in target) return { error: target.error };
+  try {
+    return { fs: await connectSftp(target), root: site.web_root || "/public_html", opened: true };
+  } catch {
+    return { error: "Could not connect to the host over SFTP." };
+  }
+}
+
 export async function testCustomerConnection(customerId: string, passwordOverride?: string, siteId?: string): Promise<{ ok: true; entries: string[] } | { ok: false; error: string }> {
   const site = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
   if (!site || site.customer_id !== customerId) return { ok: false, error: "No such site." };
@@ -90,18 +110,13 @@ export async function publishVersion(opts: {
 
   let fs = opts.fs;
   let opened = false;
+  let root = site.web_root || "/public_html";
   if (!fs) {
-    const target = hostingOf(site);
+    const target = await openTarget(site);
     if ("error" in target) return { ok: false, error: target.error };
-    try {
-      fs = await connectSftp(target);
-      opened = true;
-    } catch {
-      return { ok: false, error: "Could not connect to the host over SFTP." };
-    }
+    ({ fs, root, opened } = target);
   }
   try {
-    const root = site.web_root || "/public_html";
     const versions = await listVersions(opts.customerId, site.id);
     const backupN = Math.max(0, ...versions.map((v) => v.n)) + 1;
     const backup = await backupBeforePublish(fs, root, plan.backup.map((b) => b.path), backupN);
@@ -135,18 +150,13 @@ export async function importFromHost(customerId: string, fs?: RemoteFs, siteId?:
   if (!site || site.customer_id !== customerId) return { ok: false, error: "No such site." };
   let remote = fs;
   let opened = false;
+  let root = site.web_root || "/public_html";
   if (!remote) {
-    const target = hostingOf(site);
+    const target = await openTarget(site);
     if ("error" in target) return { ok: false, error: target.error };
-    try {
-      remote = await connectSftp(target);
-      opened = true;
-    } catch {
-      return { ok: false, error: "Could not connect to the host over SFTP." };
-    }
+    ({ fs: remote, root, opened } = target);
   }
   try {
-    const root = site.web_root || "/public_html";
     const files: PortalFile[] = [];
     let total = 0;
     const walk = async (rel: string) => {

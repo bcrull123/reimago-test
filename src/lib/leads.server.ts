@@ -194,6 +194,14 @@ export async function recordDelivery(id: string, lookId: string, which: keyof ty
   return true;
 }
 
+/** r73: the email address(es) that chose this look. An order for a look is only taken from one of them. */
+export async function emailsForLook(lookId: string): Promise<string[]> {
+  if (!/^[a-f0-9]{16}$/.test(lookId)) return [];
+  const sql = await table();
+  const rows = await sql.query<{ email: string }>("select email from leads where picks @> $1::jsonb limit 20", [JSON.stringify([{ look_id: lookId }])]);
+  return [...new Set(rows.map((r) => String(r.email ?? "").trim().toLowerCase()).filter(Boolean))];
+}
+
 const LIST_COLUMNS = "*";
 export async function listLeads(raw: LeadFilters & Record<string, unknown>): Promise<Lead[]> {
   const f = cleanFilters(raw);

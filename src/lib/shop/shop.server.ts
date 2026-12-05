@@ -15,7 +15,7 @@
  * Log lines are `[shop] …`: order id, domain, step. Never a password, a card or the buyer's address.
  */
 import { randomBytes } from "node:crypto";
-import { cleanDomain } from "../hosting/hosted.ts";
+import { cleanDomain, OWN_HOST } from "../hosting/hosted.ts";
 import { buyerProblems, cleanBuyer, type Buyer } from "../registrar/register.ts";
 import { cleanPrices, DEFAULT_PRICES, dollars, endingSold, orderMoney, paymentModeOf, sellEndings, type OrderMoney, type PaymentMode, type ShopPrices } from "./pricing.ts";
 
@@ -41,8 +41,9 @@ export type Order = {
 
 let ready: Promise<void> | null = null;
 async function db() {
-  const { getSql } = await import("../db.ts");
-  const sql = await getSql();
+  // Node's test runner cannot load the app's own database module; the portal's test database stands in there.
+  const testStore = process.env.PORTAL_TEST_STORE === "pglite" && !process.env.DATABASE_URL && !process.env.GROK_PROJECT_ID && !process.env.VERCEL;
+  const sql = testStore ? await (await import("../portal/db.server.ts")).portalSql() : await (await import("../db.ts")).getSql();
   ready ??= (async () => {
     await sql.query(`create table if not exists shop_settings (key text primary key, value jsonb not null, updated_at timestamptz not null default now())`);
     await sql.query(`create table if not exists shop_orders (
@@ -226,7 +227,7 @@ export async function placeOrder(input: PlaceInput): Promise<{ ok: true; order: 
   await sql.query(
     `insert into shop_orders (id, owner, look_id, domain, email, buyer, money, status, payment, register_mode, password_hash, steps)
      values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'paid',$8,$9,$10,$11::jsonb)`,
-    [id, input.owner || "house", input.lookId, quote.domain, buyer.email, JSON.stringify(buyer), JSON.stringify(quote.money), input.payment, reg.registerMode(), await hashPassword(input.password), JSON.stringify(steps)],
+    [id, input.owner || "house", input.lookId, quote.domain, buyer.email, JSON.stringify(buyer), JSON.stringify(quote.money), input.payment, reg.registerMode(), input.password ? await hashPassword(input.password) : "", JSON.stringify(steps)],
   );
   quotes.delete(quote.domain);
   console.info(`[shop] order ${id}: ${quote.domain} for ${input.lookId ? `look ${input.lookId}` : "no site yet (build later)"}, ${dollars(quote.money.total)} (${input.payment}, registrar ${reg.registerMode()})`);
@@ -297,8 +298,9 @@ export async function fulfilOrder(id: string, origin: string): Promise<Order | u
     if (!order.progress.live) {
       // r71: an order with no site ("build later") gets a holding page; a look put live later replaces it.
       const brandNow = order.look_id ? undefined : await (await import("../site-brand.server.ts")).siteBrand();
+      // r73: a site already live on its free address moves over as it is now, changes included.
       const put = order.look_id
-        ? await hosting.putLive({ domain: order.domain, lookId: order.look_id, owner: order.owner })
+        ? await hosting.moveToDomain({ domain: order.domain, lookId: order.look_id, owner: order.owner })
         : await hosting.putHolding({ domain: order.domain, owner: order.owner, host: { name: brandNow!.name, url: origin } });
       if (!put.ok) {
         note("site", false, put.error);
@@ -340,6 +342,47 @@ export async function fulfilOrder(id: string, origin: string): Promise<Order | u
   }
 }
 
+/** A portal site that lives on this install's own server: no SFTP login, changes are written to its folder. */
+const OWN_CIPHER = "own-hosting";
+function ownSite(lookId: string, domain: string) {
+  return { made_site_id: lookId, live_domain: domain, host: OWN_HOST, protocol: "sftp" as const, port: 22, username: "", web_root: "/", daily_limit: 10, monthly_limit: 50 };
+}
+
+/**
+ * r73 — one email, many sites. Every look this email chose that is live on a free address here is listed in
+ * their control panel. Only for an email that already has a login (a login is made by the first purchase);
+ * building a site never creates one. Safe to call again: sites already listed are left alone.
+ */
+export async function syncBuiltSites(emailInput: string, owner = "house"): Promise<number> {
+  const email = emailInput.trim().toLowerCase();
+  const portal = await import("../portal/db.server.ts");
+  if (portal.portalStoreProblem()) return 0;
+  const account = await portal.getAccountByEmail(email, owner);
+  if (!account) return 0;
+  const sql = await db();
+  const leads = (await sql.query("select picks from leads where lower(email) = $1 order by created_at desc limit 50", [email]).catch(() => [])) as { picks: unknown }[];
+  const looks = [...new Set(leads.flatMap((l) => parse<{ look_id?: string }[]>(l.picks, []).map((p) => String(p.look_id ?? ""))).filter((id) => /^[a-f0-9]{16}$/.test(id)))];
+  if (!looks.length) return 0;
+  const hosting = await import("../hosting/hosted.server.ts");
+  let customer = await portal.getCustomerByEmail(email, owner);
+  let added = 0;
+  for (const lookId of looks) {
+    const free = await hosting.freeAddressOf(lookId);
+    if (!free) continue;
+    if (customer?.sites.some((s) => s.made_site_id === lookId)) continue;
+    if (!customer) {
+      await portal.createCustomer({ name: account.name || email, email, phone: "", ...ownSite(lookId, free) }, OWN_CIPHER, owner);
+      customer = await portal.getCustomerByEmail(email, owner);
+      if (customer && !account.customer_id) await portal.linkAccount(account.id, customer.id);
+    } else {
+      await portal.createSite(customer.id, ownSite(lookId, free), OWN_CIPHER);
+    }
+    added += 1;
+  }
+  if (added) console.info(`[shop] ${added} built site${added === 1 ? "" : "s"} added to a customer's control panel`);
+  return added;
+}
+
 /** The buyer's control-panel login: an account with the password they chose, a customer record, and this site on it. */
 async function makeLogin(order: Order): Promise<{ ok: true; note: string } | { ok: false; error: string }> {
   try {
@@ -350,13 +393,15 @@ async function makeLogin(order: Order): Promise<{ ok: true; note: string } | { o
     const rows = (await sql.query("select password_hash from shop_orders where id = $1", [order.id])) as { password_hash: string }[];
     const hash = rows[0]?.password_hash ?? "";
     const name = `${order.buyer.firstName} ${order.buyer.lastName}`.trim() || order.email;
-    const site = { made_site_id: order.look_id, live_domain: order.domain, host: "", protocol: "sftp" as const, port: 22, username: "", web_root: "/public_html", daily_limit: 10, monthly_limit: 50 };
+    const site = ownSite(order.look_id, order.domain);
     let customer = await portal.getCustomerByEmail(order.email, order.owner);
     if (customer) {
-      const has = customer.sites.some((s) => s.live_domain === order.domain);
-      if (!has) await portal.createSite(customer.id, site, "");
+      // The same site they already had on a free address moves to its new name; anything else is a new site.
+      const same = customer.sites.find((s) => s.live_domain === order.domain) ?? (order.look_id ? customer.sites.find((s) => s.made_site_id === order.look_id) : undefined);
+      if (same) await portal.updateSite(same.id, site, OWN_CIPHER);
+      else await portal.createSite(customer.id, site, OWN_CIPHER);
     } else {
-      await portal.createCustomer({ name, email: order.email, phone: "", ...site }, "", order.owner);
+      await portal.createCustomer({ name, email: order.email, phone: "", ...site }, OWN_CIPHER, order.owner);
       customer = await portal.getCustomerByEmail(order.email, order.owner);
     }
     if (!customer) return { ok: false, error: "The customer record could not be made." };
@@ -369,6 +414,7 @@ async function makeLogin(order: Order): Promise<{ ok: true; note: string } | { o
       how = "They sign in with the password they chose at checkout.";
     }
     if (!account.customer_id) await portal.linkAccount(account.id, customer.id);
+    await syncBuiltSites(order.email, order.owner).catch(() => undefined);
     await sql.query("update shop_orders set password_hash = '' where id = $1", [order.id]);
     return { ok: true, note: `Control-panel login ready for ${order.email}. ${how}` };
   } catch (error) {

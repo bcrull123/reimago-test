@@ -12,7 +12,14 @@
 import { cleanDomain } from "../hosting/hosted.ts";
 import { orderProblems, testCardOk, TEST_CARD_DISPLAY } from "./pricing.ts";
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" } });
+const json = (body: unknown, status = 200, cookies: string[] = []) => {
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(JSON.stringify(body), { status, headers });
+};
+
+/** r73: who is signed in to the control panel in this browser, when the request came through /portal/api/shop. */
+export type Shopper = { accountId: string; email: string; name: string };
 
 const hits = new Map<string, number[]>();
 function tooMany(key: string, max: number, windowMs: number): boolean {
@@ -34,7 +41,7 @@ function originOf(request: Request): string {
 
 /** Same-site posts only: the page sends this header, and a different site's page cannot. */
 function sameSite(request: Request): boolean {
-  if (request.headers.get("x-rmg-order") !== "1") return false;
+  if (request.headers.get("x-rmg-order") !== "1" && request.headers.get("x-rmg-portal") !== "1") return false;
   const source = request.headers.get("origin") || request.headers.get("referer") || "";
   if (!source) return true;
   try {
@@ -46,7 +53,7 @@ function sameSite(request: Request): boolean {
   }
 }
 
-export async function handleOrderApi(request: Request, splat: string): Promise<Response> {
+export async function handleOrderApi(request: Request, splat: string, me?: Shopper): Promise<Response> {
   const method = request.method.toUpperCase();
   const route = splat.replace(/^\/+|\/+$/g, "");
   const url = new URL(request.url);
@@ -65,13 +72,26 @@ export async function handleOrderApi(request: Request, splat: string): Promise<R
         const { readSite } = await import("../pages.server.ts");
         const stored = await readSite(lookId);
         if (stored) {
-          const { listHosted } = await import("../hosting/hosted.server.ts");
-          const hosted = (await listHosted()).find((h) => h.look_id === lookId && h.status === "live");
+          const { listHosted, baseDomain } = await import("../hosting/hosted.server.ts");
+          // r73: "where it is now" is the free address under this install's own domain, never another name
+          // that was bought for the same site. A name that is itself a web address is not used as a title.
+          const base = baseDomain();
+          const hosted = (await listHosted()).find((h) => h.look_id === lookId && h.status === "live" && base && h.domain.endsWith(`.${base}`));
           const s = stored as unknown as { name?: unknown };
-          site = { name: String(s.name || "your site").slice(0, 80), address: hosted ? `https://${hosted.domain}/` : "" };
+          const raw = String(s.name || "").trim().slice(0, 80);
+          site = { name: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw) ? "" : raw, address: hosted ? `https://${hosted.domain}/` : "" };
         }
       }
-      return json({ open: open.open, why: open.why, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined });
+      return json({ open: open.open, why: open.why, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined, me: me ? { email: me.email, name: me.name } : undefined });
+    }
+
+    // r73: does this email already have a login? Then checkout asks for its password instead of a new one.
+    if (route === "account" && method === "GET") {
+      if (tooMany(`account:${ip}`, 30, 10 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+      const email = (url.searchParams.get("email") ?? "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ exists: false });
+      const { getAccountByEmail } = await import("../portal/db.server.ts");
+      return json({ exists: Boolean(await getAccountByEmail(email)) });
     }
 
     if (route === "quote" && method === "GET") {
@@ -93,11 +113,35 @@ export async function handleOrderApi(request: Request, splat: string): Promise<R
       const domain = cleanDomain(String(body.domain ?? ""));
       const lookId = String(body.look_id ?? "");
       const password = typeof body.password === "string" ? body.password : "";
-      const problems = orderProblems({ domain, lookId, password, confirm: typeof body.confirm === "string" ? body.confirm : "", agree: body.agree === true });
+      const buyerIn = (body.buyer && typeof body.buyer === "object" ? body.buyer : {}) as Record<string, unknown>;
+      // r73: the email is the customer. Signed in: the order is for that login. Not signed in but the email has
+      // a login: its password is asked for (and they are signed in). A new email chooses a password.
+      if (me) buyerIn.email = me.email;
+      const email = String(buyerIn.email ?? "").trim().toLowerCase();
+      const portal = await import("../portal/db.server.ts");
+      const existing = me ? undefined : await portal.getAccountByEmail(email);
+      const fresh = !me && !existing;
+      const problems = orderProblems({ domain, lookId, password: fresh ? password : "not-needed-here", confirm: fresh ? (typeof body.confirm === "string" ? body.confirm : "") : "not-needed-here", agree: body.agree === true });
       if (problems.length) return json({ error: problems.join(" ") }, 400);
-      const { passwordProblem } = await import("../portal/password.ts");
-      const weak = passwordProblem(password);
-      if (weak) return json({ error: `Password: ${weak}` }, 400);
+      if (fresh) {
+        const { passwordProblem } = await import("../portal/password.ts");
+        const weak = passwordProblem(password);
+        if (weak) return json({ error: `Password: ${weak}` }, 400);
+      }
+      if (lookId) {
+        const owners = await (await import("../leads.server.ts")).emailsForLook(lookId).catch(() => [] as string[]);
+        if (owners.length && !owners.includes(email)) {
+          return json({ error: "This site was built under a different email address. Use that email here, or go back and choose Domain and Hosting to buy a name on its own.", wrong_email: true }, 403);
+        }
+      }
+      const cookies: string[] = [];
+      const secure = !/^(127\.|localhost)/.test((request.headers.get("host") ?? "").trim());
+      if (existing) {
+        const { passwordLogin } = await import("../portal/auth.server.ts");
+        const login = await passwordLogin({ email, password, ip, secure });
+        if (!login.ok) return json({ error: login.status === 401 ? "That email already has an account, and that is not its password. Try again, or reply to any email from us and we will help you back in." : login.error, needs_password: true }, login.status === 401 ? 401 : login.status);
+        cookies.push(login.cookie);
+      }
       // Payment. Test mode: the one known test card, by its fingerprint. Anything else is declined.
       if (open.payment !== "test" || !testCardOk(body.card_digest)) {
         return json({ error: open.payment === "test" ? `That card was declined. This site is in test mode and takes only the test card ${TEST_CARD_DISPLAY}.` : "Online payment is not open yet." }, 402);
@@ -107,10 +151,47 @@ export async function handleOrderApi(request: Request, splat: string): Promise<R
       if (!quote.ok) return json({ error: quote.error }, 400);
       if (!quote.available) return json({ error: quote.reason }, 409);
       if (Math.abs(Number(body.total) - quote.money.total) > 0.005) return json({ error: `The price changed while you were filling this in. It is now $${quote.money.total.toFixed(2)}. Check the name again and press the button once more.`, total: quote.money.total }, 409);
-      const placed = await shop.placeOrder({ lookId, domain, buyer: body.buyer, password, payment: "test card" });
-      if (!placed.ok) return json({ error: placed.error }, 400);
+      const placed = await shop.placeOrder({ lookId, domain, buyer: buyerIn, password: fresh ? password : "", payment: "test card" });
+      if (!placed.ok) return json({ error: placed.error }, 400, cookies);
       const done = await shop.fulfilOrder(placed.order.id, originOf(request));
-      return json({ ok: true, order: shop.orderForBuyer(done ?? placed.order) });
+      // A first-time buyer is signed in to their new control panel straight away.
+      if (fresh && done?.progress.login) {
+        try {
+          const account = await portal.getAccountByEmail(email);
+          const auth = await import("../portal/auth.server.ts");
+          if (account && !auth.portalSessionProblem()) cookies.push(auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), secure));
+        } catch {
+          /* they can sign in by hand */
+        }
+      }
+      return json({ ok: true, order: shop.orderForBuyer(done ?? placed.order) }, 200, cookies);
+    }
+
+    // r74: "Get a business like this". Someone who wants their own storefront leaves their details; they arrive
+    // as an email at the install's own address (control panel → Mail), with the visitor as the reply address.
+    if (route === "interest" && method === "POST") {
+      if (!sameSite(request)) return json({ error: "Bad request." }, 400);
+      if (tooMany(`interest:${ip}`, 5, 60 * 60_000)) return json({ error: "We already have your note. We will be in touch." }, 429);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const t = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+      if (t(body._gotcha, 50)) return json({ ok: true });
+      const who = { name: t(body.name, 80), email: t(body.email, 200).toLowerCase(), business: t(body.business, 100), note: t(body.note, 800) };
+      if (!who.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who.email)) return json({ error: "We need your name and a working email address." }, 400);
+      const { resendProvider, resendFrom, resendConfigured } = await import("../portal/mail.ts");
+      if (!resendConfigured()) return json({ error: "We could not take that just now. Email us instead." }, 503);
+      const { siteBrand } = await import("../site-brand.server.ts");
+      const brand = await siteBrand();
+      const to = /<([^>]+)>/.exec(resendFrom())?.[1] ?? resendFrom().trim();
+      const sent = await resendProvider.send({
+        to,
+        subject: `${brand.name}: ${who.name} wants a business like this`,
+        text: [`Someone filled in "Get a business like this" on ${brand.name}.`, "", `Name: ${who.name}`, `Email: ${who.email}`, `Business name they want: ${who.business || "(not given)"}`, `Note: ${who.note || "(none)"}`, "", "Reply to this email to answer them."].join("\n"),
+        fromName: brand.name,
+        replyTo: who.email,
+      });
+      console.info(`[shop] business interest: ${sent.ok ? "sent to the install's address" : "NOT sent"}`);
+      if (!sent.ok) return json({ error: "We could not take that just now. Try again in a moment." }, 502);
+      return json({ ok: true });
     }
 
     if (route === "status" && method === "GET") {

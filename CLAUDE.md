@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r72)
+## How the product works today (r73)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -219,6 +219,15 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   site: the name gets a holding page until a look is put live on it. Bob (4 Dec): "I want this to be the
   cleanest hosting and site building company on the market… keep it simple." Still to do for it: building a site
   later should land on the name they already bought (today it would go to a new free address).
+- **r73 (one email, many sites; Bob 5 Dec):** the email is the customer and always the username; two-factor
+  later. Checkout knows a signed-in or returning email; the control panel (`/portal`) lands on "Your sites" with
+  the same three choices; portal changes publish straight to sites on our own server (`OWN_HOST`, `diskFsFor`);
+  a site moves from its free address to a bought name with its edits (`moveToDomain`). Header: Sign in replaces
+  Start Free; `HOUSE_PITCH` line links to `/business` (interest form → the install's own mailbox). First full
+  practice checkout passed 5 Dec (rocketflier.com). Bob's ideas not built yet: **a card on file and a balance**
+  that purchases and AI work draw against, topped up like Claude's own billing, through Stripe or Authorize.net
+  ("when we get there"); hosting $99 per site or per customer is undecided (Claude suggested per site).
+  Tip given to Bob for test emails: plus-addresses (name+1@…) if his mail provider supports them.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

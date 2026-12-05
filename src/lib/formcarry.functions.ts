@@ -112,6 +112,8 @@ export const submitLeadDelivery = createServerFn({ method: "POST" })
       // links that address. If it cannot be put live, the email links the preview as before.
       const hosted = site ? undefined : await (await import("./hosting/hosted.server")).hostChosenLook(data.id, data.mode === "new_site" ? data.businessName : data.website);
       if (hosted) fields.live_url = hosted.url;
+      // r73: an email that already has a login sees this new site in its control panel straight away.
+      if (hosted && data.leadId) void import("./shop/shop.server").then((shop) => shop.syncBuiltSites(data.email)).catch(() => undefined);
       const sent = await ownMail.sendOwnLeadMail({ to: data.email, lookId: data.id, fields, mode: data.mode, lookName: data.chosenLook, previewUrl: hosted?.url ?? previewUrl, pictureUrl, changeRequests: data.changeRequests });
       if (data.leadId) {
         try {

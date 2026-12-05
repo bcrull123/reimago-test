@@ -177,10 +177,18 @@ export function HomePage() {
   const [orderOpen, setOrderOpen] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch("/order/api/config")
+    fetch("/portal/api/shop/config", { credentials: "same-origin" })
       .then((r) => r.json())
-      .then((c: { open?: boolean }) => live && setOrderOpen(c.open === true))
+      .then((c: { open?: boolean; me?: { email?: string } }) => {
+        if (!live) return;
+        setOrderOpen(c.open === true);
+        // r73: a signed-in customer's builds go under their own email without retyping it.
+        if (c.me?.email) setEmail((current) => current || c.me!.email!);
+      })
       .catch(() => undefined);
+    // r73: the control panel's "Reimagine My Site" / "Build a New Site" buttons open the form in that mode.
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if (mode === "reimagine" || mode === "newsite") setIntent(mode);
     return () => {
       live = false;
     };

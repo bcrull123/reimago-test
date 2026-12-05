@@ -34,7 +34,7 @@ export type SiteBrand = {
   /** r61: the picture shown when the site's address is shared (a full https address, 1200 x 630). */
   shareImageUrl?: string;
   /** r62: an install's own words on the home page (bob.me speaks as Bob). Anything unset keeps the stock wording. */
-  copy?: { headline?: string; says?: string; steps?: string[] };
+  copy?: { headline?: string; says?: string; steps?: string[]; pitch?: string };
   /**
    * r44: "bold" turns the page itself into the brand color with black type and white cards (bob.me: yellow
    * page, black and white on top). Unset = the usual dark home with the color as an accent.
@@ -101,6 +101,9 @@ export const ONESITE_DEFAULTS = {
  *   HOUSE_HEADLINE       the home page's headline, in the install's own words (optional)
  *   HOUSE_SAYS           one line under it, shown with the tab picture as a small icon ("Bob says: …") (optional)
  *   HOUSE_STEPS          the three step names, separated by | (optional; all three or none)
+ *   HOUSE_PITCH          r74: the line in the middle of the header that links to /business, and after a | the
+ *                        smaller line under it ("Be your own Bob. Get a business like this.|You are in business
+ *                        in 5 minutes."). It replaces the two header links, which move to the footer (optional)
  *   HOUSE_SHARE_IMAGE_URL  full https:// address of the picture shown when the site is shared (1200 x 630; optional)
  *   HOUSE_ICON_URL       image for the browser tab, same rule (optional; else a square with the name's first letter)
  *   HOUSE_CONTACT_EMAIL  Contact link, footer and "become a reseller" replies (optional)
@@ -125,7 +128,8 @@ export function houseBrandFromEnv(env: Record<string, string | undefined>): Site
   const headline = clean(env.HOUSE_HEADLINE, 120);
   const says = clean(env.HOUSE_SAYS, 160);
   const steps = clean(env.HOUSE_STEPS, 200).split("|").map((t) => t.trim()).filter(Boolean).slice(0, 3);
-  const copy = headline || says || steps.length === 3 ? { ...(headline ? { headline } : {}), ...(says ? { says } : {}), ...(steps.length === 3 ? { steps } : {}) } : undefined;
+  const pitch = clean(env.HOUSE_PITCH, 160);
+  const copy = headline || says || pitch || steps.length === 3 ? { ...(headline ? { headline } : {}), ...(says ? { says } : {}), ...(pitch ? { pitch } : {}), ...(steps.length === 3 ? { steps } : {}) } : undefined;
   const contact = clean(env.HOUSE_CONTACT_EMAIL, 200);
   return {
     reseller: false,

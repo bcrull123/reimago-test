@@ -29,7 +29,10 @@ function account(mode: RegisterMode): { base: string; username: string; password
   if (mode === "off") return undefined;
   const username = env(mode === "sandbox" ? "OPENPROVIDER_SANDBOX_USERNAME" : "OPENPROVIDER_USERNAME") ?? "";
   const password = env(mode === "sandbox" ? "OPENPROVIDER_SANDBOX_PASSWORD" : "OPENPROVIDER_PASSWORD") ?? "";
-  return username && password ? { base: mode === "sandbox" ? SANDBOX : LIVE, username, password } : undefined;
+  // For tests on a developer's own machine only: the practice system may be swapped for a stand-in on 127.0.0.1.
+  const standIn = mode === "sandbox" ? (env("OPENPROVIDER_SANDBOX_BASE") ?? "") : "";
+  const base = mode === "sandbox" ? (/^http:\/\/127\.0\.0\.1:\d+(\/|$)/.test(standIn) ? standIn.replace(/\/+$/, "") : SANDBOX) : LIVE;
+  return username && password ? { base, username, password } : undefined;
 }
 
 export function registerReady(): { mode: RegisterMode; ready: boolean; why: string } {

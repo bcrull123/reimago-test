@@ -480,7 +480,7 @@ function OrderLink({ lookId }: { lookId: string }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch(`/order/api/config?look=${encodeURIComponent(lookId)}`)
+    fetch(`/portal/api/shop/config?look=${encodeURIComponent(lookId)}`, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((c: { open?: boolean; site?: unknown }) => live && setOpen(c.open === true && Boolean(c.site)))
       .catch(() => undefined);

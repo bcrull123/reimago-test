@@ -107,7 +107,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
       setError("");
       return;
     }
-    if (res.data.pick && !want) {
+    // r73 (Bob: "take existing customers to their control panel and have the same three options and the option
+    // to work on their site or sites"): signing in always lands on the list of sites, even when there is one.
+    if (!want && (res.data.pick || (res.data.sites?.length ?? 0) >= 1)) {
       setView("picker");
       setError("");
       return;
@@ -385,8 +387,8 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
         {view === "empty" ? (
           <div className="mx-auto max-w-lg rounded-xl border border-border bg-surface p-6" data-portal-empty>
             <h1 className="font-display text-3xl text-ink">No sites yet</h1>
-            <p className="mt-3 text-sm text-muted">Your account manager will connect your site. Creating an account does not automatically give access to previews or live sites, even if they were started with this email.</p>
-            {home?.account?.email ? <p className="mt-2 text-sm text-muted">Signed in as {home.account.email}.</p> : null}
+            <p className="mt-3 text-sm text-muted">{home?.account?.email ? `Signed in as ${home.account.email}. ` : ""}Sites you build with this email show up here.</p>
+            <StartSomething />
           </div>
         ) : null}
 
@@ -421,22 +423,34 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
         ) : null}
 
         {view === "picker" ? (
-          <div data-portal-picker className="mx-auto max-w-lg">
-            <h1 className="font-display text-3xl text-ink">Choose a site</h1>
-            <p className="mt-2 text-sm text-muted">This email has more than one site. Pick one to manage. You can switch later.</p>
+          <div data-portal-picker className="mx-auto max-w-2xl">
+            <h1 className="font-display text-3xl text-ink">Your sites</h1>
+            <p className="mt-2 text-sm text-muted">{home?.account?.email || home?.customer?.email ? `Signed in as ${home?.account?.email || home?.customer?.email}. ` : ""}Open a site to change it, or start something new.</p>
             <ul className="mt-5 space-y-2">
-              {(sites.length ? sites : home?.sites ?? []).map((s) => (
-                <li key={s.id}>
-                  <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="flex w-full items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 text-left hover:border-brand">
-                    <span>
-                      <span className="block font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
-                      <span className="block text-xs text-muted">{s.preview_only ? "Preview only — hosting has not been added yet" : s.host || "Ready to publish"}</span>
-                    </span>
-                    <span className="text-sm text-muted">Open →</span>
-                  </button>
-                </li>
-              ))}
+              {(sites.length ? sites : home?.sites ?? []).map((s) => {
+                const free = Boolean(s.live_domain) && typeof window !== "undefined" && s.live_domain.endsWith(`.${window.location.hostname.replace(/^www\./, "")}`);
+                return (
+                  <li key={s.id} className="rounded-xl border border-border bg-surface px-4 py-3" data-portal-site-row>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
+                        <span className="block text-xs text-muted">{!s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
+                      </span>
+                      <span className="flex flex-wrap items-center gap-2">
+                        {s.live_domain ? <a href={`https://${s.live_domain}/`} target="_blank" rel="noreferrer" className="rounded-md border border-border px-3 py-2 text-sm">View</a> : null}
+                        {free && s.made_site_id ? <a href={`/order?look=${s.made_site_id}`} className="rounded-md border border-border px-3 py-2 text-sm" data-portal-get-domain>Get its own domain</a> : null}
+                        {s.made_site_id ? (
+                          <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
+                        ) : (
+                          <a href="/" className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Build its site</a>
+                        )}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
+            <StartSomething />
           </div>
         ) : null}
 
@@ -448,9 +462,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   <p className="text-sm text-muted">{home.site?.preview_only ? "Preview only" : "Your live site"}</p>
                   <h1 className="font-display text-3xl text-ink">{home.site?.live_domain || home.customer.live_domain || home.customer.name}</h1>
                 </div>
-                {sites.length > 1 ? (
+                {sites.length >= 1 ? (
                   <button type="button" onClick={() => setView("picker")} data-portal-switch-site className="text-sm underline">
-                    Switch site
+                    ← Your sites
                   </button>
                 ) : null}
               </div>
@@ -621,6 +635,24 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           {main}
         </>
       )}
+    </div>
+  );
+}
+
+/** r73: the same three choices as the home page, from inside the control panel. */
+function StartSomething() {
+  const item = "flex flex-col items-center justify-center rounded-xl border-2 border-ink bg-surface px-3 py-3 text-center text-sm font-semibold text-ink hover:bg-ink hover:text-bg";
+  return (
+    <div className="mt-8" data-portal-start>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Start something new</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <a className={item} href="/?mode=reimagine#start" data-portal-start-reimagine>Reimagine My Site</a>
+        <a className={item} href="/order" data-portal-start-hosting>
+          Domain and Hosting
+          <span className="text-xs font-normal opacity-80">Build later</span>
+        </a>
+        <a className={item} href="/?mode=newsite#start" data-portal-start-new>Build a New Site</a>
+      </div>
     </div>
   );
 }
