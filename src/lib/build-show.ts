@@ -24,7 +24,7 @@ export function showPhotos(facts: Pick<SiteFacts, "images" | "logo"> | null | un
 }
 
 /** Short words from the site to drift along the bottom: its services, then its page titles. */
-export function showWords(facts: Pick<SiteFacts, "services" | "pages" | "name"> | null | undefined): string[] {
+export function showWords(facts: (Pick<SiteFacts, "services" | "pages" | "name"> & Partial<Pick<SiteFacts, "mode" | "tagline" | "notes" | "address">>) | null | undefined): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   const add = (raw: unknown) => {
@@ -41,5 +41,29 @@ export function showWords(facts: Pick<SiteFacts, "services" | "pages" | "name"> 
   };
   for (const s of facts?.services ?? []) add(s);
   for (const p of facts?.pages ?? []) add(p.title);
+  // r53: a brand-new site has no pages to read, so its ideas come from what the visitor just typed:
+  // the name, the place, and the short phrases in "what the business does" and the style notes.
+  if (facts?.mode === "create") {
+    if (facts.name && facts.name !== "New site") {
+      seen.delete(facts.name.toLowerCase());
+      out.unshift(facts.name.slice(0, 34));
+      seen.add(facts.name.toLowerCase());
+    }
+    add(facts.address?.replace(/\b[a-z]/g, (c) => c.toUpperCase()));
+    for (const phrase of ideaPhrases(`${facts.tagline ?? ""}. ${facts.notes ?? ""}`)) add(phrase);
+  }
   return out.slice(0, MAX_WORDS);
+}
+
+const FILLER = /\b(?:and|or|but|with|that|who|which|for|to|of|in|on|at|by|from|as|will|would|can|should|are|is|be|we|i|you|they|it|our|my|your|their|a|an|the|this|these|some|all|also|very|really|primarily|mostly|mainly|best|like|likes|offer|offers|build|builds|make|makes|have|has|want|wants|need|needs|attract|attracts|type|kind|stuff|things?|style|site|website)\b/gi;
+
+/** Short phrases worth showing from free text: what is left between the filler words ("study guides", "nursing students"). */
+export function ideaPhrases(text: string): string[] {
+  return String(text ?? "")
+    .replace(/\s+/g, " ")
+    .replace(FILLER, "|")
+    .split(/[|.,;:!?()"\n]+/)
+    .map((part) => part.trim().replace(/^[-–—\s]+|[-–—\s]+$/g, ""))
+    .filter((part) => part.length >= 4 && part.split(" ").length <= 4)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
 }

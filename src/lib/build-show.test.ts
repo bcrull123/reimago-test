@@ -20,6 +20,11 @@ describe("r48: what drifts across the build screen", () => {
     });
     assert.deepEqual(words, ["Brunch", "Catering", "Menu", "Private Dining"]);
     assert.deepEqual(showWords(undefined), []);
+    // r53: a brand-new site shows the ideas the visitor typed.
+    assert.deepEqual(
+      showWords({ mode: "create", name: "Nursing Study Builder", services: [], pages: [], address: "edmond, oklahoma", tagline: "We build the best study guides for nursing students and offer video training.", notes: "Style: Primarily a Pink site with cute nursing type stickers that will attract the nursing student that are girls and like girly nursing stuff" }),
+      ["Nursing Study Builder", "Edmond, Oklahoma", "Study guides", "Nursing students", "Video training", "Pink", "Cute nursing", "Stickers", "Nursing student", "Girls", "Girly nursing"],
+    );
     // r52: prices and page furniture stay out; banners and maps are not photos.
     assert.deepEqual(showWords({ name: "x", services: ["COYOTE CHICKEN SANDWICH 16", "reCAPTCHA", "Privacy Policy", "Latte $4.50"], pages: [] }), ["COYOTE CHICKEN SANDWICH", "Latte"]);
     assert.deepEqual(showPhotos({ logo: "", images: ["https://x.com/top-banner.png", "https://x.com/map.png", "https://x.com/staticmap?c=1", "https://x.com/blank.gif", "https://x.com/maple-pancakes.jpg"] }), ["https://x.com/maple-pancakes.jpg"]);

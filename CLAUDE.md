@@ -131,7 +131,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r52)
+## How the product works today (r53)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -156,6 +156,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 
 ## Open work, roughly in Bob's order
 
+0. **New sites: cards 1 and 2 ignore the style notes** (Bob, 4 Dec: "the first two are terrible", Claude's is
+   "really good"). Card 2 is always Dark Premium (`look-diversity.ts`, `site-improved.ts` `arrangeLooks`). Bob to
+   choose: make them follow the notes by rule, or have Claude design more of the cards (costs more per build).
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.
 2. Portal follow-ups: a reseller's own screen to add and manage their customers (Bob does it in the control panel
    today), and creating the portal customer automatically when a site is chosen.

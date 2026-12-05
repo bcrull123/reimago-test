@@ -51,6 +51,17 @@ export function BuildShow({ facts }: { facts: SiteFacts | null }) {
             ))}
           </div>
         </div>
+      ) : words.length >= 6 ? (
+        // r53: no photos to show (a brand-new site): the ideas drift along the top as well, the other way.
+        <div className="absolute inset-x-0 top-[7%] sm:top-[9%]" data-build-words-top>
+          <div className="build-band" style={{ animationDuration: `${Math.max(34, words.length * 6)}s` }}>
+            {looped([...words].reverse()).map((word, i) => (
+              <span key={`${word}-${i}`} className="build-word">
+                {word}
+              </span>
+            ))}
+          </div>
+        </div>
       ) : null}
       {words.length >= 3 ? (
         <div className="absolute inset-x-0 bottom-[6%] sm:bottom-[8%]" data-build-words>

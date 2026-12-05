@@ -1471,3 +1471,11 @@ Bob (4 Dec): "Why can't you test using my browser in chrome. I have bob.me up." 
 - Seen, not fixed: of Claude's three inner pages, Contact and Our Team were built and Menus was thrown out by a check ("it wrote its own header, nav or footer"). The owner's copy of the lead is "not set" on bob.me (`LEAD_NOTIFY_EMAIL` is empty).
 - Cost of the test: 2 builds (the second was the unwanted new round), Claude's page designed twice.
 - Tests: build-show test extended. Main group 619 pass; `tsc` still 21 old errors. The card-box fix is not yet tested with a real build.
+
+### Round 53: ideas on the build screen for a brand-new site
+
+Bob (4 Dec), after his daughter built a new site ("Nursing Study Builder", pink, cute nursing stickers) on bob.me: "It didn't show any ideas flowing across the screen. The first two are terrible. The Claude one is really good."
+
+- **Build show for new sites.** A new site has no pages or photos to read, so the bands had nothing. They now show what the visitor typed: the business name, the place, and the short phrases from "what the business does" and the style notes ("Study guides", "Nursing students", "Pink", "Stickers"). With no photos, the words drift along the top too, in the other direction.
+- **Not changed: cards 1 and 2 on a new site.** They are fixed designs made for redoing an existing site (card 1 copies the current site's brand; card 2 is always "Dark Premium", black and gold, whatever the notes say). For "pink and girly" that is the wrong answer twice. Waiting on Bob's choice of how new sites should fill those two cards.
+- Tests: build-show test extended. Main group 619 pass; `tsc` still 21 old errors. Not tested with a real build.
