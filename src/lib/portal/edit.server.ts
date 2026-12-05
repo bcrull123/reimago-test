@@ -133,7 +133,13 @@ export async function applyChange(customerId: string, requestId: string, text: s
     const say = async (text: string) => {
       await updateRequest(requestId, { summary: text.slice(0, 300) }).catch(() => undefined);
     };
-    const built = await builder.claudeEdit({ files: withUploads, wish, uploads, say });
+    // r79: the last few requests on this site go along, so "that didn't work" and "undo the link" make sense.
+    const earlier = (await listRequests(customerId, rec.id))
+      .filter((r) => r.id !== requestId && r.status !== "received")
+      .slice(0, 6)
+      .reverse()
+      .map((r) => ({ asked: r.text, outcome: r.status === "published" ? ("published" as const) : r.status === "preview" ? ("waiting" as const) : r.status === "failed" ? ("failed" as const) : ("undone" as const), said: r.summary || "" }));
+    const built = await builder.claudeEdit({ files: withUploads, wish, uploads, say, history: earlier });
     if (!built.ok) return built;
     const ver = await saveVersion(customerId, "preview", built.summary, built.files, undefined, rec.id);
     await updateRequest(requestId, { status: "preview", summary: built.summary, preview_version_id: ver.id, preview_path: built.previewPath });

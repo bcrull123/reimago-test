@@ -444,7 +444,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const now = new Date();
     const used_today = await countRequestsSince(customer.id, chicagoStart(now, "day"), site.id);
     const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"), site.id);
-    if (used_today >= (site.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: "You have reached today's change limit. Try again tomorrow." }, 429);
+    if (used_today >= (site.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: `You have made ${used_today} changes to this site today, which is the most we allow in one day. It opens up again tomorrow. Need more today? Reply to any email from us.` }, 429);
     if (used_month >= (site.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
     const rec = await saveRequest(customer.id, wish, site.id);
     for (const f of extraFiles) await saveRequestImage(rec.id, f.name, f.type, f.bytes);

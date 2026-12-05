@@ -138,18 +138,38 @@ export const EDIT_RULES = [
   "Write the way the site already writes. No emoji unless the site uses them.",
 ].join("\n");
 
-export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[], styles: PageInfo[] = []): { system: string; user: string } {
+export type Turn = { asked: string; outcome: "published" | "waiting" | "undone" | "failed"; said: string };
+
+/**
+ * r79: what was asked for on this site just before, oldest first, so a follow-up like "that didn't work" or
+ * "remove the link you just made" means something. "waiting" changes are already in the pages Claude is shown.
+ */
+export function historyNote(turns: Turn[]): string {
+  if (!turns.length) return "";
+  const word = { published: "done and published", waiting: "done, waiting to be published (already in the pages below)", undone: "the owner undid it (NOT in the pages below)", failed: "you could not do it (NOT in the pages below)" } as const;
+  return ["Earlier requests on this site, oldest first:", ...turns.slice(-6).map((t) => `- The owner asked: "${t.asked.slice(0, 220)}" → ${word[t.outcome]}${t.said ? `. You said: ${t.said.slice(0, 160)}` : ""}`), "The new request may refer to these."].join("\n");
+}
+
+export function rewritePrompt(wish: string, page: { path: string; html: string }, uploads: Upload[], history = ""): { system: string; user: string } {
+  const files = uploads.map((u) => `- ${u.name} (${u.kind}): use the address "${relHref(page.path, u.path)}"`).join("\n");
   return {
-    system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit"}. A change to the menu bar or footer is made on one page with all_pages edits, so list just the home page for it. If the request is unclear, pick the most likely meaning.`,
-    user: [`The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), styles.length ? `\nStyle sheets (list one in "pages" when the request is about colors, lettering or spacing across the site; a page's own <style> block is edited on that page):\n${styles.map((p) => `- ${p.path}`).join("\n")}` : "", uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
+    system: `${EDIT_RULES}\n\nYou are given one page's full HTML. Return the WHOLE page with the owner's change made and everything else exactly as it was: the same head, styles, scripts, menu bar and footer, character for character where nothing needs to change. Answer ONLY with JSON: {"html": "the complete page, starting with <!doctype html>", "note": "one short sentence to the owner about what changed"}. If the request does not apply to this page, return {"html": "", "note": "why"}.`,
+    user: [history, `The owner's request:\n${wish}`, files ? `\nUploaded files you may use on this page:\n${files}` : "", `\nThe page (${page.path}):\n${page.html}`].filter(Boolean).join("\n"),
   };
 }
 
-export function editPrompt(wish: string, page: { path: string; html: string }, uploads: Upload[], extra?: string): { system: string; user: string } {
+export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[], styles: PageInfo[] = [], history = ""): { system: string; user: string } {
+  return {
+    system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit"}. A change to the menu bar or footer is made on one page with all_pages edits, so list just the home page for it. If the request is unclear, pick the most likely meaning.`,
+    user: [history, `The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), styles.length ? `\nStyle sheets (list one in "pages" when the request is about colors, lettering or spacing across the site; a page's own <style> block is edited on that page):\n${styles.map((p) => `- ${p.path}`).join("\n")}` : "", uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
+  };
+}
+
+export function editPrompt(wish: string, page: { path: string; html: string }, uploads: Upload[], extra?: string, history = ""): { system: string; user: string } {
   const files = uploads.map((u) => `- ${u.name} (${u.kind}): use the address "${relHref(page.path, u.path)}"`).join("\n");
   return {
     system: `${EDIT_RULES}\n\nYou are given one page's full HTML. Answer ONLY with JSON: {"edits": [{"find": "an exact piece of the page's HTML, copied character for character, long enough to appear only once", "replace": "what goes in its place", "all_pages": true only when the same piece (menu bar, footer) should change on every page}], "note": "one short sentence to the owner about what changed on this page"}. Keep each find as small as it can be while still unique. To add something, find the element next to it and replace it with itself plus the new HTML. If nothing on this page needs to change, return {"edits": [], "note": ""}.`,
-    user: [`The owner's request:\n${wish}`, files ? `\nUploaded files you may use on this page:\n${files}` : "", extra ? `\n${extra}` : "", `\nThe page (${page.path}):\n${page.html}`].join("\n"),
+    user: [history, `The owner's request:\n${wish}`, files ? `\nUploaded files you may use on this page:\n${files}` : "", extra ? `\n${extra}` : "", `\nThe page (${page.path}):\n${page.html}`].filter(Boolean).join("\n"),
   };
 }
 

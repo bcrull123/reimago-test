@@ -12,8 +12,9 @@ export const CODE_MAX_ATTEMPTS = 5;
 export const SESSION_DAYS = 7;
 export const REQUEST_MAX_CHARS = 800;
 export const REQUEST_MAX_IMAGE_BYTES = 3_500_000;
-export const DEFAULT_DAILY_LIMIT = 10;
-export const DEFAULT_MONTHLY_LIMIT = 50;
+// r79: 10 a day ran out in half an hour of real use (Bob, 5 Dec). A request that could not be done is not counted.
+export const DEFAULT_DAILY_LIMIT = 40;
+export const DEFAULT_MONTHLY_LIMIT = 300;
 export const FORBIDDEN_REMOTE = [".htaccess", "cgi-bin", ".htpasswd"];
 
 /** "password" (default, r22) or "code" to re-enable the r20 email/SMS one-time code UI. */

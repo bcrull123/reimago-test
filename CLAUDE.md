@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r78)
+## How the product works today (r79)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -260,6 +260,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   with a backup of the old site made in its folder first.** rocketsalsa.com is his real live site: Claude does
   not publish to it; Bob presses Publish. Still to build for that: linking a chosen look to a site hosted
   elsewhere from the customer's side, and a full backup before the first publish.
+- **r79:** the builder is given the site's last six requests and their outcome (`historyNote`), rewrites a
+  whole page when small edits do not fit instead of failing, and asks quick-start questions inside the chat
+  (Bob: "shouldn't those show up in the actual chat"). Failed requests do not count against the limit; new sites
+  get 40 changes a day, 300 a month (rocketflier.com set to 100/500 by SQL). Not yet seen with the real Claude.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

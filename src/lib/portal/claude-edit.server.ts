@@ -4,7 +4,7 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, pageIndex, pageLabel, planPrompt, relHref, styleIndex, stylePrompt, type Edit, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
 export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string };
@@ -22,7 +22,8 @@ export async function builderAvailable(): Promise<boolean> {
   }
 }
 
-export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uploads: Upload[]; say: (text: string) => Promise<void> }): Promise<BuilderResult> {
+export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uploads: Upload[]; say: (text: string) => Promise<void>; history?: Turn[] }): Promise<BuilderResult> {
+  const history = historyNote(opts.history ?? []);
   const ai = await import("@/lib/ai-provider.server");
   const ask = async <T>(prompt: { system: string; user: string }, maxTokens: number, timeoutMs: number): Promise<T> =>
     ai.chatJson<T>({ provider: "claude", model: ai.claudeModel(), messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }], maxTokens, temperature: 0.2, timeoutMs, retry: false });
@@ -37,7 +38,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   await opts.say(`Reading your site (${pages.length} page${pages.length === 1 ? "" : "s"})`);
   let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown };
   try {
-    plan = await ask(planPrompt(opts.wish, pages, opts.uploads, styles), 700, 40_000);
+    plan = await ask(planPrompt(opts.wish, pages, opts.uploads, styles, history), 700, 40_000);
   } catch (error) {
     console.info(`[builder] plan failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
     return { ok: false, error: "I could not start on that just now. Please try again in a minute." };
@@ -47,6 +48,8 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   }
   const known = new Set(pages.map((p) => p.path));
   const targets = (Array.isArray(plan.pages) ? plan.pages : []).map(String).filter((p) => known.has(p) || styleSet.has(p)).slice(0, MAX_PAGES_PER_REQUEST);
+  // Nothing named and nothing refused: the home page is where to look.
+  if (!targets.length && !plan.new_page) targets.push("index.html");
   const summary = String(plan.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
   if (summary) await opts.say(summary);
 
@@ -113,7 +116,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
     const extra = newPage ? `A new page was just added at ${newPage}. From this page its address is "${relHref(path, newPage.replace(/index\.html$/, ""))}". Add a link to it in the menu bar with an all_pages edit, next to the other links and in the same style.` : undefined;
     let answer: { edits?: Edit[]; note?: string };
     try {
-      answer = await ask(editPrompt(opts.wish, { path, html: before }, opts.uploads, extra), 6000, 120_000);
+      answer = await ask(editPrompt(opts.wish, { path, html: before }, opts.uploads, extra, history), 6000, 120_000);
     } catch (error) {
       console.info(`[builder] edit of ${path} failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
       notes.push(`I could not change the ${pageLabel(path)} page this time.`);
@@ -143,6 +146,22 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
       console.info(`[builder] ${path}: refused, it tried to add ${result.refused}`);
       notes.push(`I left the ${pageLabel(path)} page alone: the change would have added ${result.refused}, which is not allowed on your site.`);
       continue;
+    }
+    // r79: small edits would not fit (Claude could not copy the piece exactly, or the change is too spread out).
+    // Rather than give up, the page is written out whole with the change made, and checked like a new page.
+    if (!result.applied && before.length <= 60_000) {
+      await opts.say(`Rewriting the ${pageLabel(path)} page`);
+      try {
+        const whole = await ask<{ html?: string; note?: string }>(rewritePrompt(opts.wish, { path, html: before }, opts.uploads, [history, extra].filter(Boolean).join("\n")), 16_000, 170_000);
+        const ok = whole.html ? acceptNewPage(String(whole.html), before) : { ok: false as const, why: "nothing to change" };
+        if (ok.ok && ok.html !== before) {
+          result = { html: ok.html, applied: 1, failed: [] };
+          if (whole.note) answer.note = String(whole.note);
+          edits = [];
+        } else if (!ok.ok) console.info(`[builder] ${path}: whole-page answer not used: ${ok.why}`);
+      } catch (error) {
+        console.info(`[builder] ${path}: whole-page try failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+      }
     }
     if (!result.applied) continue;
     files.set(path, htmlFile(path, result.html));

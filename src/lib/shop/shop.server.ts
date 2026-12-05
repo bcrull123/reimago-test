@@ -345,7 +345,7 @@ export async function fulfilOrder(id: string, origin: string): Promise<Order | u
 /** A portal site that lives on this install's own server: no SFTP login, changes are written to its folder. */
 const OWN_CIPHER = "own-hosting";
 function ownSite(lookId: string, domain: string) {
-  return { made_site_id: lookId, live_domain: domain, host: OWN_HOST, protocol: "sftp" as const, port: 22, username: "", web_root: "/", daily_limit: 10, monthly_limit: 50 };
+  return { made_site_id: lookId, live_domain: domain, host: OWN_HOST, protocol: "sftp" as const, port: 22, username: "", web_root: "/", daily_limit: 40, monthly_limit: 300 };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { acceptNewPage, applyEdits, newPagePath, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, historyNote, newPagePath, planPrompt, rewritePrompt, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
 
 const page = `<!doctype html><html><head><title>Ann's Bakery</title></head><body><nav><a href="./">Home</a></nav><main><h1>Fresh bread daily</h1><p>Open 7 to 3.</p><img src="media/a.jpg" alt=""></main><footer>Ann's</footer></body></html>`;
 const file = (path: string, html: string) => ({ path, type: "text/html", bytes: Buffer.from(html), sha256: "" });
@@ -41,5 +41,35 @@ describe("r74: the site builder's checks", () => {
     assert.equal(newPagePath("Lunch Menu", ["lunch-menu/index.html"]), undefined);
     assert.equal(newPagePath("!!!", []), undefined);
     assert.equal(newPagePath("media", []), undefined);
+  });
+});
+
+describe("r79: the builder remembers the last few requests", () => {
+  it("says nothing when there is no history", () => {
+    assert.equal(historyNote([]), "");
+  });
+  it("tells Claude what was asked and what became of it", () => {
+    const note = historyNote([
+      { asked: "Add a page called Fresh", outcome: "undone", said: "Added Fresh." },
+      { asked: "Remove the link you just made", outcome: "failed", said: "" },
+    ]);
+    assert.match(note, /Add a page called Fresh/);
+    assert.match(note, /owner undid it/);
+    assert.match(note, /could not do it/);
+    assert.ok(note.indexOf("Fresh") < note.indexOf("Remove the link"));
+  });
+  it("keeps only the last six, cut to length", () => {
+    const turns = Array.from({ length: 9 }, (_, i) => ({ asked: `ask ${i} ${"x".repeat(400)}`, outcome: "published" as const, said: "" }));
+    const note = historyNote(turns);
+    assert.ok(!note.includes("ask 2 "));
+    assert.ok(note.includes("ask 3 "));
+    assert.ok(note.length < 6 * 400);
+  });
+  it("puts the history in front of the request in every prompt", () => {
+    const h = historyNote([{ asked: "Make the header blue", outcome: "waiting", said: "Done." }]);
+    const page = { path: "index.html", html: "<!doctype html><html><body>hi</body></html>" };
+    for (const user of [planPrompt("undo that", [{ path: "index.html", title: "Home" }], [], [], h).user, editPrompt("undo that", page, [], undefined, h).user, rewritePrompt("undo that", page, [], h).user]) {
+      assert.ok(user.indexOf("Make the header blue") >= 0 && user.indexOf("Make the header blue") < user.indexOf("undo that"));
+    }
   });
 });

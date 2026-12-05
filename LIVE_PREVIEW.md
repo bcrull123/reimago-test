@@ -1840,3 +1840,28 @@ us… I am going to sign up rocketsalsa from inside my panel and add the FTP the
 
 Not built: copying a whole large site, putting a newly designed look onto a site hosted elsewhere from the
 customer's side (Bob's next test: Reimagine My Site for rocketsalsa.com, then publish it there).
+
+### Round 79 (5 Dec 2026): the builder remembers, does not give up, and asks its questions in the chat
+
+Bob tried "Add a new page called Fresh" with a picture on rocketflier.com and it did not go through; he also said
+the quick-start questions should "show up in the actual chat and not a new one".
+
+What was wrong: the site had reached its limit of 10 changes a day (failed tries counted), and four follow-ups such
+as "Remove the link you just made" had failed with "I could not find a safe way to make that change", because the
+builder had no memory of earlier requests and stopped when a small edit did not fit the page.
+
+- **Memory.** Each request now carries the last six requests on that site and what became of each (published,
+  waiting, undone, failed), so "undo that" or "that didn't work" means something (`historyNote`, `edit.server.ts`).
+- **No giving up.** When the exact find-and-replace edits do not fit, the builder rewrites that one page whole
+  (pages up to 60,000 characters) and the result passes the same safety checks as a new page. A plan that names
+  no page now means the home page.
+- **Questions in the chat.** A quick start is a conversation inside the message box: the question is a grey
+  bubble, the answer a black one. Choices are buttons under the question; typed answers go in the same message
+  box (button reads "Answer", or "Skip"). At the end the written request is in the box to read and send. The
+  separate question card is gone. "Never mind, start over" leaves it.
+- **Limits.** A failed request no longer counts. New sites allow 40 changes a day and 300 a month (was 10 and
+  100). When the limit is reached the box says so in plain words. rocketflier.com was raised to 100 and 500 by
+  hand on the server.
+
+Checked here with stand-ins (0 real builds): the Add a page conversation, a follow-up that needed the rewrite
+(history was passed), undo and publish. Not yet seen with the real Claude on bob.me.

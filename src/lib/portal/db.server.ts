@@ -652,8 +652,8 @@ export async function loadRequestImages(requestId: string): Promise<{ name: stri
 export async function countRequestsSince(customerId: string, sinceIso: string, siteId?: string): Promise<number> {
   const sql = await portalSql();
   const rows = siteId
-    ? await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where site_id = $1 and created_at >= $2`, [siteId, sinceIso])
-    : await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where customer_id = $1 and created_at >= $2`, [customerId, sinceIso]);
+    ? await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where site_id = $1 and created_at >= $2 and status <> 'failed'`, [siteId, sinceIso])
+    : await sql.query<{ n: number }>(`select count(*)::int as n from portal_requests where customer_id = $1 and created_at >= $2 and status <> 'failed'`, [customerId, sinceIso]);
   return Number(rows[0]?.n ?? 0);
 }
 
