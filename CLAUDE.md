@@ -236,6 +236,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   (`syncBuiltSites` only upgrades hosts now). Next for accounts: confirm email by link, forgot-password.
   Bob (5 Dec) allowed up to $5 of real Claude calls for Claude's own tests that night, and is signed in to
   bob.me/portal in his Chrome for testing. Uploads: SVG is refused on purpose (it can carry scripts).
+  **Checked live on bob.me with the real Claude (5 Dec, r74, 2 requests):** on rocketflier.com (practice name,
+  cafe501 look, login robert@crull.com) a one-line change took under 10 seconds and was published to
+  `/srv/sites/rocketflier.com`; "Add a Catering page" took about a minute and came back in the site's own design
+  with the menu bar updated (left waiting for Bob to review and publish). Not yet tried live: uploads, a
+  build-later site, a site moving to a bought name, the email check at checkout.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
