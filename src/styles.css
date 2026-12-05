@@ -582,3 +582,26 @@
   color: #111111;
   border-color: transparent;
 }
+
+/* r63 (Bob: "make both choices the same color and turn black when picked"): on the bold theme the two tabs on the
+   form's edge are white with black type; the picked one is black with white type. */
+[data-theme="bold"] [data-mode-choices] {
+  background: #fff;
+  border: 2px solid #141414;
+  box-shadow: 4px 4px 0 #141414;
+  backdrop-filter: none;
+}
+[data-theme="bold"] [data-mode-choices] [data-mode] {
+  background: #fff;
+  color: #141414;
+  box-shadow: none;
+  font-weight: 600;
+}
+[data-theme="bold"] [data-mode-choices] [data-mode]:hover {
+  background: #f1f1f1;
+  color: #141414;
+}
+[data-theme="bold"] [data-mode-choices] [data-mode][data-selected="true"] {
+  background: #141414;
+  color: #fff;
+}

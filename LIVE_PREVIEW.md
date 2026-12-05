@@ -1564,3 +1564,13 @@ Bob (4 Dec), on the branding list: "say two. That was just done when we had 3. J
 - For bob.me: headline "Type in your website. Bob shows you two better ones. Free."; under it small Bob and "Bob says: go on, type it in. It takes about three minutes."; steps "Tell Bob your site", "Bob builds two", "Pick one".
 - The tab picture is r61's small Bob (`HOUSE_ICON_URL=/bob-tab.svg`). The header keeps its black "B" square: the badge logo waits for Bob's sign-off, so `HOUSE_LOGO_URL` and the share picture are not set.
 - Tests: main group 630 pass; `tsc` still 21 old errors. Checked in a local browser.
+
+### Round 63: Bob by the name, "Pick one", and tabs that turn black
+
+Bob (4 Dec): "Let's put a Bob icon by the bob.me logo instead of the B. Make it a bit bigger. Change the text to say Type in your website or build a new one… Bob will build you two better ones for free. Then below that put a larger Bob that says Pick one pointing to the two choices. Make both choices the same color and turn black when picked."
+
+- **Header and footer:** the Bob badge replaces the black "B" (Bob asked for it, which is the sign-off the branding notes were waiting for), and a logo picture is shown a little larger on every install.
+- **Headline in two sizes:** a `|` in `HOUSE_HEADLINE` splits it: "Type in your website or build a new one." large, "Bob will build you two better ones for free." under it.
+- **"Pick one":** `HOUSE_SAYS` is now a speech bubble beside a larger Bob, with an arrow down to the two tabs on the form ("Reimagine My Site", "Build a New Site").
+- **The two tabs** (bold theme): both white with black type on a white pill with a black outline; the picked one is black with white type.
+- Tests: main group 630 pass; `tsc` still 21 old errors. Checked in a local browser.

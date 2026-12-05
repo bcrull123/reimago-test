@@ -948,14 +948,29 @@ export function HomePage() {
           <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-0 mx-auto h-[34rem] max-w-5xl rounded-full bg-[radial-gradient(closest-side,var(--night-glow),transparent)] opacity-60 blur-2xl" />
           <div className="relative mx-auto max-w-6xl px-4 pt-8 text-center sm:px-6 sm:pt-14">
             <h1 className="mx-auto max-w-5xl text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem]">
-              {pitch ? PITCH_HERO.title : brand.copy?.headline || "Reimagine Your Site in Minutes with AI"}
+              {pitch ? PITCH_HERO.title : (brand.copy?.headline || "Reimagine Your Site in Minutes with AI").split("|")[0]}
             </h1>
+            {/* r63: a second sentence after "|" in the install's headline sits under it, a size down. */}
+            {!pitch && brand.copy?.headline?.includes("|") ? (
+              <p className="mx-auto mt-3 max-w-4xl text-xl font-semibold leading-snug text-white sm:text-2xl" data-house-subhead>
+                {brand.copy.headline.split("|").slice(1).join(" ").trim()}
+              </p>
+            ) : null}
             {/* r62 (Bob: "a small Bob… just make it an icon then Bob says in the text, so not a redesign"). */}
             {!pitch && brand.copy?.says ? (
-              <p className="mx-auto mt-4 flex max-w-4xl items-center justify-center gap-2.5 text-[15px] font-medium leading-relaxed text-fg sm:text-[17px]" data-house-says>
-                {brand.iconUrl ? <img src={brand.iconUrl} alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg" /> : null}
-                <span>{brand.copy.says}</span>
-              </p>
+              // r63 (Bob: "a larger Bob that says Pick one pointing to the two choices"): the install's character
+              // with a speech bubble, and an arrow down to the two tabs on the form's edge.
+              <div className="mx-auto mt-6 flex w-max max-w-full flex-col items-center" data-house-says>
+                <div className="flex items-center gap-3">
+                  {brand.iconUrl ? <img src={brand.iconUrl} alt="" width={72} height={72} className="size-[4.5rem] shrink-0 rounded-2xl" /> : null}
+                  <span className="relative rounded-2xl border-2 border-[#141414] bg-white px-4 py-2 text-lg font-bold text-[#141414] shadow-[4px_4px_0_#141414] sm:text-xl" data-says-bubble>
+                    {brand.copy.says}
+                  </span>
+                </div>
+                <svg aria-hidden width="28" height="34" viewBox="0 0 28 34" className="mt-2 text-[#141414]" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2v28M4 20l10 11 10-11" />
+                </svg>
+              </div>
             ) : (
               <p className="mx-auto mt-4 max-w-4xl text-[15px] leading-relaxed text-muted sm:text-[17px]">
                 {pitch ? PITCH_HERO.lede : "Lower your website bill, update automatically, and get a fresh, high-converting design—all in one place."}
@@ -963,7 +978,7 @@ export function HomePage() {
             )}
             {pitch ? <WhiteLabelLine /> : null}
           </div>
-          <div className="relative mx-auto mt-12 w-full max-w-[52rem] px-4 sm:mt-14 sm:px-6">
+          <div className={`relative mx-auto w-full max-w-[52rem] px-4 sm:px-6 ${!pitch && brand.copy?.says ? "mt-9" : "mt-12 sm:mt-14"}`}>
             <form onSubmit={onSubmit} className="night-glass relative rounded-2xl px-4 pt-10 pb-5 text-left sm:px-6 sm:pt-11 sm:pb-6" data-hero-form>
               <div className="absolute left-1/2 top-0 z-10 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2">
                 <ModeChoices

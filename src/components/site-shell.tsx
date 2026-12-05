@@ -40,7 +40,7 @@ function HouseMark({ className = "size-8" }: { className?: string }) {
 /** The brand's mark: its uploaded logo, the house "R" on the master, or the site's initial in its own color. */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
   const brand = useBrand();
-  if (brand.logoUrl) return <img src={brand.logoUrl} alt="" width={120} height={36} className="h-8 w-auto max-h-9 max-w-[9rem] object-contain object-left sm:h-9" />;
+  if (brand.logoUrl) return <img src={brand.logoUrl} alt="" width={120} height={36} className="h-10 w-auto max-h-11 max-w-[9rem] object-contain object-left sm:h-11" />;
   if (isReimagoLook(brand)) return <HouseMark className={className} />;
   const initial = (brand.name.trim()[0] ?? "•").toUpperCase();
   return (

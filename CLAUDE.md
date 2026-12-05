@@ -69,6 +69,9 @@ Decisions Bob made on 4 Dec 2026 for this install:
   header and footer, badge alone as tab and app icon; direction B only for ads. **Bob has not signed off the logo:
   confirm before shipping.** r61 has the files and settings (`HOUSE_LOGO_URL=/bob-badge.svg`,
   `HOUSE_ICON_URL=/bob-tab.svg`, `HOUSE_SHARE_IMAGE_URL=https://bob.me/bob-og.png`), none set on the server yet.
+  **r63 (Bob asked for the Bob icon by the name, so the badge is signed off for the header):** `HOUSE_LOGO_URL=/bob-badge.svg`;
+  headline "Type in your website or build a new one.|Bob will build you two better ones for free."; `HOUSE_SAYS=Pick one`
+  as a speech bubble by a larger Bob with an arrow to the two tabs; tabs white, black when picked.
   **Bob then narrowed it (r62): "say two… just add the tab and the wording changes… a small Bob icon then
   'Bob says' in the text, so not a redesign."** Done with `HOUSE_HEADLINE`, `HOUSE_SAYS`, `HOUSE_STEPS`,
   `HOUSE_ICON_URL`. The header badge and share picture stay off until he signs off the logo. The rest of this
@@ -158,7 +161,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r62, live on bob.me since the evening of 4 Dec)
+## How the product works today (r63; r62 is live on bob.me)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
