@@ -54,8 +54,8 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
 - **Backups (4 Dec):** `engine-backup` runs nightly at 09:17 UTC from `/etc/cron.d/engine-backup`: a compressed
   copy in `/var/backups/engine` (7 kept) and a full copy into Neon project `bob-me-backup` (Bob's Neon account,
   robert@onesite.com; address in `BACKUP_DATABASE_URL`, pasted by Bob). First run verified: off-site copy ok,
-  8 tables. Log: `/var/log/engine-backup.log`. DigitalOcean's own server backups: the Enable box was left open
-  for Bob to pick daily ($14.40 a month) or weekly ($9.60); not on until he says.
+  8 tables. Log: `/var/log/engine-backup.log`. DigitalOcean's own daily server backups are on too
+  (Bob chose daily, $14.40 a month, 7 kept, window 6 to 10 pm Central), so the server is about $62.40 a month.
 - Resend (team "onesite"): bob.me added 4 Dec with sending and receiving on. DNS records given to Bob: TXT
   `resend._domainkey`, CNAME `rsend` and `send` to `*.forge.rmta.net`, TXT `_dmarc`, MX `@` to
   `receive.forge.rmta.net` priority 9. **Verified 4 Dec** (ready to send and receive).
