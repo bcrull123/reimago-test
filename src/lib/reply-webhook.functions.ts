@@ -134,6 +134,12 @@ export const logSubmit = createServerFn({ method: "POST" })
     if (relayed) return relayed.value as never;
     (await import("./env.server")).logKeyPresenceOnce();
     const what = `look ${data.id} “${data.look}” (mode=${data.mode})`;
+    // r52: an install that sends its own email never posts to Formcarry; say so, and leave the lead's record alone
+    // (this report used to overwrite "not used (own mail)" with "sent 200").
+    if (await (await import("./lead-mail.server")).ownLeadMail()) {
+      console.info(`[submit] Choose this look: ${what} → ${data.event === "choose" ? "sending our own email" : data.event === "sent" ? "own email sent" : data.event === "not-resent" ? "already sent for this look; not resent" : `own email FAILED ${data.status || "no status"}`}`);
+      return { ok: true };
+    }
     if (data.event === "choose") console.info(`[submit] Choose this look: ${what} → posting to Formcarry`);
     else if (data.event === "sent") console.info(`[submit] Formcarry ${what}: ${data.status || 200} sent`);
     else if (data.event === "not-resent") console.info(`[submit] Choose this look: ${what} → already sent for this look; not resent`);
