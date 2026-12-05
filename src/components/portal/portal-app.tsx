@@ -4,6 +4,7 @@ import { MarketingConsent, useConsentLabel } from "@/components/marketing-consen
 import { AccountPage } from "@/components/portal-shell/account-page";
 import { DnsPage } from "@/components/portal-shell/dns-page";
 import { BuilderBox } from "@/components/portal/builder-box";
+import { CodePopup } from "@/components/portal/code-popup";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -80,6 +81,37 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   /** r74: the change being made right now, with the steps reported so far; and the steps of the one just finished. */
   const [working, setWorking] = useState<{ id: string; steps: string[] } | null>(null);
   const [lastSteps, setLastSteps] = useState<string[]>([]);
+  /** r75: the "Enter code" popup, and whether this login's email has been confirmed yet. */
+  const [codePopup, setCodePopup] = useState<{ mode: "verify" | "reset"; email: string } | null>(null);
+  const [confirmed, setConfirmed] = useState<{ verified: boolean; email: string } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [forgot, setForgot] = useState(false);
+  // Asked once when someone is signed in and looking at their sites.
+  useEffect(() => {
+    if (!confirmed && (view === "picker" || view === "empty" || view === "home")) void refreshConfirmed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+  async function refreshConfirmed() {
+    const res = await call<{ verified?: boolean; email?: string }>("code/status");
+    if (res.ok) setConfirmed({ verified: res.data.verified === true, email: res.data.email ?? "" });
+  }
+  async function askForCode() {
+    if (!confirmed?.email) return;
+    setNotice("");
+    const res = await call<{ error?: string }>("code/send", { method: "POST", body: {} });
+    if (!res.ok) return setError(res.data.error ?? "We could not send a code just now.");
+    setCodePopup({ mode: "verify", email: confirmed.email });
+  }
+  async function sendForgot(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const address = email.trim().toLowerCase();
+    if (!address) return setError("Type your email address first.");
+    const res = await call<{ error?: string }>("forgot", { method: "POST", body: { email: address } });
+    if (!res.ok) return setError(res.data.error ?? "We could not send a code just now.");
+    setForgot(false);
+    setCodePopup({ mode: "reset", email: address });
+  }
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
   const [nextConfirm, setNextConfirm] = useState("");
@@ -221,7 +253,12 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     if (!res.ok) return setError(res.data.error ?? "Could not create the account.");
     setRegPassword("");
     setRegConfirm("");
+    const created = regEmail.trim().toLowerCase();
     await load();
+    // r75: a new login is asked to confirm its email straight away, in the popup. It can be closed and done later.
+    const sent = await call<{ error?: string }>("code/send", { method: "POST", body: {} });
+    setConfirmed({ verified: false, email: created });
+    if (sent.ok) setCodePopup({ mode: "verify", email: created });
   }
 
   async function saveNewPassword(event: FormEvent) {
@@ -337,7 +374,21 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           <div className="mx-auto w-full min-w-0 max-w-md space-y-6">
           {loginMode === "password" && view !== "code" ? (
             <>
-              <div className="rounded-xl border border-border bg-surface p-6" data-portal-login>
+              {forgot ? (
+                <form onSubmit={(e) => void sendForgot(e)} className="rounded-xl border-2 border-ink bg-surface p-6" data-portal-forgot-form>
+                  <h1 className="font-display text-2xl text-ink">Forgot your password?</h1>
+                  <p className="mt-2 text-sm text-muted">Type your email. We send a 6-digit code, you type it here and choose a new password.</p>
+                  <label className="mt-4 block text-sm font-medium">
+                    Email
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={field} autoComplete="email" data-portal-forgot-email />
+                  </label>
+                  <div className="mt-4 flex items-center gap-4">
+                    <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-forgot-send>Email me a code</button>
+                    <button type="button" onClick={() => setForgot(false)} className="text-sm underline">Cancel</button>
+                  </div>
+                </form>
+              ) : null}
+              <div className={`rounded-xl border border-border bg-surface p-6 ${forgot ? "hidden" : ""}`} data-portal-login>
                 <h1 className="font-display text-2xl text-ink">Sign in</h1>
                 <p className="mt-2 text-sm text-muted">Use the email and password for your account.</p>
                 <form onSubmit={(e) => void signInPassword(e)} className="mt-5 space-y-3">
@@ -348,6 +399,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   <label className="block text-sm font-medium">
                     Password
                     <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} data-portal-password className={field} autoComplete="current-password" />
+                    <button type="button" onClick={() => { setForgot(true); setError(""); }} className="mt-1.5 text-sm font-normal underline" data-portal-forgot>Forgot your password?</button>
                   </label>
                   <button type="submit" disabled={busy || !email || !password} data-portal-signin className="h-11 w-full rounded-md bg-brand text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
                     {busy ? "Signing in…" : "Sign in"}
@@ -434,6 +486,13 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "empty" ? (
           <div className="mx-auto max-w-lg rounded-xl border border-border bg-surface p-6" data-portal-empty>
+            {confirmed && !confirmed.verified ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-4 py-3" data-portal-confirm-banner>
+                <p className="text-sm text-fg"><strong>Confirm your email.</strong> Then every site you have built with {confirmed.email} shows up here.</p>
+                <button type="button" onClick={() => void askForCode()} className="h-10 rounded-md bg-ink px-4 text-sm font-semibold text-bg" data-portal-confirm-start>Email me a code</button>
+              </div>
+            ) : null}
+            {notice ? <p className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
             <h1 className="font-display text-3xl text-ink">No sites yet</h1>
             <p className="mt-3 text-sm text-muted">{home?.account?.email ? `Signed in as ${home.account.email}. ` : ""}Sites you build with this email show up here.</p>
             <StartSomething />
@@ -472,6 +531,13 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "picker" ? (
           <div data-portal-picker className="mx-auto max-w-2xl">
+            {confirmed && !confirmed.verified ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-4 py-3" data-portal-confirm-banner>
+                <p className="text-sm text-fg"><strong>Confirm your email.</strong> Then every site you have built with {confirmed.email} shows up here.</p>
+                <button type="button" onClick={() => void askForCode()} className="h-10 rounded-md bg-ink px-4 text-sm font-semibold text-bg" data-portal-confirm-start>Email me a code</button>
+              </div>
+            ) : null}
+            {notice ? <p className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
             <h1 className="font-display text-3xl text-ink">Your sites</h1>
             <p className="mt-2 text-sm text-muted">{home?.account?.email || home?.customer?.email ? `Signed in as ${home?.account?.email || home?.customer?.email}. ` : ""}Open a site to change it, or start something new.</p>
             <ul className="mt-5 space-y-2">
@@ -650,6 +716,21 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
   return (
     <div className="min-h-screen min-w-0 overflow-x-hidden bg-bg text-fg" data-portal-root data-portal-view={view} data-portal-page={page}>
+      {codePopup ? (
+        <CodePopup
+          mode={codePopup.mode}
+          email={codePopup.email}
+          onClose={() => setCodePopup(null)}
+          onDone={(info) => {
+            const was = codePopup.mode;
+            setCodePopup(null);
+            setConfirmed((c) => (c ? { ...c, verified: true } : c));
+            setPassword("");
+            setNotice(was === "reset" ? "Your new password is saved and you are signed in." : info.added ? `Your email is confirmed. ${info.added} site${info.added === 1 ? "" : "s"} you built ${info.added === 1 ? "was" : "were"} added below.` : "Your email is confirmed.");
+            void load().then(() => refreshConfirmed());
+          }}
+        />
+      ) : null}
       {signedIn ? (
         <PortalShell
           product={product}

@@ -1760,3 +1760,26 @@ a + that lets them upload files."
 Tested here against a stand-in for Claude and the registrar: two sites bought, one opened from the side menu, a
 change with a picture (steps shown, published, file on disk), then a new page (on disk, linked). Not yet run with
 the real Claude on bob.me.
+
+### Round 75: "Enter code". Six-digit email codes to confirm an email and to reset a password
+
+Bob (5 Dec): "Leave them on the site and have them enter a code like most other sites. Have a popup that says
+enter code. Make it 6 characters of numbers."
+
+- **The popup** (`portal/code-popup.tsx`): "Enter code", one box for six numbers (paste works, phones offer the
+  code from the message), Confirm, "Send a new code", and it can always be closed (×, Esc, "Not now").
+- **Confirming an email.** A first-time buyer gets a code as the order finishes and the popup opens on the
+  finished page. A login made in the control panel gets the same. Closed without confirming: a banner on "Your
+  sites" offers "Email me a code" any time. Once confirmed, the sites built under that email are listed
+  (`syncBuiltSites` now asks `emailVerified`): this is the safe version of what r74 switched off.
+- **Forgot your password?** on the sign-in page: type the email, a code is sent if it has a login (the answer
+  is the same either way), then the popup takes the code and a new password and signs them in. That also counts
+  as confirming the email.
+- Codes (`portal/email-code.server.ts`, table `portal_email_codes`, column `portal_accounts.email_verified_at`):
+  stored only as a keyed hash, good for 15 minutes, used once, dead after 5 wrong tries, at most 4 sent per
+  login in 15 minutes, a new one replaces the old. The email's subject starts with the code ("042 917 is your
+  bob.me code").
+
+Tested here with stand-ins for mail and the registrar: popup after a first purchase (wrong code refused, right
+code confirmed), forgot password (old password stops working, new one signs in), a login made in the control
+panel (popup closes, banner stays). Not yet tried on bob.me.

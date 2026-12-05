@@ -7,7 +7,7 @@ import {
   changePassword, clearedSessionCookie, clientIp, csrfOk, passwordLogin, portalLoginMode, portalSessionProblem,
   providersStatus, registerAccount, requestLoginCode, requestSecure, resolveActor, sessionFromRequest, verifyLoginCode,
 } from "./auth.server.ts";
-import { portalStoreProblem } from "./db.server.ts";
+import { portalStoreProblem, getAccountByEmail, updateAccountPassword } from "./db.server.ts";
 import {
   assertSiteOwner, countRequestsSince, getCustomer, getRequest, listRequests, listSites, listVersions, loadFile, primarySite, saveRequest,
   saveRequestImage, updateRequest, writeAudit,
@@ -78,6 +78,17 @@ async function siteHome(customer: CustomerPublic, site: SitePublic) {
     versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
     requests: requests.map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
   };
+}
+
+const codeHits = new Map<string, number[]>();
+/** A small in-memory limit for the code routes: true when `key` has been used more than `max` times in the window. */
+function codeLimited(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const list = (codeHits.get(key) ?? []).filter((t) => now - t < windowMs);
+  list.push(now);
+  codeHits.set(key, list);
+  if (codeHits.size > 5000) codeHits.clear();
+  return list.length > max;
 }
 
 export async function handlePortalApi(request: Request, splat: string): Promise<Response> {
@@ -166,6 +177,40 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true, must_change_password: result.mustChange }, 200, [result.cookie]);
   }
 
+  // r75: forgot my password. A six-digit code goes to the email if it has a login; the answer is the same either
+  // way, so this cannot be used to find out who has an account. The code plus a new password signs them in.
+  if (route === "forgot" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const email = String(body.email ?? "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Type the email address you sign in with." }, 400);
+    if (codeLimited(`forgot:${clientIp(request)}`, 8, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const account = await getAccountByEmail(email, await (await import("./owner.server.ts")).portalOwner());
+    if (account && !account.disabled) await (await import("./email-code.server.ts")).sendCode({ accountId: account.id, email: account.email, purpose: "reset" }).catch(() => undefined);
+    return json({ ok: true });
+  }
+  if (route === "reset" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const password = typeof body.password === "string" ? body.password : "";
+    if (codeLimited(`reset:${clientIp(request)}`, 12, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const { passwordProblem } = await import("./password.ts");
+    const weak = passwordProblem(password);
+    if (weak) return json({ error: weak }, 400);
+    if (password !== body.confirm) return json({ error: "The two passwords do not match." }, 400);
+    const account = await getAccountByEmail(email, await (await import("./owner.server.ts")).portalOwner());
+    const codes = await import("./email-code.server.ts");
+    const checked = account && !account.disabled ? await codes.checkCode({ accountId: account.id, purpose: "reset", code: body.code }) : { ok: false as const, error: "That is not the code we sent. Check the newest email and try again." };
+    if (!checked.ok || !account) return json({ error: checked.ok ? "Try again." : checked.error }, 400);
+    const { hashPassword } = await import("@/lib/admin-password");
+    await updateAccountPassword(account.id, await hashPassword(password));
+    await codes.markVerified(account.id);
+    const auth = await import("./auth.server.ts");
+    return json({ ok: true }, 200, [auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), requestSecure(request))]);
+  }
+
   if (route === "logout" && method === "POST") {
     const session = sessionFromRequest(request);
     if (session.ok) await writeAudit(session.customerId || "", "customer", "logout", "").catch(() => undefined);
@@ -187,6 +232,32 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       return json({ error: "Please choose a new password before continuing.", must_change_password: true }, 403);
     }
     return handlePortalShellApi(request, route, method, actor);
+  }
+
+  // r75: prove the email is theirs with a six-digit code, typed into a popup without leaving the site.
+  if (route === "code/status" && method === "GET") {
+    return json({ verified: actor.accountId ? await (await import("./email-code.server.ts")).emailVerified(actor.accountId) : true, email: actor.email });
+  }
+  if (route === "code/send" && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    const sent = await (await import("./email-code.server.ts")).sendCode({ accountId: actor.accountId, email: actor.email, purpose: "verify" });
+    return sent.ok ? json({ ok: true }) : json({ error: sent.error }, 429);
+  }
+  if (route === "code/verify" && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    if (codeLimited(`verify:${actor.accountId}`, 15, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const codes = await import("./email-code.server.ts");
+    const checked = await codes.checkCode({ accountId: actor.accountId, purpose: "verify", code: body.code });
+    if (!checked.ok) return json({ error: checked.error }, 400);
+    await codes.markVerified(actor.accountId);
+    let added = 0;
+    try {
+      added = await (await import("@/lib/shop/shop.server")).syncBuiltSites(actor.email, await (await import("./owner.server.ts")).portalOwner());
+    } catch {
+      /* the list is extended at their next visit */
+    }
+    return json({ ok: true, added });
   }
 
   if (route === "password" && method === "POST") {

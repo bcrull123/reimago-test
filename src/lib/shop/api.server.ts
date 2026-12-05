@@ -154,17 +154,23 @@ export async function handleOrderApi(request: Request, splat: string, me?: Shopp
       const placed = await shop.placeOrder({ lookId, domain, buyer: buyerIn, password: fresh ? password : "", payment: "test card" });
       if (!placed.ok) return json({ error: placed.error }, 400, cookies);
       const done = await shop.fulfilOrder(placed.order.id, originOf(request));
+      let codeSent = false;
       // A first-time buyer is signed in to their new control panel straight away.
       if (fresh && done?.progress.login) {
         try {
           const account = await portal.getAccountByEmail(email);
           const auth = await import("../portal/auth.server.ts");
-          if (account && !auth.portalSessionProblem()) cookies.push(auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), secure));
+          if (account && !auth.portalSessionProblem()) {
+            cookies.push(auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), secure));
+            // r75: and a six-digit code is on its way, for the popup on the finished page.
+            const sent = await (await import("../portal/email-code.server.ts")).sendCode({ accountId: account.id, email: account.email, purpose: "verify" }).catch(() => ({ ok: false }));
+            codeSent = sent.ok === true;
+          }
         } catch {
           /* they can sign in by hand */
         }
       }
-      return json({ ok: true, order: shop.orderForBuyer(done ?? placed.order) }, 200, cookies);
+      return json({ ok: true, order: shop.orderForBuyer(done ?? placed.order), confirm_email: codeSent ? email : undefined }, 200, cookies);
     }
 
     // r74: "Get a business like this". Someone who wants their own storefront leaves their details; they arrive

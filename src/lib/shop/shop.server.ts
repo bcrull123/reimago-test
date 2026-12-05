@@ -372,8 +372,9 @@ export async function syncBuiltSites(emailInput: string, owner = "house"): Promi
   // SAFETY (r74): nothing more is attached by email alone. A login can be made for any address without proving
   // the inbox is theirs (the portal's own "create account", or a checkout), so listing every site built under an
   // email would hand those sites to whoever registered that email first. Until an email is confirmed by a link
-  // sent to it, a site reaches a control panel only through its own order. PORTAL_ATTACH_BY_EMAIL=1 is for tests.
-  if (process.env.PORTAL_ATTACH_BY_EMAIL !== "1") return 0;
+  // sent to it, a site reaches a control panel only through its own order.
+  // r75: an email is proven when its owner typed in a six-digit code we sent to it. Only then is the list extended.
+  if (process.env.PORTAL_ATTACH_BY_EMAIL !== "1" && !(await (await import("../portal/email-code.server.ts")).emailVerified(account.id).catch(() => false))) return 0;
   const sql = await db();
   const leads = (await sql.query("select picks from leads where lower(email) = $1 order by created_at desc limit 50", [email]).catch(() => [])) as { picks: unknown }[];
   const looks = [...new Set(leads.flatMap((l) => parse<{ look_id?: string }[]>(l.picks, []).map((p) => String(p.look_id ?? ""))).filter((id) => /^[a-f0-9]{16}$/.test(id)))];

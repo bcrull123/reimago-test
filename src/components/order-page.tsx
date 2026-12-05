@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { SiteShell } from "@/components/site-shell";
+import { CodePopup } from "@/components/portal/code-popup";
 import { cardDigits, dollars, formatCard, formatExpiry, formatPhone, passwordMatch } from "@/lib/shop/pricing";
 
 /**
@@ -48,6 +49,8 @@ export function OrderPage({ lookId }: { lookId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  const [codeFor, setCodeFor] = useState("");
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
   /** Does the typed email already have a login (asked when they leave the email box). */
   const [known, setKnown] = useState(false);
   async function checkEmail(value: string) {
@@ -116,13 +119,15 @@ export function OrderPage({ lookId }: { lookId: string }) {
         headers: { "content-type": "application/json", "x-rmg-order": "1", "x-rmg-portal": "1" },
         body: JSON.stringify({ look_id: lookId, domain: quote.domain, buyer, password, confirm, agree, total: quote.total, card_digest: await sha256Hex(digits) }),
       });
-      const data = (await res.json()) as { ok?: boolean; order?: Done; error?: string; total?: number };
+      const data = (await res.json()) as { ok?: boolean; order?: Done; error?: string; total?: number; confirm_email?: string };
       if (!res.ok || !data.order) {
         setError(data.error ?? "The order did not go through. Nothing was charged.");
         if ((data as { needs_password?: boolean }).needs_password) setKnown(true);
         if (res.status === 409) void check();
       } else {
         setDone(data.order);
+        // r75: a first-time buyer confirms their email here, in a popup, without leaving the page.
+        if (data.confirm_email) setCodeFor(data.confirm_email);
         setCard("");
         setPassword("");
         setConfirm("");
@@ -146,6 +151,17 @@ export function OrderPage({ lookId }: { lookId: string }) {
   return (
     <SiteShell>
       <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" data-order-page>
+        {codeFor ? (
+          <CodePopup
+            mode="verify"
+            email={codeFor}
+            onClose={() => setCodeFor("")}
+            onDone={() => {
+              setCodeFor("");
+              setEmailConfirmed(true);
+            }}
+          />
+        ) : null}
         <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">{later ? "Domain and hosting" : "Your own domain"}</p>
         <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">{done ? "Thank you. Your order is in." : later ? "Get your domain and hosting. Build later." : `Put ${siteName} on your own name.`}</h1>
         <p className={`mt-4 text-base leading-relaxed text-muted ${done ? "hidden" : ""}`}>
@@ -172,6 +188,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
               <li>{done.progress.login ? "✓" : "…"} Your control panel login is ready</li>
               <li>{done.progress.emailed ? "✓" : "…"} A confirmation is in your email</li>
             </ul>
+            {emailConfirmed ? <p className="mt-3 rounded-md bg-emerald-100 px-3 py-2 text-sm" data-order-confirmed>✓ Your email is confirmed.</p> : null}
             {done.status === "done" ? (
               <p className="mt-4 text-base">
                 A brand-new name can take from a few minutes to a few hours to start working everywhere. Then it is at{" "}

@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r74)
+## How the product works today (r75)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -241,6 +241,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   `/srv/sites/rocketflier.com`; "Add a Catering page" took about a minute and came back in the site's own design
   with the menu bar updated (left waiting for Bob to review and publish). Not yet tried live: uploads, a
   build-later site, a site moving to a bought name, the email check at checkout.
+- **r75 (email codes; Bob 5 Dec: "have them enter a code like most other sites… a popup… 6 characters of
+  numbers"):** `portal/email-code*.ts` and `components/portal/code-popup.tsx`. A six-digit code confirms an
+  email (after a first purchase, after making a login, or from the banner on "Your sites") and resets a
+  forgotten password from the sign-in page. A confirmed email gets its built sites listed (`emailVerified`
+  gates `syncBuiltSites`). Bob's own login (robert@crull.com) is not confirmed yet: the banner will show.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
