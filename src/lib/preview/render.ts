@@ -351,7 +351,7 @@ function customDocument(
 <link rel="stylesheet" href="${escapeHtml(fonts)}">
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;overflow-x:hidden}img,svg{max-width:100%}body{font-family:var(--font-body);background:var(--background);color:var(--text)}
 ${paletteVars(site.palette, custom.fonts)}
-.logo{display:inline-block}.logo img{display:block;height:46px;width:auto;max-width:200px;object-fit:contain}.logo.multiply img{mix-blend-mode:multiply}.logo.knockout-white img{filter:brightness(0) invert(1)}.logo.knockout-black img{filter:brightness(0)}.logo.plate{background:var(--plate);padding:7px 14px;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 18px -8px rgba(0,0,0,.35)}.logo.plate img{height:36px;max-width:180px}.wordmark{font-family:var(--font-heading);font-weight:700;font-size:1.3rem;letter-spacing:-.01em}
+.logo{display:inline-block}.logo img{display:block;height:clamp(54px,5.4vw,78px);width:auto;max-width:min(280px,46vw);object-fit:contain}.logo.multiply img{mix-blend-mode:multiply}.logo.knockout-white img{filter:brightness(0) invert(1)}.logo.knockout-black img{filter:brightness(0)}.logo.plate{background:var(--plate);padding:7px 14px;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 18px -8px rgba(0,0,0,.35)}.logo.plate img{height:36px;max-width:180px}.wordmark{font-family:var(--font-heading);font-weight:700;font-size:1.3rem;letter-spacing:-.01em}
 </style>
 <style>${css}</style>
 ${site.design?.tune ? `<style>${customTuneCss(site.design.tune)}</style>` : ""}

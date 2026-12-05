@@ -1597,3 +1597,11 @@ Bob (4 Dec): "We need a better cartoon bubble. We can work on that later. Let's 
 - On the bold theme the two modes are two separate buttons with a gap between them (each white with a black outline and a hard shadow; the picked one black), not one pill with a sliding highlight.
 - Where an install has a "says" line, two arrows run from it, one to each button.
 - The speech bubble is unchanged; a better one is for later.
+
+### Round 67: a bigger logo on the designed pages
+
+Bob (4 Dec), on cafe501.com's two designs ("This is really good"): "The only thing I didn't like on the build was the logo was pretty small."
+
+- On the from-scratch pages the business's logo was a fixed 46 pixels tall. It is now 54 to 78 pixels tall depending on screen width (a round or square mark like Cafe 501's gets the most out of that), and a wide logo may be up to 280 pixels across.
+- Applies to new builds and to previews already made (they are drawn when opened). A site already put live keeps its files until it is chosen or put live again.
+- Main group 630 pass. Not checked with a real build.
