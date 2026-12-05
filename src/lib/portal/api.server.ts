@@ -260,6 +260,65 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true, added });
   }
 
+  // r78: a site the customer hosts somewhere else. First its name is added to their list; then, on the site's
+  // own page, its server details ("Edit FTP"). Only for a login whose email is confirmed.
+  if ((route === "sites/add" || /^sites\/[a-z0-9]{8,32}\/ftp$/.test(route)) && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    if (!(await (await import("./email-code.server.ts")).emailVerified(actor.accountId))) return json({ error: "Confirm your email first (Your sites → Email me a code)." }, 403);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const own = await import("./own-sites.ts");
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    const owner = await (await import("./owner.server.ts")).portalOwner();
+    if (route === "sites/add") {
+      const domain = own.cleanSiteDomain(body.domain);
+      if (!domain) return json({ error: "Type the site's address, like yourbusiness.com." }, 400);
+      let mine = actor.customerId ? await getCustomer(actor.customerId) : undefined;
+      if (mine?.sites.some((x) => x.live_domain === domain)) return json({ error: "That site is already in your list." }, 409);
+      if ((mine?.sites.length ?? 0) >= 25) return json({ error: "That is a lot of sites. Reply to any email from us and we will make room." }, 400);
+      const blank = { made_site_id: "", live_domain: domain, host: "", protocol: "sftp" as const, port: 22, username: "", web_root: "/public_html", daily_limit: DEFAULT_DAILY_LIMIT, monthly_limit: DEFAULT_MONTHLY_LIMIT };
+      const db = await import("./db.server.ts");
+      if (!mine) {
+        await db.createCustomer({ name: actor.name || actor.email, email: actor.email, phone: "", ...blank }, "", owner);
+        mine = await db.getCustomerByEmail(actor.email, owner);
+        if (mine) await db.linkAccount(actor.accountId, mine.id);
+      } else {
+        await db.createSite(mine.id, blank, "");
+        mine = await getCustomer(mine.id);
+      }
+      const made = mine?.sites.find((x) => x.live_domain === domain);
+      if (!mine || !made) return json({ error: "The site could not be added. Try again." }, 500);
+      await writeAudit(mine.id, "customer", "site.add", made.id, domain, made.id);
+      return json({ ok: true, site_id: made.id });
+    }
+    const siteId = route.split("/")[1]!;
+    if (!actor.customerId) return json({ error: "That site is not on this account." }, 404);
+    const mySite = await assertSiteOwner(siteId, actor.customerId);
+    if (!mySite) return json({ error: "That site is not on this account." }, 404);
+    if (mySite.host === OWN_HOST) return json({ error: "This site is on our hosting, so it needs no server details." }, 400);
+    if (codeLimited(`ftp:${actor.accountId}`, 10, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const typed = own.cleanFtp(body);
+    if (!typed.ok) return json({ error: typed.error }, 400);
+    const { credKeyProblem } = await import("./auth.server.ts");
+    const { credKeyFrom, encryptSecret } = await import("./crypto.ts");
+    const key = credKeyProblem() ? undefined : credKeyFrom(process.env.SITE_CRED_KEY ?? "");
+    if (!key) return json({ error: "Server details cannot be stored on this site yet. Tell us and we will switch it on." }, 503);
+    const pub = await import("./publish.server.ts");
+    const tried = await pub.tryServer(typed.data);
+    if (!tried.ok) return json({ error: tried.error }, 400);
+    const db = await import("./db.server.ts");
+    await db.updateSite(mySite.id, { made_site_id: mySite.made_site_id, live_domain: mySite.live_domain, host: typed.data.host, protocol: "sftp", port: typed.data.port, username: typed.data.username, web_root: typed.data.web_root, daily_limit: mySite.daily_limit, monthly_limit: mySite.monthly_limit }, encryptSecret(typed.data.password, key));
+    await writeAudit(actor.customerId, "customer", "site.ftp", mySite.id, "", mySite.id);
+    // The site's files as they are now become the starting point, unless it already has one.
+    let copied = 0;
+    let note = "";
+    if (!(await db.latestVersion(actor.customerId, undefined, mySite.id))) {
+      const got = await pub.importFromHost(actor.customerId, undefined, mySite.id);
+      if (got.ok) copied = got.files;
+      else note = got.error;
+    }
+    return json({ ok: true, found: tried.entries.length, copied, note });
+  }
+
   if (route === "password" && method === "POST") {
     if (!actor.accountId) return json({ error: "Password changes are for registered accounts." }, 400);
     const body = (await request.json().catch(() => ({}))) as { current?: unknown; next?: unknown; confirm?: unknown };
@@ -314,7 +373,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (qSite) {
       const site = await assertSiteOwner(qSite, customer.id);
       if (!site) return json({ error: "That site is not on this account." }, 404);
-      return json({ ...(await siteHome(customer, site)), empty: false, must_change_password: actor.mustChange });
+      return json({ ...(await siteHome(customer, site)), sites: sites.map(publicSite), empty: false, must_change_password: actor.mustChange });
     }
     if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: sites.map(publicSite), empty: false, must_change_password: actor.mustChange });
     return json({

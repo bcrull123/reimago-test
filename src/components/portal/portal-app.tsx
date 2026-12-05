@@ -5,10 +5,11 @@ import { AccountPage } from "@/components/portal-shell/account-page";
 import { DnsPage } from "@/components/portal-shell/dns-page";
 import { BuilderBox } from "@/components/portal/builder-box";
 import { CodePopup } from "@/components/portal/code-popup";
+import { FtpPanel } from "@/components/portal/ftp-panel";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number };
+type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number; port: number; username: string; web_root: string; has_password: boolean };
 
 type Home = {
   customer: { id: string; name: string; email: string; phone: string; live_domain: string; daily_limit: number; monthly_limit: number };
@@ -86,6 +87,39 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [confirmed, setConfirmed] = useState<{ verified: boolean; email: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [forgot, setForgot] = useState(false);
+  /** r78: the "Edit FTP" panel on a site hosted elsewhere, and the "add a site hosted elsewhere" box. */
+  const [ftpOpen, setFtpOpen] = useState(false);
+  const [addDomain, setAddDomain] = useState("");
+  const [adding, setAdding] = useState(false);
+  async function addElsewhere(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const res = await call<{ ok?: boolean; error?: string; site_id?: string }>("sites/add", { method: "POST", body: { domain: addDomain } });
+    if (!res.ok || !res.data.site_id) return setError(res.data.error ?? "That site could not be added.");
+    setAddDomain("");
+    setAdding(false);
+    setNotice("");
+    await load(res.data.site_id);
+  }
+  const addElsewhereBox = (
+    <div className="mt-6 rounded-xl border border-dashed border-border px-4 py-4" data-portal-add-elsewhere>
+      {adding ? (
+        <form onSubmit={(e) => void addElsewhere(e)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="block flex-1 text-sm font-medium text-ink">
+            The site's address
+            <input value={addDomain} onChange={(e) => setAddDomain(e.target.value)} required placeholder="yourbusiness.com" autoCapitalize="none" spellCheck={false} className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" data-portal-add-domain />
+          </label>
+          <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-add-save>Add it</button>
+          <button type="button" onClick={() => setAdding(false)} className="h-11 text-sm underline">Cancel</button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-fg"><strong>Have a site hosted somewhere else?</strong> Add it here and change it the same way. You will need its SFTP login.</p>
+          <button type="button" onClick={() => { setAdding(true); setError(""); }} className="h-10 rounded-md border-2 border-ink px-4 text-sm font-semibold text-ink" data-portal-add-start>Add a site I host elsewhere</button>
+        </div>
+      )}
+    </div>
+  );
   // Asked once when someone is signed in and looking at their sites.
   useEffect(() => {
     if (!confirmed && (view === "picker" || view === "empty" || view === "home")) void refreshConfirmed();
@@ -534,6 +568,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             <h1 className="font-display text-3xl text-ink">No sites yet</h1>
             <p className="mt-3 text-sm text-muted">{home?.account?.email ? `Signed in as ${home.account.email}. ` : ""}Sites you build with this email show up here.</p>
             <StartSomething />
+            {addElsewhereBox}
           </div>
         ) : null}
 
@@ -586,7 +621,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
-                        <span className="block text-xs text-muted">{!s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
+                        <span className="block text-xs text-muted">{s.host && s.host !== "this-server" ? "Hosted elsewhere" : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Needs its server details." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         {s.live_domain ? <a href={`https://${s.live_domain}/`} target="_blank" rel="noreferrer" className="rounded-md border border-border px-3 py-2 text-sm">View</a> : null}
@@ -595,7 +630,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                           <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
                         ) : (
                           <>
-                            <a href="/" className="rounded-md border border-border px-3 py-2 text-sm">Build a full site</a>
+                            {s.host === "this-server" ? <a href="/" className="rounded-md border border-border px-3 py-2 text-sm">Build a full site</a> : null}
                             <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this page</button>
                           </>
                         )}
@@ -606,6 +641,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               })}
             </ul>
             <StartSomething />
+            {addElsewhereBox}
           </div>
         ) : null}
 
@@ -617,13 +653,40 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   <p className="text-sm text-muted">{home.site?.preview_only ? "Preview only" : "Your live site"}</p>
                   <h1 className="font-display text-3xl text-ink">{home.site?.live_domain || home.customer.live_domain || home.customer.name}</h1>
                 </div>
-                {sites.length >= 1 ? (
-                  <button type="button" onClick={() => setView("picker")} data-portal-switch-site className="text-sm underline">
-                    ← Your sites
-                  </button>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-3">
+                  {/* r78 (Bob: "Edit FTP should be a button on the site bar… only for those [who] don't host with us"). */}
+                  {home.site && home.site.host !== "this-server" ? (
+                    <button type="button" onClick={() => setFtpOpen((o) => !o)} data-portal-edit-ftp className="h-9 rounded-full bg-[#141414] px-4 text-sm font-semibold text-white">
+                      Edit FTP
+                    </button>
+                  ) : null}
+                  {sites.length >= 1 ? (
+                    <button type="button" onClick={() => setView("picker")} data-portal-switch-site className="text-sm underline">
+                      ← Your sites
+                    </button>
+                  ) : null}
+                </div>
               </div>
-              {home.site?.preview_only ? (
+              {home.site && home.site.host !== "this-server" && (ftpOpen || !home.site.host) ? (
+                <FtpPanel
+                  key={home.site.id}
+                  siteId={home.site.id}
+                  domain={home.site.live_domain}
+                  host={home.site.host}
+                  port={home.site.port}
+                  username={home.site.username}
+                  webRoot={home.site.web_root}
+                  hasPassword={home.site.has_password}
+                  onClose={() => setFtpOpen(false)}
+                  onSaved={(message) => {
+                    setFtpOpen(false);
+                    setNotice(message);
+                    void load(home.site!.id);
+                  }}
+                />
+              ) : null}
+              {notice && view === "home" ? <p className="mt-3 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
+              {home.site?.preview_only && home.site.host ? (
                 <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-portal-preview-only>
                   This site is preview only until hosting details are added. You can review previews here, but publishing and rollback are off.
                 </p>

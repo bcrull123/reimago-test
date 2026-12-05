@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r77)
+## How the product works today (r78)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -250,6 +250,16 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   "Revert back" drops the unpublished ones. **Deploy rule tightened (Claude restarted the server at 7:07 am on
   5 Dec while Bob was using the builder): the deploy command must refuse to run when the log shows builder,
   order or build activity in the last few minutes, not just print it.**
+- **r77:** history on both builder screens; "Undo last change" (each waiting change keeps its own preview);
+  eight quick-start pills above the message box that ask questions and write the request (`portal/guides.ts`);
+  the builder can edit style sheets.
+- **r78:** a customer with a confirmed email can add a site hosted elsewhere and give its SFTP details with
+  **Edit FTP** on the site bar (`own-sites*.ts`, `ftp-panel.tsx`); customer-named servers are checked to be
+  public on every connection. **Bob's plan (5 Dec): add rocketsalsa.com to his own login (robert@crull.com) and
+  type its SFTP login himself; then run Reimagine My Site on it and put the new design on the existing site,
+  with a backup of the old site made in its folder first.** rocketsalsa.com is his real live site: Claude does
+  not publish to it; Bob presses Publish. Still to build for that: linking a chosen look to a site hosted
+  elsewhere from the customer's side, and a full backup before the first publish.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

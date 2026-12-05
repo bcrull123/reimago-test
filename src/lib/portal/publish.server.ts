@@ -35,8 +35,12 @@ async function openTarget(site: { host: string; port: number; username: string; 
   }
   const target = hostingOf(site);
   if ("error" in target) return { error: target.error };
+  // r78: the server's name is looked up and checked every time (a customer can type it now), and the connection
+  // goes to the address that passed the check.
+  const where = await (await import("./own-sites.server.ts")).publicIp(target.host);
+  if (!where.ok) return { error: where.error };
   try {
-    return { fs: await connectSftp(target), root: site.web_root || "/public_html", opened: true };
+    return { fs: await connectSftp({ ...target, host: where.ip }), root: site.web_root || "/public_html", opened: true };
   } catch {
     return { error: "Could not connect to the host over SFTP." };
   }
@@ -47,7 +51,9 @@ export async function testCustomerConnection(customerId: string, passwordOverrid
   if (!site || site.customer_id !== customerId) return { ok: false, error: "No such site." };
   const target = hostingOf(site, passwordOverride);
   if ("error" in target) return { ok: false, error: target.error };
-  return testConnection(target);
+  const where = await (await import("./own-sites.server.ts")).publicIp(target.host);
+  if (!where.ok) return { ok: false, error: where.error };
+  return testConnection({ ...target, host: where.ip });
 }
 
 
@@ -195,3 +201,10 @@ export async function importFromHost(customerId: string, fs?: RemoteFs, siteId?:
 }
 
 export { memoryFs, filesByPath };
+
+/** r78: try server details a customer just typed, before anything is saved. Lists the folder to prove they work. */
+export async function tryServer(input: { host: string; port: number; username: string; password: string; web_root: string }): Promise<{ ok: true; entries: string[] } | { ok: false; error: string }> {
+  const where = await (await import("./own-sites.server.ts")).publicIp(input.host);
+  if (!where.ok) return { ok: false, error: where.error };
+  return testConnection({ host: where.ip, port: input.port, username: input.username, password: input.password, webRoot: input.web_root } as HostingTarget);
+}

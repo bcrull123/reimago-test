@@ -1819,3 +1819,24 @@ rounded ends… Change Style… do you want to change the logo yes or no… Basi
 - The builder can now change **style sheets** (`styleIndex`, `stylePrompt`): colors and lettering are changed
   where they are defined. A sheet may not gain `@import`, a file from another website, or script-like CSS.
 - **Sign out** is also directly under Account in the side menu (it could sit off the bottom of a short window).
+
+### Round 78: a site hosted somewhere else, and "Edit FTP"
+
+Bob (5 Dec): "Add FTP data… a button on the site bar when you pick a site, only for those [who] don't host with
+us… I am going to sign up rocketsalsa from inside my panel and add the FTP there."
+
+- **Your sites → "Add a site I host elsewhere"**: type the site's address and it joins the list. Only for a
+  login whose email is confirmed.
+- **Edit FTP** on that site's bar (never on a site we host): server, port, username, password and folder. The
+  details are tried before they are saved (the folder is listed), the password is stored encrypted
+  (`SITE_CRED_KEY`) and never shown again, and the site's files as they are become the starting point (the
+  existing import: up to 80 files and 8 MB). Nothing on the site changes until Publish; publishing backs up what
+  it replaces first, as the portal already did for SFTP sites.
+- It is **SFTP**. Plain FTP is not supported.
+- **The server a customer names is checked on every connection** (`own-sites.ts`, `own-sites.server.ts`): the
+  name is looked up, every address must be on the public internet and not this server, and the connection goes
+  to the address that passed. Without this the form could be used to reach machines only this server can.
+- The portal's answer for one chosen site now includes the list of sites (the side menu and "← Your sites" need it).
+
+Not built: copying a whole large site, putting a newly designed look onto a site hosted elsewhere from the
+customer's side (Bob's next test: Reimagine My Site for rocketsalsa.com, then publish it there).
