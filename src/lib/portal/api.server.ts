@@ -53,6 +53,12 @@ function publicSite(s: SitePublic) {
     made_site_id: s.made_site_id,
     live_domain: s.live_domain,
     host: s.host,
+    // r90 (Bob: "Is the username and password supposed to be blank when you click on Edit FTP"): the owner sees
+    // the server, port, username and folder they saved. The password is never sent back, only whether one is saved.
+    port: s.port,
+    username: s.username,
+    web_root: s.web_root,
+    has_password: s.has_password,
     preview_only: s.preview_only,
     daily_limit: s.daily_limit || DEFAULT_DAILY_LIMIT,
     monthly_limit: s.monthly_limit || DEFAULT_MONTHLY_LIMIT,
@@ -463,17 +469,21 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (!mySite) return json({ error: "That site is not on this account." }, 404);
     if (mySite.host === OWN_HOST) return json({ error: "This site is on our hosting, so it needs no server details." }, 400);
     if (codeLimited(`ftp:${actor.accountId}`, 10, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
-    const typed = own.cleanFtp(body);
+    const typed = own.cleanFtp(body, mySite.has_password);
     if (!typed.ok) return json({ error: typed.error }, 400);
     const { credKeyProblem } = await import("./auth.server.ts");
     const { credKeyFrom, encryptSecret } = await import("./crypto.ts");
     const key = credKeyProblem() ? undefined : credKeyFrom(process.env.SITE_CRED_KEY ?? "");
     if (!key) return json({ error: "Server details cannot be stored on this site yet. Tell us and we will switch it on." }, 503);
     const pub = await import("./publish.server.ts");
-    const tried = await pub.tryServer(typed.data);
+    // Password left empty with one already saved: the saved one is tried and kept. It never leaves the server.
+    const { decryptSecret } = await import("./crypto.ts");
+    const saved = typed.keep ? decryptSecret(mySite.password_cipher, key) ?? "" : "";
+    if (typed.keep && !saved) return json({ error: "Type the password for the server." }, 400);
+    const tried = await pub.tryServer(typed.keep ? { ...typed.data, password: saved } : typed.data);
     if (!tried.ok) return json({ error: tried.error }, 400);
     const db = await import("./db.server.ts");
-    await db.updateSite(mySite.id, { made_site_id: mySite.made_site_id, live_domain: mySite.live_domain, host: typed.data.host, protocol: "sftp", port: typed.data.port, username: typed.data.username, web_root: typed.data.web_root, daily_limit: mySite.daily_limit, monthly_limit: mySite.monthly_limit }, encryptSecret(typed.data.password, key));
+    await db.updateSite(mySite.id, { made_site_id: mySite.made_site_id, live_domain: mySite.live_domain, host: typed.data.host, protocol: "sftp", port: typed.data.port, username: typed.data.username, web_root: typed.data.web_root, daily_limit: mySite.daily_limit, monthly_limit: mySite.monthly_limit }, typed.keep ? undefined : encryptSecret(typed.data.password, key));
     await writeAudit(actor.customerId, "customer", "site.ftp", mySite.id, "", mySite.id);
     // The site's files as they are now become the starting point, unless it already has one.
     let copied = 0;

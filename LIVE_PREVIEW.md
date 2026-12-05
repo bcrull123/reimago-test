@@ -2074,3 +2074,15 @@ Checked here with stand-ins (0 real builds): the frame opens with the address an
 or footer, its calls carry the pass, a forged pass is refused, calls without a pass are untouched; pass and
 ledger in tests. **Not seen: a real build inside the frame, or what it really costs.** Work the builder finishes
 after a call has answered is not charged.
+
+### Round 90 (5 Dec 2026): Edit FTP shows what is saved
+
+Bob opened Edit FTP on rocketsalsa.com: the server and folder were filled in but Username and Password were
+empty. "Is the username and password supposed to be blank?" The username should not have been: the page was
+never sent it.
+
+- The owner's own site details now include the port, username and folder (`publicSite`), so the form opens with
+  them filled in.
+- The password is never sent back to the browser. When one is saved the box reads "Saved. Leave empty to keep
+  it", and saving with it empty tries and keeps the stored one (`cleanFtp(body, keepSaved)`); typing a new one
+  replaces it.

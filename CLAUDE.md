@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r89)
+## How the product works today (r90)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -319,6 +319,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   `gas` request middleware in `src/start.ts` meters and charges at the markup. The front page stays free for
   visitors. Bob says "gas" and "fill up" for tokens; use his words in the portal. Edit FTP is on the sites list
   rows. Not yet seen with a real build; the $4.00 estimate is a guess until the first real run.
+- **r90:** Edit FTP opens with the saved server, port, username and folder; the password is never sent to the
+  browser ("Saved. Leave empty to keep it").
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

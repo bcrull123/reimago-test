@@ -32,7 +32,8 @@ export function privateAddress(ip: string): boolean {
 export type FtpInput = { host: string; port: number; username: string; password: string; web_root: string };
 
 /** The typed server details, tidied, or what is wrong with them in words. */
-export function cleanFtp(body: Record<string, unknown>): { ok: true; data: FtpInput } | { ok: false; error: string } {
+/** r90: `keepSaved` lets the password be left empty when one is already stored: the saved one is kept and used. */
+export function cleanFtp(body: Record<string, unknown>, keepSaved = false): { ok: true; data: FtpInput; keep?: boolean } | { ok: false; error: string } {
   const host = String(body.host ?? "").trim().toLowerCase().replace(/^s?ftp:\/\//, "").replace(/[/:].*$/, "");
   if (!/^(?=.{4,120}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host) && !/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return { ok: false, error: "Type the server name your host gave you, like sftp.yourhost.com." };
   const port = Number(body.port ?? 22) || 22;
@@ -40,9 +41,10 @@ export function cleanFtp(body: Record<string, unknown>): { ok: true; data: FtpIn
   const username = String(body.username ?? "").trim().slice(0, 80);
   if (!username) return { ok: false, error: "Type the username for the server." };
   const password = typeof body.password === "string" ? body.password : "";
-  if (!password || password.length > 200) return { ok: false, error: "Type the password for the server." };
+  const keep = keepSaved && !password;
+  if ((!password && !keep) || password.length > 200) return { ok: false, error: "Type the password for the server." };
   let web_root = String(body.web_root ?? "").trim() || "/public_html";
   if (!web_root.startsWith("/")) web_root = `/${web_root}`;
   if (web_root.includes("..") || web_root.length > 200) return { ok: false, error: "The folder should look like /public_html." };
-  return { ok: true, data: { host, port, username, password, web_root: web_root.replace(/\/+$/, "") || "/" } };
+  return { ok: true, keep, data: { host, port, username, password, web_root: web_root.replace(/\/+$/, "") || "/" } };
 }
