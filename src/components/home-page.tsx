@@ -23,7 +23,7 @@ import { newLeadId } from "@/lib/leads";
 import { captureAttribution } from "@/lib/attribution";
 import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
 import { LivePreview } from "@/components/live-preview";
-import { CardEditBox, LooksPicker } from "@/components/looks-picker";
+import { LooksPicker } from "@/components/looks-picker";
 import type { LookInfo, PreviewInfo, SiteFacts } from "@/lib/preview/types";
 import type { ReimagineOk } from "@/lib/reimagine-types";
 
@@ -830,12 +830,6 @@ export function HomePage() {
   }
 
   /** "Change something" in the preview bar: the focused look's own box, right under the bar. */
-  function goToRefine() {
-    const input = document.querySelector<HTMLInputElement>("[data-preview-edit] [data-card-edit-text]");
-    input?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => input?.focus({ preventScroll: true }), 400);
-  }
-
   /** "Want 3 brand-new looks? Start over": back to the home form; the URL, email and note are still filled in. */
   function startOver() {
     document.getElementById("start")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1198,19 +1192,8 @@ export function HomePage() {
                           onChoose: () => void chooseLook(focused),
                           disabled: retrying || working || (focused.id === chosenLook && leadSent),
                           chosen: focused.id === chosenLook,
-                          onChangeRequest: facts ? goToRefine : undefined,
-                          // The same per-look box as on the card, with the full-size rendering.
-                          editBox:
-                            facts ? (
-                              <CardEditBox
-                                key={`preview-box-${focused.id}`}
-                                look={focused}
-                                where="preview"
-                                disabled={refining || retrying || working || feedback.length >= MAX_FEEDBACK}
-                                working={editingId === focused.id}
-                                onSubmit={(text) => void refineLooks(text, focused)}
-                              />
-                            ) : undefined,
+                          // r49 (Bob: "the change something is supposed to be in each individual card"): the change
+                          // box lives only in each card. The bar above the preview is for choosing.
                         }}
                       />
                     );

@@ -1432,3 +1432,10 @@ Bob (4 Dec), after his first real builds on bob.me: the build screen "went white
 - **Control panel colors.** The panel's color tokens are worked out on its own wrapper, so its buttons use the install's color, not the stock orange. On the bold theme the side menu is black with the brand color marking the current section.
 - Not done: replies arriving in the control panel (the inbound half). Not tested with a real send from this machine (no network): the first real "Choose this look" on bob.me is the test.
 - Tests: `src/lib/lead-mail.test.ts` (5), `src/lib/build-show.test.ts` (2). Main group 619 pass; `tsc` still 21 old errors. Build screen, folded box and control panel checked in a local browser with stand-in data.
+
+### Round 49: the change box lives only in each card
+
+Bob (4 Dec), on r48: "The change something is supposed to be in each individual card."
+
+- The bar above the big preview is for choosing only: its "Change something" link and the second "What would you change?" box are gone. Each card keeps its own box, which was always there. (r48 had folded the second box behind the link; that was the wrong fix.)
+- `LivePreview` still accepts a change link and box for any other caller; the home page no longer passes them.
