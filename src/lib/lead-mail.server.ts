@@ -59,6 +59,16 @@ export async function sendOwnLeadMail(args: { to: string; lookId?: string; field
     pictureUrl: args.pictureUrl,
     changeRequests: args.changeRequests,
   };
+  // r70: where this install sells domains and hosting itself, the email says where to order one for this site.
+  try {
+    if (args.lookId && !(await import("./reseller/context.server.ts")).currentSite()) {
+      const shop = await import("./shop/shop.server.ts");
+      const base = (await import("./hosting/hosted.server.ts")).baseDomain();
+      if (base && (await shop.shopOpen()).open) input.orderUrl = `https://${base}/order?look=${args.lookId}`;
+    }
+  } catch {
+    /* the email goes without the order line */
+  }
   const hello = await greeting(input);
   // r51: the homepage picture goes inside the message, so it shows without "images are blocked". If the mail
   // service refuses a message with a picture inside, the same email is sent once more with the picture as a link.

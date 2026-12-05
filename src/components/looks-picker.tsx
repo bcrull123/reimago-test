@@ -247,6 +247,7 @@ export function LooksPicker({
           <div>
             <h2 className="text-2xl font-bold leading-tight text-ink sm:text-3xl" data-sent-heading={replyOk ? "email" : "shortly"}>{replyOk ? "Sent! Check your email." : "Got it! We'll email you shortly."}</h2>
             <p className="mt-1 text-sm text-muted sm:text-base">{replyOk ? "Your chosen look is built below, and a picture of it is on its way." : "Your chosen look is built below. Our team has your request, and the email with a picture of it follows shortly."}</p>
+            {chosen ? <OrderLink lookId={chosen} /> : null}
           </div>
         </div>
       ) : (
@@ -471,5 +472,26 @@ export function LooksPicker({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** r70: after a look is chosen, the way to put it on the visitor's own domain. Shown only where ordering is open. */
+function OrderLink({ lookId }: { lookId: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`/order/api/config?look=${encodeURIComponent(lookId)}`)
+      .then((r) => r.json())
+      .then((c: { open?: boolean; site?: unknown }) => live && setOpen(c.open === true && Boolean(c.site)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [lookId]);
+  if (!open) return null;
+  return (
+    <a href={`/order?look=${lookId}`} className="mt-3 inline-flex h-11 items-center rounded-md bg-black px-5 text-sm font-bold text-white" data-order-link>
+      Put it on your own domain
+    </a>
   );
 }

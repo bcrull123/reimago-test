@@ -265,6 +265,32 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
   }
 
   // r58: sites hosted on this install's own server (put a chosen look live on a domain, take it down).
+  // r70: the shop. Prices Bob sets, and the orders with each step that was done.
+  if (route === "shop" || route.startsWith("shop/")) {
+    try {
+      const shop = await import("@/lib/shop/shop.server");
+      if (route === "shop" && method === "GET") {
+        const open = await shop.shopOpen();
+        return json({ prices: await shop.getPrices(), orders: await shop.listOrders(100), open });
+      }
+      if (route === "shop/prices" && method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        return json({ ok: true, prices: await shop.setPrices(body) });
+      }
+      const retry = route.match(/^shop\/orders\/([a-f0-9]{16})\/retry$/);
+      if (retry && method === "POST") {
+        const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0]!.trim();
+        const order = await shop.fulfilOrder(retry[1]!, host ? `https://${host}` : new URL(request.url).origin);
+        if (!order) return json({ error: "No such order." }, 404);
+        return json({ ok: true, order });
+      }
+      return json({ error: "Not found." }, 404);
+    } catch (error) {
+      console.error(`[shop] admin ${route}: ${error instanceof Error ? error.message.slice(0, 200) : "error"}`);
+      return json({ error: "The shop could not be read. Is the database reachable?" }, 500);
+    }
+  }
+
   if (route === "hosting" || route.startsWith("hosting/")) {
     try {
       const hosting = await import("@/lib/hosting/hosted.server");

@@ -117,3 +117,22 @@ export function privacyRefused(code: unknown, text: string): boolean {
   if (code === 19010) return true;
   return /\bwpp\b|whois privacy|private whois|could not get openprovider customer/i.test(text);
 }
+
+/** "Example.COM" as the zone's name ("example.com"), or "" when it is not a domain we can split. */
+export function cleanZoneName(domain: string): string {
+  const parts = splitForOpenprovider(domain);
+  return parts ? `${parts.name}.${parts.extension}` : "";
+}
+
+/**
+ * What to change on an existing zone so the name and its www point at `serverIp`: other A records on those two
+ * names are removed, missing ones added. Undefined when the zone already says exactly that.
+ */
+export function zoneChange(zone: string, records: { name?: unknown; type?: unknown; value?: unknown; ttl?: unknown }[], serverIp: string): Record<string, unknown> | undefined {
+  const mine = records.filter((r) => String(r.type).toUpperCase() === "A" && [zone, `www.${zone}`].includes(String(r.name).toLowerCase()));
+  const short = (full: string) => (full.toLowerCase() === zone ? "" : "www");
+  const remove = mine.filter((r) => String(r.value) !== serverIp).map((r) => ({ type: "A", name: short(String(r.name)), value: String(r.value), ttl: Number(r.ttl) || 900 }));
+  const add = ["", "www"].filter((n) => !mine.some((r) => short(String(r.name)) === n && String(r.value) === serverIp)).map((name) => ({ type: "A", name, value: serverIp, ttl: 900 }));
+  if (!add.length && !remove.length) return undefined;
+  return { name: zone, records: { ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) } };
+}

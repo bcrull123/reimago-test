@@ -1635,3 +1635,33 @@ Changes:
   that used to fill the line (`reasonText`).
 
 Not changed yet: each attempt still creates a new customer record at the registrar.
+
+### Round 70: the shop. Order a domain and hosting, pay (test card), and the engine does the rest
+
+Bob (4 Dec, late): "Build the entire domain registration process… into the forms… mark up any domain 2X for now
+with a control panel in the admin panel that lets me set pricing… hosting $99 a year and that will be a credit
+against API calls on site maintenance. We will mark up all API calls 3X [on] estimated token cost."
+
+- **Prices** (`src/lib/shop/pricing.ts`, stored in `shop_settings`): domain markup 2, hosting $99 a year, AI
+  markup 3. Control panel → **Orders and prices** changes them. A name is never sold below cost. The AI credit is
+  only a stored number so far: nothing draws it down yet.
+- **Order page** `/order?look=<id>`: check a name (availability and price from the same registrar system that
+  will register it), the owner's details, a control-panel password, pay. Reached from a new "Put it on your own
+  domain" button after a look is chosen and from a line in the "you chose a look" email, both only where
+  ordering is open. Endings sold: com, net, org, me, co, io, info, biz (`SHOP_ENDINGS` changes the list; Bob
+  signed those contracts on the real account). Premium names are refused.
+- **Payment** is a slot. `PAYMENT_MODE=test` takes exactly the test card 1234 5678 4321 8765: the browser sends
+  only the card's SHA-256, so a real number typed by mistake never reaches the server. A test payment cannot buy
+  a real name: with `OPENPROVIDER_REGISTER=live` the checkout stays closed until a real processor exists.
+- **After payment** (`fulfilOrder` in `shop.server.ts`, table `shop_orders`): register in the buyer's name →
+  point the name and www at this server → put the look's files on it → make the portal customer, site and login
+  (the password chosen at checkout; its hash is cleared from the order afterwards) → email the confirmation.
+  Each step is written on the order. Control panel → Orders and prices shows them, and **Try again** runs only
+  what is left.
+- Registrar fixes found in practice: registering with Openprovider's name servers already makes the zone, so
+  creating one failed ("A zone already exists", code 805). `pointDomain` now reads the zone and adds or replaces
+  the two A records, and only creates a zone when there is none. A retry reuses the buyer's handle instead of
+  adding a second record. Availability is asked of the practice system in practice mode (`domainAvailable`).
+
+Not built yet: PayPal or another real processor, renewals and reminders, drawing AI use against the credit,
+customers changing a hosted site from the portal and seeing it go live, the same for a reseller's customers.

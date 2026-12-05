@@ -1,0 +1,240 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { SiteShell } from "@/components/site-shell";
+import { cardDigits, dollars } from "@/lib/shop/pricing";
+
+/**
+ * Round 70 — /order: put a finished site on the buyer's own domain. One page: find a name, see the price (the
+ * name plus a year of hosting), give the details the domain is registered under, choose a control-panel password,
+ * pay. In test mode the only card that works is the test card, and its number never leaves the browser (only its
+ * SHA-256 is sent).
+ */
+type Config = { open: boolean; why: string; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
+type Quote = { domain: string; available: boolean; reason?: string; domain_price?: number; hosting_price?: number; total?: number };
+type Done = { id: string; domain: string; status: string; total: number; practice: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
+
+const field = "mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-base text-black";
+const label = "block text-sm font-medium text-ink";
+
+async function sha256Hex(text: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function Card({ title, children, n }: { title: string; children: ReactNode; n: number }) {
+  return (
+    <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6" data-order-section={n}>
+      <h2 className="flex items-center gap-3 text-lg font-semibold text-ink">
+        <span className="inline-flex size-7 items-center justify-center rounded-full bg-ink text-sm font-bold text-bg">{n}</span>
+        {title}
+      </h2>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+export function OrderPage({ lookId }: { lookId: string }) {
+  const [config, setConfig] = useState<Config | null>(null);
+  const [name, setName] = useState("");
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [quoteError, setQuoteError] = useState("");
+  const [buyer, setBuyer] = useState({ firstName: "", lastName: "", company: "", email: "", street: "", city: "", state: "", zip: "", country: "US", phone: "" });
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [card, setCard] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<Done | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/order/api/config?look=${encodeURIComponent(lookId)}`)
+      .then((r) => r.json())
+      .then((c: Config) => live && setConfig(c))
+      .catch(() => live && setConfig({ open: false, why: "We could not load this page. Try again in a moment." }));
+    return () => {
+      live = false;
+    };
+  }, [lookId]);
+
+  async function check(event?: FormEvent) {
+    event?.preventDefault();
+    const typed = name.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (!typed) return;
+    const full = typed.includes(".") ? typed : `${typed}.com`;
+    setName(full);
+    setChecking(true);
+    setQuoteError("");
+    setQuote(null);
+    try {
+      const res = await fetch(`/order/api/quote?domain=${encodeURIComponent(full)}`);
+      const data = (await res.json()) as Quote & { error?: string };
+      if (!res.ok) setQuoteError(data.error ?? "We could not check that name.");
+      else setQuote(data);
+    } catch {
+      setQuoteError("We could not check that name. Try again in a moment.");
+    }
+    setChecking(false);
+  }
+
+  async function pay(event: FormEvent) {
+    event.preventDefault();
+    if (!quote?.available || busy) return;
+    setError("");
+    if (password.length < 10) return setError("Choose a password of at least 10 characters for your control panel.");
+    if (password !== confirm) return setError("The two passwords do not match.");
+    if (!agree) return setError("Tick the box to agree to the terms.");
+    const digits = cardDigits(card);
+    if (digits.length < 12) return setError("Type the card number.");
+    setBusy(true);
+    try {
+      const res = await fetch("/order/api/place", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rmg-order": "1" },
+        body: JSON.stringify({ look_id: lookId, domain: quote.domain, buyer, password, confirm, agree, total: quote.total, card_digest: await sha256Hex(digits) }),
+      });
+      const data = (await res.json()) as { ok?: boolean; order?: Done; error?: string; total?: number };
+      if (!res.ok || !data.order) {
+        setError(data.error ?? "The order did not go through. Nothing was charged.");
+        if (res.status === 409) void check();
+      } else {
+        setDone(data.order);
+        setCard("");
+        setPassword("");
+        setConfirm("");
+        window.scrollTo({ top: 0 });
+      }
+    } catch {
+      setError("We could not reach the server. Nothing was charged. Try again.");
+    }
+    setBusy(false);
+  }
+
+  const set = (key: keyof typeof buyer) => (e: { target: { value: string } }) => setBuyer((b) => ({ ...b, [key]: e.target.value }));
+  const siteName = config?.site?.name || "your site";
+
+  return (
+    <SiteShell>
+      <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" data-order-page>
+        <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">Your own domain</p>
+        <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">Put {siteName} on your own name.</h1>
+        <p className="mt-4 text-base leading-relaxed text-muted">
+          Pick a domain. We register it in your name, put your site on it and keep it running for a year.
+          {config?.site?.address ? (
+            <>
+              {" "}Your site is at <a className="underline underline-offset-4" href={config.site.address}>{config.site.address.replace(/^https:\/\/|\/$/g, "")}</a> right now, and it stays there too.
+            </>
+          ) : null}
+        </p>
+
+        {!config ? (
+          <p className="mt-10 text-muted">Loading…</p>
+        ) : done ? (
+          <div className="mt-10 rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-6 text-black" data-order-done={done.status}>
+            <h2 className="text-2xl font-bold">{done.status === "done" ? `Done. ${done.domain} is yours.` : `Paid. We are finishing ${done.domain} for you.`}</h2>
+            {done.practice ? <p className="mt-2 rounded-md bg-amber-100 px-3 py-2 text-sm">Practice mode: the name is not really registered and no money was taken.</p> : null}
+            <ul className="mt-4 space-y-1.5 text-base">
+              <li>{done.progress.registered ? "✓" : "…"} The name is registered in your name</li>
+              <li>{done.progress.pointed ? "✓" : "…"} The name points at your site</li>
+              <li>{done.progress.live ? "✓" : "…"} Your site is on it</li>
+              <li>{done.progress.login ? "✓" : "…"} Your control panel login is ready</li>
+              <li>{done.progress.emailed ? "✓" : "…"} A confirmation is in your email</li>
+            </ul>
+            {done.status === "done" ? (
+              <p className="mt-4 text-base">
+                A brand-new name can take from a few minutes to a few hours to start working everywhere. Then it is at{" "}
+                <a className="font-semibold underline" href={`https://${done.domain}/`}>{done.domain}</a>. To see your site and ask for changes, sign in to{" "}
+                <a className="font-semibold underline" href="/portal">your control panel</a> with your email and the password you just chose.
+              </p>
+            ) : (
+              <p className="mt-4 text-base">One step needs a person. You do not have to do anything: we have your order ({done.id.slice(0, 8)}) and will email you when it is finished.</p>
+            )}
+          </div>
+        ) : !config.open ? (
+          <p className="mt-10 rounded-2xl border border-border bg-surface p-6 text-base" data-order-closed>{config.why}</p>
+        ) : !/^[a-f0-9]{16}$/.test(lookId) || !config.site ? (
+          <p className="mt-10 rounded-2xl border border-border bg-surface p-6 text-base" data-order-closed>
+            We could not tell which site this is for. Open the link in the email we sent you, or build your site first and choose a look.
+          </p>
+        ) : (
+          <div className="mt-8 space-y-6">
+            {config.practice ? <p className="rounded-md bg-amber-100 px-4 py-3 text-sm text-black" data-order-practice>Practice mode: names are not really registered and no money is taken.</p> : null}
+
+            <Card title="Find your name" n={1}>
+              <form onSubmit={check} className="flex flex-col gap-3 sm:flex-row">
+                <input className={`${field} sm:mt-0`} value={name} onChange={(e) => setName(e.target.value)} placeholder="yourbusiness.com" aria-label="Domain name" autoCapitalize="none" autoCorrect="off" spellCheck={false} data-order-domain />
+                <button type="submit" disabled={checking || !name.trim()} className="h-11 shrink-0 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50" data-order-check>
+                  {checking ? "Checking…" : "Check this name"}
+                </button>
+              </form>
+              {quoteError ? <p className="mt-3 text-sm text-red-700" role="alert">{quoteError}</p> : null}
+              {quote && !quote.available ? <p className="mt-3 text-sm text-red-700" data-order-taken>{quote.domain}: {quote.reason} Try another name or another ending (.net, .co, .org).</p> : null}
+              {quote?.available ? (
+                <div className="mt-4 rounded-xl border border-border bg-white p-4 text-black" data-order-quote>
+                  <p className="font-semibold text-emerald-700">✓ {quote.domain} is available.</p>
+                  <dl className="mt-3 space-y-1.5 text-base">
+                    <div className="flex justify-between"><dt>{quote.domain}, first year</dt><dd>{dollars(quote.domain_price ?? 0)}</dd></div>
+                    <div className="flex justify-between"><dt>Hosting, one year</dt><dd>{dollars(quote.hosting_price ?? 0)}</dd></div>
+                    <div className="flex justify-between border-t border-black/15 pt-2 text-lg font-bold"><dt>Total today</dt><dd data-order-total>{dollars(quote.total ?? 0)}</dd></div>
+                  </dl>
+                </div>
+              ) : null}
+            </Card>
+
+            {quote?.available ? (
+              <form onSubmit={pay} className="space-y-6">
+                <Card title="Who owns the name" n={2}>
+                  <p className="text-sm text-muted">The domain is registered in this name. Your address is kept private where the registry allows it.</p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <label className={label}>First name<input className={field} required value={buyer.firstName} onChange={set("firstName")} autoComplete="given-name" /></label>
+                    <label className={label}>Last name<input className={field} required value={buyer.lastName} onChange={set("lastName")} autoComplete="family-name" /></label>
+                    <label className={label}>Company (optional)<input className={field} value={buyer.company} onChange={set("company")} autoComplete="organization" /></label>
+                    <label className={label}>Email<input className={field} required type="email" value={buyer.email} onChange={set("email")} autoComplete="email" /></label>
+                    <label className={label}>Street address<input className={field} required value={buyer.street} onChange={set("street")} autoComplete="address-line1" /></label>
+                    <label className={label}>City<input className={field} required value={buyer.city} onChange={set("city")} autoComplete="address-level2" /></label>
+                    <label className={label}>State<input className={field} required value={buyer.state} onChange={set("state")} autoComplete="address-level1" /></label>
+                    <label className={label}>ZIP<input className={field} required value={buyer.zip} onChange={set("zip")} autoComplete="postal-code" /></label>
+                    <label className={label}>Country (two letters)<input className={field} required maxLength={2} value={buyer.country} onChange={set("country")} autoComplete="country" /></label>
+                    <label className={label}>Phone<input className={field} required type="tel" value={buyer.phone} onChange={set("phone")} autoComplete="tel" /></label>
+                  </div>
+                </Card>
+
+                <Card title="Your control panel password" n={3}>
+                  <p className="text-sm text-muted">You sign in with your email and this password to see your site and ask for changes.</p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <label className={label}>Password (10 or more characters)<input className={field} required type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
+                    <label className={label}>Type it again<input className={field} required type="password" minLength={10} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>
+                  </div>
+                </Card>
+
+                <Card title="Pay" n={4}>
+                  {config.test_card ? (
+                    <p className="rounded-md bg-amber-100 px-4 py-3 text-sm text-black" data-order-testcard>
+                      Test mode. No money is taken. The only card that works is <strong>{config.test_card}</strong> (any date and code).
+                    </p>
+                  ) : null}
+                  <div className="mt-4 grid gap-4 sm:grid-cols-4">
+                    <label className={`${label} sm:col-span-2`}>Card number<input className={field} required inputMode="numeric" value={card} onChange={(e) => setCard(e.target.value)} placeholder="1234 5678 4321 8765" autoComplete="off" data-order-card /></label>
+                    <label className={label}>Expires<input className={field} placeholder="MM/YY" autoComplete="off" /></label>
+                    <label className={label}>Code<input className={field} placeholder="123" autoComplete="off" /></label>
+                  </div>
+                  <label className="mt-5 flex items-start gap-3 text-sm text-fg">
+                    <input type="checkbox" className="mt-1 size-4" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-order-agree />
+                    <span>
+                      I agree to the <a className="underline" href="/terms" target="_blank" rel="noreferrer">terms</a>. The domain and hosting are for one year; we will email you before they are due again.
+                    </span>
+                  </label>
+                  {error ? <p className="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" data-order-error>{error}</p> : null}
+                  <button type="submit" disabled={busy} className="mt-5 h-12 w-full rounded-md bg-ink px-6 text-base font-bold text-bg disabled:opacity-60" data-order-pay>
+                    {busy ? "Registering your name… this takes up to a minute" : `Pay ${dollars(quote.total ?? 0)} and register ${quote.domain}`}
+                  </button>
+                </Card>
+              </form>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </SiteShell>
+  );
+}

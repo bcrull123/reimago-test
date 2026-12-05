@@ -22,10 +22,12 @@ import { Route as CpIndexRouteImport } from './routes/$cp.index'
 import { Route as ApiPhotoSearchRouteImport } from './routes/api.photo-search'
 import { Route as HostingAskRouteImport } from './routes/hosting.ask'
 import { Route as MadeIdRouteImport } from './routes/made.$id'
+import { Route as OrderIndexRouteImport } from './routes/order.index'
 import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as SetupApiRouteImport } from './routes/setup.api'
 import { Route as CpApiSplatRouteImport } from './routes/$cp.api.$'
 import { Route as MadeIdSlugRouteImport } from './routes/made.$id.$slug'
+import { Route as OrderApiSplatRouteImport } from './routes/order.api.$'
 import { Route as PortalApiSplatRouteImport } from './routes/portal.api.$'
 import { Route as PortalPreviewSplatRouteImport } from './routes/portal.preview.$'
 import { Route as ApiSiteV1SplatRouteImport } from './routes/api.site.v1.$'
@@ -96,6 +98,11 @@ const MadeIdRoute = MadeIdRouteImport.update({
   path: '/made/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrderIndexRoute = OrderIndexRouteImport.update({
+  id: '/order/',
+  path: '/order/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/portal/',
   path: '/portal/',
@@ -115,6 +122,11 @@ const MadeIdSlugRoute = MadeIdSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
   getParentRoute: () => MadeIdRoute,
+} as any)
+const OrderApiSplatRoute = OrderApiSplatRouteImport.update({
+  id: '/order/api/$',
+  path: '/order/api/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const PortalApiSplatRoute = PortalApiSplatRouteImport.update({
   id: '/portal/api/$',
@@ -152,9 +164,11 @@ export interface FileRoutesByFullPath {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
+  '/order/': typeof OrderIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/order/api/$': typeof OrderApiSplatRoute
   '/portal/api/$': typeof PortalApiSplatRoute
   '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
@@ -175,9 +189,11 @@ export interface FileRoutesByTo {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp': typeof CpIndexRoute
+  '/order': typeof OrderIndexRoute
   '/portal': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/order/api/$': typeof OrderApiSplatRoute
   '/portal/api/$': typeof PortalApiSplatRoute
   '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
@@ -199,9 +215,11 @@ export interface FileRoutesById {
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
+  '/order/': typeof OrderIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/$cp/api/$': typeof CpApiSplatRoute
   '/made/$id/$slug': typeof MadeIdSlugRoute
+  '/order/api/$': typeof OrderApiSplatRoute
   '/portal/api/$': typeof PortalApiSplatRoute
   '/portal/preview/$': typeof PortalPreviewSplatRoute
   '/api/site/v1/$': typeof ApiSiteV1SplatRoute
@@ -224,9 +242,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
+    | '/order/'
     | '/portal/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/order/api/$'
     | '/portal/api/$'
     | '/portal/preview/$'
     | '/api/site/v1/$'
@@ -247,9 +267,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp'
+    | '/order'
     | '/portal'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/order/api/$'
     | '/portal/api/$'
     | '/portal/preview/$'
     | '/api/site/v1/$'
@@ -270,9 +292,11 @@ export interface FileRouteTypes {
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
+    | '/order/'
     | '/portal/'
     | '/$cp/api/$'
     | '/made/$id/$slug'
+    | '/order/api/$'
     | '/portal/api/$'
     | '/portal/preview/$'
     | '/api/site/v1/$'
@@ -293,8 +317,10 @@ export interface RootRouteChildren {
   HostingAskRoute: typeof HostingAskRoute
   MadeIdRoute: typeof MadeIdRouteWithChildren
   CpIndexRoute: typeof CpIndexRoute
+  OrderIndexRoute: typeof OrderIndexRoute
   PortalIndexRoute: typeof PortalIndexRoute
   CpApiSplatRoute: typeof CpApiSplatRoute
+  OrderApiSplatRoute: typeof OrderApiSplatRoute
   PortalApiSplatRoute: typeof PortalApiSplatRoute
   PortalPreviewSplatRoute: typeof PortalPreviewSplatRoute
   ApiSiteV1SplatRoute: typeof ApiSiteV1SplatRoute
@@ -393,6 +419,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MadeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/order/': {
+      id: '/order/'
+      path: '/order'
+      fullPath: '/order/'
+      preLoaderRoute: typeof OrderIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portal/': {
       id: '/portal/'
       path: '/portal'
@@ -420,6 +453,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/made/$id/$slug'
       preLoaderRoute: typeof MadeIdSlugRouteImport
       parentRoute: typeof MadeIdRoute
+    }
+    '/order/api/$': {
+      id: '/order/api/$'
+      path: '/order/api/$'
+      fullPath: '/order/api/$'
+      preLoaderRoute: typeof OrderApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/portal/api/$': {
       id: '/portal/api/$'
@@ -489,8 +529,10 @@ const rootRouteChildren: RootRouteChildren = {
   HostingAskRoute: HostingAskRoute,
   MadeIdRoute: MadeIdRouteWithChildren,
   CpIndexRoute: CpIndexRoute,
+  OrderIndexRoute: OrderIndexRoute,
   PortalIndexRoute: PortalIndexRoute,
   CpApiSplatRoute: CpApiSplatRoute,
+  OrderApiSplatRoute: OrderApiSplatRoute,
   PortalApiSplatRoute: PortalApiSplatRoute,
   PortalPreviewSplatRoute: PortalPreviewSplatRoute,
   ApiSiteV1SplatRoute: ApiSiteV1SplatRoute,

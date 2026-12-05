@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r68 live on bob.me since late 4 Dec; r69 pushed, not deployed)
+## How the product works today (r70, bob.me)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -203,6 +203,18 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   The DNS zone and go-live steps have not been seen to pass yet. Practice names made by Claude with curl:
   bobpractice-a.me, bobpractice-b.com, bobpractice-c.com. r67 (bigger logo on
   designed pages) went live with it.
+- **The shop (r70):** `/order?look=<id>` sells a domain plus a year of hosting for a chosen look; control panel →
+  Orders and prices holds Bob's three numbers (domain markup 2, hosting $99/yr which is also the yearly AI credit,
+  AI markup 3 on estimated token cost: Bob, 4 Dec) and every order with its steps and a "Try again". Code in
+  `src/lib/shop/` (`pricing.ts`, `shop.server.ts`, `api.server.ts`, `order-mail.ts`), page
+  `src/components/order-page.tsx`. `PAYMENT_MODE=test` takes only the test card (sent as a SHA-256, never the
+  number); test payment plus `OPENPROVIDER_REGISTER=live` keeps the checkout closed. After payment: register →
+  DNS → site files → portal customer and login → email. Endings sold: `SHOP_ENDINGS` (default com net org me co
+  io info biz). **Bob signed on his real Openprovider account (4 Dec): Processor Agreement, Whois Privacy
+  Protection, .com .net .org .me .co .io .info .biz .name.** .ai needs no contract but costs $109 and its check
+  timed out in practice: not sold yet. **Bob (4 Dec): Claude may publish rollouts to bob.me without asking**
+  (still check the log for a build in progress first). Still to build: a real processor (PayPal sandbox keys are
+  on the server), renewals, drawing AI use against the credit, portal changes going live on our own hosting.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

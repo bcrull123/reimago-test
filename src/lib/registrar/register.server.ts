@@ -11,7 +11,7 @@
  * Log lines are `[register] …`: the domain, the step and status codes. Never a login, a token or the buyer's details.
  */
 import { env } from "../env.server.ts";
-import { buyerProblems, customerBody, domainBody, privacyRefused, reasonText, zoneBody, type Buyer } from "./register.ts";
+import { buyerProblems, cleanZoneName, customerBody, domainBody, privacyRefused, reasonText, zoneBody, zoneChange, type Buyer } from "./register.ts";
 import { splitForOpenprovider } from "./split.ts";
 
 export type RegisterMode = "off" | "sandbox" | "live";
@@ -42,7 +42,7 @@ export function registerReady(): { mode: RegisterMode; ready: boolean; why: stri
 type Envelope = { code?: number; desc?: string; data?: Record<string, any> };
 const tokens = new Map<string, { token: string; at: number }>();
 
-async function call(mode: RegisterMode, method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: Envelope }> {
+async function call(mode: RegisterMode, method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: Envelope }> {
   const acct = account(mode);
   if (!acct) return { ok: false, status: 0, json: { desc: "no login" } };
   const send = async (token?: string) => {
@@ -87,12 +87,24 @@ export async function domainPrice(domain: string): Promise<{ ok: true; price: nu
   return { ok: true, price: price.price, currency: typeof price.currency === "string" ? price.currency : "USD", premium: res.json.data?.is_premium === true, mode };
 }
 
+/** Is the name free to register, asked of the same system (practice or real) that would register it. */
+export async function domainAvailable(domain: string): Promise<{ ok: true; free: boolean; premium: boolean; reason: string } | { ok: false; error: string }> {
+  const mode = registerMode();
+  const parts = splitForOpenprovider(domain);
+  if (!parts) return { ok: false, error: "That is not a domain name." };
+  const res = await call(mode, "POST", "/domains/check", { domains: [{ name: parts.name, extension: parts.extension }], with_price: false });
+  const row = (Array.isArray(res.json.data?.results) ? res.json.data.results[0] : undefined) as { status?: unknown; reason?: unknown; is_premium?: unknown } | undefined;
+  if (!res.ok || !row) return { ok: false, error: why(res) };
+  const status = String(row.status ?? "").toLowerCase();
+  return { ok: true, free: status === "free", premium: row.is_premium === true, reason: status === "free" ? "" : "That name is already taken." };
+}
+
 /**
  * Register `domain` to `buyer` and point it at `serverIp`. Each step is reported; the first failure stops the
  * rest. A premium (specially priced) name is refused. Nothing here decides whether the buyer has paid: the
  * caller does that before calling.
  */
-export async function registerDomainFor(input: { domain: string; buyer: Buyer; serverIp: string; privacy?: boolean }): Promise<{ ok: boolean; mode: RegisterMode; steps: RegisterStep[]; handle?: string }> {
+export async function registerDomainFor(input: { domain: string; buyer: Buyer; serverIp: string; privacy?: boolean; handle?: string }): Promise<{ ok: boolean; mode: RegisterMode; steps: RegisterStep[]; handle?: string; registered?: boolean }> {
   const mode = registerMode();
   const steps: RegisterStep[] = [];
   const fail = (step: RegisterStep["step"], note: string) => {
@@ -111,9 +123,13 @@ export async function registerDomainFor(input: { domain: string; buyer: Buyer; s
   if (price.premium) return fail("price", "This is a specially priced (premium) name. It is not registered automatically.");
   steps.push({ step: "price", ok: true, note: `${price.currency} ${price.price.toFixed(2)} for the first year.` });
 
-  const customer = await call(mode, "POST", "/customers", customerBody(input.buyer));
-  const handle = typeof customer.json.data?.handle === "string" ? customer.json.data.handle : "";
-  if (!customer.ok || !handle) return fail("customer", `The registrar did not accept the buyer's details: ${why(customer)}`);
+  // A handle from an earlier try for the same order is used again, so a retry does not add a second record.
+  let handle = /^[A-Z]{2}\d{6}-[A-Z]{2}$/i.test(input.handle ?? "") ? input.handle! : "";
+  if (!handle) {
+    const customer = await call(mode, "POST", "/customers", customerBody(input.buyer));
+    handle = typeof customer.json.data?.handle === "string" ? customer.json.data.handle : "";
+    if (!customer.ok || !handle) return fail("customer", `The registrar did not accept the buyer's details: ${why(customer)}`);
+  }
   steps.push({ step: "customer", ok: true, note: `The buyer is on file at the registrar (${handle}).` });
 
   const body = domainBody(input.domain, handle, { privacy: input.privacy !== false });
@@ -134,10 +150,32 @@ export async function registerDomainFor(input: { domain: string; buyer: Buyer; s
   steps.push({ step: "domain", ok: true, note: `Registered${privacyNote ? "" : body.is_private_whois_enabled === true ? " with privacy" : ""}${status ? ` (status ${status}${status === "REQ" ? ": requested, the registry is still working on it" : ""})` : ""}${mode === "sandbox" ? ". Practice system: no real name, no charge." : "."}${privacyNote}` });
   console.info(`[register] ${input.domain} (${mode}): registered, status ${status || "?"}`);
 
-  const zone = zoneBody(input.domain, input.serverIp);
-  if (!zone) return { ...fail("dns", "This server's address is not set (HOSTED_SERVER_IP), so the name was not pointed here."), handle };
-  const dns = await call(mode, "POST", "/dns/zones", zone);
-  if (!dns.ok) return { ...fail("dns", `The name is registered but was not pointed at this server: ${why(dns)}`), handle };
+  const dns = await pointDomain(input.domain, input.serverIp);
+  if (!dns.ok) return { ...fail("dns", `The name is registered but was not pointed at this server: ${dns.error}`), handle, registered: true };
   steps.push({ step: "dns", ok: true, note: `The name and www point at ${input.serverIp}.` });
-  return { ok: true, mode, steps, handle };
+  return { ok: true, mode, steps, handle, registered: true };
+}
+
+/**
+ * Point a name we registered (and its www) at `serverIp`. Registering with Openprovider's name servers already
+ * makes an empty zone (seen in practice, r70: creating one answers "A zone already exists", code 805), so the
+ * records are added to that zone; a zone is only created when there is none. Safe to run again.
+ */
+export async function pointDomain(domain: string, serverIp: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const mode = registerMode();
+  const zone = zoneBody(domain, serverIp);
+  const clean = cleanZoneName(domain);
+  if (!zone || !clean) return { ok: false, error: "This server's address is not set (HOSTED_SERVER_IP)." };
+  const have = await call(mode, "GET", `/dns/zones/${encodeURIComponent(clean)}?with_records=true`);
+  if (have.ok) {
+    const records = (Array.isArray(have.json.data?.records) ? have.json.data.records : []) as { name?: unknown; type?: unknown; value?: unknown; ttl?: unknown }[];
+    const change = zoneChange(clean, records, serverIp);
+    if (!change) return { ok: true };
+    const put = await call(mode, "PUT", `/dns/zones/${encodeURIComponent(clean)}`, change);
+    if (put.ok) console.info(`[register] ${clean} (${mode}): records set on the existing zone`);
+    return put.ok ? { ok: true } : { ok: false, error: why(put) };
+  }
+  const made = await call(mode, "POST", "/dns/zones", zone);
+  if (made.ok) return { ok: true };
+  return { ok: false, error: why(made) };
 }

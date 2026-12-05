@@ -7,6 +7,7 @@ import { MirrorCard } from "@/components/admin/mirror-card";
 import { SitesPanel } from "@/components/admin/sites-panel";
 import { HostingPanel } from "@/components/admin/hosting-panel";
 import { MailPanel } from "@/components/admin/mail-panel";
+import { ShopPanel } from "@/components/admin/shop-panel";
 import { CustomersPanel } from "@/components/admin/customers-panel";
 import { MailingListPanel } from "@/components/admin/mailing-list-panel";
 import { assembleBackupFromParts, parseBackupIndex, parseBackupPart, type BackupIndex, type BackupPartFile } from "@/lib/backup";
@@ -191,7 +192,7 @@ function Login({ call, onDone }: { call: ReturnType<typeof useApi>["call"]; onDo
 
 const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "leads", label: "Leads", ready: true },
-  { id: "orders", label: "Orders", ready: false },
+  { id: "orders", label: "Orders and prices", ready: true },
   { id: "domains", label: "Live sites", ready: true },
   { id: "sites", label: "White-label", ready: true },
   { id: "customers", label: "Customers", ready: true },
@@ -336,6 +337,8 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
           <SitesPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "domains" ? (
           <HostingPanel call={call} onSignedOut={onSignedOut} />
+        ) : section === "orders" ? (
+          <ShopPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "mail" ? (
           <MailPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "customers" ? (

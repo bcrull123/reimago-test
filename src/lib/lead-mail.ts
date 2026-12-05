@@ -18,6 +18,8 @@ export type LeadMailInput = {
   /** r51: the picture travels inside the message under this id (mail programs block pictures loaded from a link). */
   pictureCid?: string;
   changeRequests?: string[];
+  /** r70: where to order a domain and hosting for this site, when the install sells them. */
+  orderUrl?: string;
 };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -77,6 +79,7 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
   const sign = [input.brandName, input.tagline ?? ""].filter(Boolean);
   const next = "Want something changed, or ready to make it live? Just reply to this email and tell us. A person reads every reply.";
   const shown = preview.replace(/^https:\/\//, "");
+  const order = httpsOnly(input.orderUrl);
   const text = [
     preview ? `See your new site at:\n${preview}` : "",
     "",
@@ -85,6 +88,8 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
     picture ? `\nA picture of the homepage:\n${picture}` : "",
     "",
     next,
+    "",
+    order ? `Want it on your own name, like yourbusiness.com? Pick a domain here:\n${order}` : "",
     "",
     sign.join("\n"),
   ]
@@ -101,6 +106,7 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
     preview ? `<p style="margin:22px 0"><a href="${esc(preview)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">See your new site</a></p>` : "",
     preview && (input.pictureCid || picture) ? `<p style="margin:0 0 18px"><a href="${esc(preview)}"><img src="${input.pictureCid ? `cid:${esc(input.pictureCid)}` : esc(picture)}" alt="Your new homepage" width="560" style="display:block;max-width:100%;height:auto;border:1px solid #dddddd;border-radius:8px"></a></p>` : "",
     `<p style="margin:0 0 14px">${esc(next)}</p>`,
+    order ? `<p style="margin:0 0 14px">Want it on your own name, like yourbusiness.com? <a href="${esc(order)}" style="color:#0b57d0;font-weight:bold">Pick a domain here</a>.</p>` : "",
     `<p style="margin:18px 0 0"><strong>${esc(input.brandName)}</strong>${input.tagline ? `<br><span style="color:#555555">${esc(input.tagline)}</span>` : ""}</p>`,
     `</div>`,
   ].join("");
