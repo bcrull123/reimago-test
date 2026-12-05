@@ -1894,3 +1894,15 @@ on each other so Claude needs to come back with questions and suggestions if the
 Checked here with stand-ins (0 real builds): typed page name, delete of an older change → question → answer →
 change made, edit of the newest change replacing it, removal from the list. Not yet seen with the real Claude.
 Known: after the builder takes an older change out, the old entry still reads "Waiting to be published".
+
+### Round 81 (5 Dec 2026): Start chat over, Undo last change, Publish site
+
+Bob: "I can't back up if I screw up. We need Start Chat Over, Undo Last Change and Publish Site in that order."
+
+- The review screen has three buttons in that order. **Start chat over** drops every change that is not published
+  yet (and any unanswered builder question), empties the message box and goes back to the site's page; it asks
+  first in a line under the buttons and says the live site is not touched. **Undo last change** as before.
+  **Publish site** (was "Publish to my site").
+- In a quick start, **Go back one question** takes back the last answer.
+
+Checked here with stand-ins (0 real builds).

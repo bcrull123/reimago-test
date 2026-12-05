@@ -18,7 +18,7 @@ const MAX_FILES = 8;
 const MAX_BYTES = 10_000_000;
 type Line = { who: "builder" | "you"; text: string };
 
-export function BuilderBox({ working, steps, onSend, disabled, siteName, more, ask, draft, onDropDraft }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string; /** r76: shown under a change that is waiting to be published. */ more?: boolean; /** r80: a question the builder sent back instead of making a change. */ ask?: { text: string; options: string[] } | null; /** r80: an earlier request put back in the box to edit ("Edit this change"). */ draft?: { key: number; text: string; note: string } | null; onDropDraft?: () => void }) {
+export function BuilderBox({ working, steps, onSend, disabled, siteName, more, ask, draft, onDropDraft, resetKey }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string; /** r76: shown under a change that is waiting to be published. */ more?: boolean; /** r80: a question the builder sent back instead of making a change. */ ask?: { text: string; options: string[] } | null; /** r80: an earlier request put back in the box to edit ("Edit this change"). */ draft?: { key: number; text: string; note: string } | null; onDropDraft?: () => void; /** r81: changes when the owner presses "Start chat over": the box empties. */ resetKey?: number }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -28,6 +28,27 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
   const [guide, setGuide] = useState<Guide | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
   const [talk, setTalk] = useState<Line[]>([]);
+  // r81 (Bob: "I can't back up if I screw up"): each answer can be taken back, one at a time.
+  const [trail, setTrail] = useState<{ answers: Answers; talk: Line[] }[]>([]);
+  useEffect(() => {
+    if (resetKey === undefined) return;
+    setGuide(null);
+    setAnswers({});
+    setTalk([]);
+    setTrail([]);
+    setText("");
+    setFiles([]);
+    setNote("");
+  }, [resetKey]);
+  function backOne() {
+    const last = trail[trail.length - 1];
+    if (!last) return stopGuide();
+    setTrail(trail.slice(0, -1));
+    setAnswers(last.answers);
+    setTalk(last.talk);
+    setText("");
+    window.setTimeout(() => textBox.current?.focus(), 30);
+  }
   const question = guide ? nextQuestion(guide, answers) : undefined;
   const asking = Boolean(guide && question);
   const form = useRef<HTMLFormElement>(null);
@@ -47,6 +68,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
     const first = nextQuestion(g, {});
     setGuide(g);
     setAnswers({});
+    setTrail([]);
     setNote("");
     setText("");
     setTalk([{ who: "you", text: g.label }, ...(first ? [{ who: "builder" as const, text: first.ask }] : [])]);
@@ -56,6 +78,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
     setGuide(null);
     setAnswers({});
     setTalk([]);
+    setTrail([]);
     setText("");
   }
   function answer(id: string, value: string) {
@@ -65,6 +88,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
     const said: Line[] = [...talk, { who: "you", text: value || "(skipped)" }];
     setText("");
     if (upcoming) {
+      setTrail([...trail, { answers, talk }]);
       setAnswers(next);
       setTalk([...said, { who: "builder", text: upcoming.ask }]);
       window.setTimeout(() => textBox.current?.focus(), 30);
@@ -219,7 +243,12 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more, a
                 ))}
               </div>
             ) : null}
-            {asking ? <button type="button" onClick={stopGuide} className="text-xs underline" data-builder-guide-cancel>Never mind, start over</button> : null}
+            {asking ? (
+              <p className="flex flex-wrap gap-x-4 text-xs">
+                {trail.length ? <button type="button" onClick={backOne} className="underline" data-builder-guide-back>Go back one question</button> : null}
+                <button type="button" onClick={stopGuide} className="underline" data-builder-guide-cancel>Never mind, start over</button>
+              </p>
+            ) : null}
           </div>
         ) : null}
         <textarea

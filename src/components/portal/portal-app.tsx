@@ -87,6 +87,8 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   // r80: "Edit this change" puts an earlier request back in the message box. `mode` says what sending it does.
   const [draft, setDraft] = useState<{ key: number; text: string; note: string; id: string; mode: "replace" | "instead" | "again"; old: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState("");
+  const [resetKey, setResetKey] = useState(0);
+  const [confirmStartOver, setConfirmStartOver] = useState(false);
   /** r75: the "Enter code" popup, and whether this login's email has been confirmed yet. */
   const [codePopup, setCodePopup] = useState<{ mode: "verify" | "reset"; email: string } | null>(null);
   const [confirmed, setConfirmed] = useState<{ verified: boolean; email: string } | null>(null);
@@ -416,6 +418,26 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
         return;
       }
     }
+    setView("home");
+    await load();
+  }
+
+  /**
+   * r81 (Bob: "I can't back up if I screw up. We need Start Chat Over, Undo Last Change and Publish Site in that
+   * order"). Start chat over drops every change that has not been published and empties the message box. The live
+   * site is not touched.
+   */
+  async function startOver() {
+    setConfirmStartOver(false);
+    setBusy(true);
+    setError("");
+    setDraft(null);
+    setLastSteps([]);
+    for (const r of home?.requests ?? []) {
+      if (r.status === "preview" || r.status === "question") await call(`request/${r.id}/${r.status === "preview" ? "discard" : "remove"}`, { method: "POST", body: {} });
+    }
+    setBusy(false);
+    setResetKey((k) => k + 1);
     setView("home");
     await load();
   }
@@ -796,6 +818,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               ask={pendingAsk}
               draft={draft}
               onDropDraft={() => setDraft(null)}
+              resetKey={resetKey}
             />
 
             {historyList}
@@ -859,21 +882,32 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               ask={pendingAsk}
               draft={draft}
               onDropDraft={() => setDraft(null)}
+              resetKey={resetKey}
             />
             <p className="mt-4 text-sm text-muted" data-portal-publish-note>Nothing is on your live site yet. When you are happy with what you see above, publish it.</p>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {home?.site?.preview_only ? (
-                <p className="text-sm text-muted" data-portal-preview-only>Preview only — publishing is off until hosting is added.</p>
-              ) : (
-              <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy || Boolean(working)} data-portal-approve className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40">
-                {busy ? "Publishing…" : "Publish to my site"}
+            <div className="mt-3 flex flex-wrap gap-3" data-portal-actions>
+              <button type="button" onClick={() => setConfirmStartOver(true)} disabled={busy || Boolean(working)} data-portal-start-over className="h-11 rounded-md border border-border px-5 text-sm font-medium disabled:opacity-40">
+                Start chat over
               </button>
-              )}
-              <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy || Boolean(working)} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
+              <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy || Boolean(working)} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium disabled:opacity-40">
                 Undo last change
               </button>
+              {home?.site?.preview_only ? (
+                <p className="self-center text-sm text-muted" data-portal-preview-only>Preview only — publishing is off until hosting is added.</p>
+              ) : (
+              <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy || Boolean(working)} data-portal-approve className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40">
+                {busy ? "Working…" : "Publish site"}
+              </button>
+              )}
             </div>
-            <p className="mt-2 text-xs text-muted" data-portal-waiting>{waitingCount > 1 ? `${waitingCount} changes are waiting. Publishing puts all of them on your site; Undo removes only the newest.` : "Undo removes this change."}</p>
+            {confirmStartOver ? (
+              <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-surface px-4 py-3 text-sm" data-portal-start-over-confirm>
+                <span>{waitingCount > 1 ? `Start over? This drops all ${waitingCount} changes that are not published yet.` : "Start over? This drops the change that is not published yet."} Your live site is not touched.</span>
+                <button type="button" className="font-semibold underline" onClick={() => void startOver()} data-portal-start-over-yes>Yes, start over</button>
+                <button type="button" className="underline" onClick={() => setConfirmStartOver(false)}>Keep going</button>
+              </p>
+            ) : null}
+            <p className="mt-2 text-xs text-muted" data-portal-waiting>{waitingCount > 1 ? `${waitingCount} changes are waiting. Publish puts all of them on your site. Undo removes only the newest. Start chat over drops them all.` : "Undo removes this change."}</p>
             {historyList}
             <div>
             </div>
