@@ -1605,3 +1605,14 @@ Bob (4 Dec), on cafe501.com's two designs ("This is really good"): "The only thi
 - On the from-scratch pages the business's logo was a fixed 46 pixels tall. It is now 54 to 78 pixels tall depending on screen width (a round or square mark like Cafe 501's gets the most out of that), and a wide logo may be up to 280 pixels across.
 - Applies to new builds and to previews already made (they are drawn when opened). A site already put live keeps its files until it is chosen or put live again.
 - Main group 630 pass. Not checked with a real build.
+
+### Round 68: domain registration, first working piece
+
+Bob (4 Dec): "Store that away [the logo fix, r67] and let's start on the domain registration."
+
+- **What it does.** In control panel → Live sites there is a new form, "Register a domain for a buyer": check a name and what it costs us, fill in the buyer's name, address, phone and email, pick a chosen look, type the name again, register. The engine then does four things at Openprovider and here: files the buyer as the owner (domains are in the buyer's name, Bob's decision), registers the name for a year with privacy on, points the name and `www` at this server, and writes the look's files for that name. Each step reports in plain words; the first failure stops the rest.
+- **Money safety.** Registration is off until the server says otherwise: `OPENPROVIDER_REGISTER=sandbox` uses Openprovider's practice system (a separate account, `OPENPROVIDER_SANDBOX_USERNAME` / `OPENPROVIDER_SANDBOX_PASSWORD`; nothing is registered or charged); `=live` uses the real account and every registration is paid from its balance. The form shows which mode is on, the name must be typed twice, and a specially priced (premium) name is refused.
+- `engine-secrets` asks four more questions: the practice login, and the PayPal app's client ID and secret (for the checkout that comes next; nothing uses PayPal yet).
+- This is the control panel doing by hand what the checkout will do after a payment. The public cart, the test card and PayPal are next.
+- **Not tested against Openprovider at all.** The request shapes come from their written guide. Likely first surprises: how the bare name's record is written in the DNS zone (sent with an empty name), whether registering with their name servers already makes a zone, and US addresses (state, phone split). The practice system exists for exactly this.
+- Tests: `register.test.ts` (4). Main group 634 pass; `tsc` still 21 old errors.

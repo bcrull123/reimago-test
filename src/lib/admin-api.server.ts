@@ -285,6 +285,37 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
         if (!result.ok) return json({ error: result.error }, 400);
         return json({ ok: true, site: result.site, dns: dnsRecordsFor(result.site.domain, hosting.serverIp()) });
       }
+      // r68: register a domain for a buyer (practice system or real, by the server's setting), then put the look live on it.
+      if (route === "hosting/register" && (method === "GET" || method === "POST")) {
+        const reg = await import("@/lib/registrar/register.server");
+        const { cleanBuyer, buyerProblems, priceLabel } = await import("@/lib/registrar/register");
+        const { cleanDomain } = await import("@/lib/hosting/hosted");
+        if (method === "GET") {
+          const ready = reg.registerReady();
+          const domain = cleanDomain(new URL(request.url).searchParams.get("domain") ?? "");
+          if (!domain) return json({ ...ready });
+          const price = ready.ready ? await reg.domainPrice(domain) : undefined;
+          const { registrarCheckList } = await import("@/lib/registrar/index.server");
+          const offer = (await registrarCheckList([domain]).catch(() => []))[0];
+          return json({ ...ready, domain, state: offer?.state ?? "unknown", price: price?.ok ? { label: priceLabel(price.price, price.currency), premium: price.premium } : undefined, price_error: price && !price.ok ? price.error : undefined });
+        }
+        const body = (await request.json().catch(() => ({}))) as { domain?: unknown; look_id?: unknown; buyer?: unknown; confirm?: unknown };
+        const domain = cleanDomain(String(body.domain ?? ""));
+        const lookId = String(body.look_id ?? "");
+        const buyer = cleanBuyer(body.buyer && typeof body.buyer === "object" ? (body.buyer as Record<string, unknown>) : {});
+        if (!domain) return json({ error: "That is not a domain name." }, 400);
+        const problems = buyerProblems(buyer);
+        if (problems.length) return json({ error: problems.join(" ") }, 400);
+        // The person pressing the button must have typed the name again: a real registration spends money and cannot be undone.
+        if (cleanDomain(String(body.confirm ?? "")) !== domain) return json({ error: "Type the domain again to confirm." }, 400);
+        const result = await reg.registerDomainFor({ domain, buyer, serverIp: hosting.serverIp(), privacy: true });
+        let live: { ok: boolean; note: string } | undefined;
+        if (result.ok && /^[a-f0-9]{16}$/.test(lookId)) {
+          const put = await hosting.putLive({ domain, lookId });
+          live = put.ok ? { ok: true, note: `The site's files are on this server for ${domain}.` } : { ok: false, note: put.error };
+        }
+        return json({ ok: result.ok, mode: result.mode, steps: result.steps, live }, result.ok ? 200 : 400);
+      }
       const down = route.match(/^hosting\/([a-z0-9.-]+)\/down$/);
       if (down && method === "POST") {
         const ok = await hosting.takeDown(down[1]!);

@@ -29,14 +29,18 @@ ask() { # name label hidden(1/0)
 }
 
 echo "Keys for this install. Everything you paste is hidden."
-ask XAI_API_KEY          "1 of 8  xAI (Grok) API key"
-ask ANTHROPIC_API_KEY    "2 of 8  Anthropic (Claude) API key"
-ask FIRECRAWL_API_KEY    "3 of 8  Firecrawl API key (reads websites)"
-ask SERPER_API_KEY       "4 of 8  Serper API key (photo search)"
-ask RESEND_API_KEY       "5 of 8  Resend API key (email)"
-ask OPENPROVIDER_USERNAME "6 of 8  Openprovider username (this one is shown as you type)" 0
-ask OPENPROVIDER_PASSWORD "7 of 8  Openprovider password"
-ask BACKUP_DATABASE_URL  "8 of 8  Off-site backup database address (starts with postgresql://, from Neon)"
+ask XAI_API_KEY          "1 of 12  xAI (Grok) API key"
+ask ANTHROPIC_API_KEY    "2 of 12  Anthropic (Claude) API key"
+ask FIRECRAWL_API_KEY    "3 of 12  Firecrawl API key (reads websites)"
+ask SERPER_API_KEY       "4 of 12  Serper API key (photo search)"
+ask RESEND_API_KEY       "5 of 12  Resend API key (email)"
+ask OPENPROVIDER_USERNAME "6 of 12  Openprovider username (this one is shown as you type)" 0
+ask OPENPROVIDER_PASSWORD "7 of 12  Openprovider password"
+ask BACKUP_DATABASE_URL  "8 of 12  Off-site backup database address (starts with postgresql://, from Neon)"
+ask OPENPROVIDER_SANDBOX_USERNAME "9 of 12  Openprovider PRACTICE (sandbox) username (shown as you type)" 0
+ask OPENPROVIDER_SANDBOX_PASSWORD "10 of 12  Openprovider PRACTICE (sandbox) password"
+ask PAYPAL_CLIENT_ID     "11 of 12  PayPal app client ID (shown as you type)" 0
+ask PAYPAL_CLIENT_SECRET "12 of 12  PayPal app secret"
 
 chown root:engine "$ENV"; chmod 640 "$ENV"
 cp "$ENV" /root/engine-env.backup; chmod 600 /root/engine-env.backup
@@ -46,7 +50,7 @@ curl -s -o /dev/null http://127.0.0.1:3000/ || true
 sleep 1
 echo
 echo "Restarted. What the engine now sees (true or false only, never a value):"
-for k in XAI_API_KEY ANTHROPIC_API_KEY FIRECRAWL_API_KEY SERPER_API_KEY RESEND_API_KEY OPENPROVIDER_USERNAME OPENPROVIDER_PASSWORD BACKUP_DATABASE_URL; do
+for k in XAI_API_KEY ANTHROPIC_API_KEY FIRECRAWL_API_KEY SERPER_API_KEY RESEND_API_KEY OPENPROVIDER_USERNAME OPENPROVIDER_PASSWORD BACKUP_DATABASE_URL OPENPROVIDER_SANDBOX_USERNAME OPENPROVIDER_SANDBOX_PASSWORD PAYPAL_CLIENT_ID PAYPAL_CLIENT_SECRET; do
   if grep -q "^$k='..*'" "$ENV"; then echo "  $k = true"; else echo "  $k = false"; fi
 done
 systemctl is-active --quiet engine && echo "Engine is running." || echo "Engine did NOT start. Tell Claude."

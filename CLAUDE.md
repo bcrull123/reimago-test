@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r67; r66 is live on bob.me)
+## How the product works today (r68; r66 is live on bob.me)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -188,6 +188,12 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   `<name>.bob.me` (`HOSTED_BASE_DOMAIN`, `hostChosenLook`) and the email links that address. Still to do: a bought
   domain then points at the same site. r60 checked live 4 Dec: cafe501.com chosen → https://cafe501.bob.me (4 pages,
   no preview ribbon), email sent.
+- **Domain registration (r68, untested against Openprovider):** control panel → Live sites → "Register a domain
+  for a buyer": buyer as owner (`POST /customers`), register with privacy and Openprovider's name servers
+  (`POST /domains`), zone with A records to this server (`POST /dns/zones`), then the look's files for that name.
+  `src/lib/registrar/register*.ts`. Off unless `OPENPROVIDER_REGISTER=sandbox` (practice system
+  `api.sandbox.openprovider.nl`, login `OPENPROVIDER_SANDBOX_*`, account made at cp.sandbox.openprovider.nl/signup)
+  or `=live` (real money). r67 (bigger logo on designed pages) rides along, also not deployed.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

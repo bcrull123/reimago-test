@@ -1,0 +1,133 @@
+/**
+ * Round 68 — registering a domain at Openprovider for a buyer (see register.ts for the request shapes).
+ *
+ * Money safety. Registration is OFF unless OPENPROVIDER_REGISTER says otherwise:
+ *   OPENPROVIDER_REGISTER=sandbox   Openprovider's practice system (https://api.sandbox.openprovider.nl): a separate
+ *                                   account, nothing is charged, names are not really registered.
+ *                                   Login: OPENPROVIDER_SANDBOX_USERNAME / OPENPROVIDER_SANDBOX_PASSWORD.
+ *   OPENPROVIDER_REGISTER=live      the real account (OPENPROVIDER_USERNAME / OPENPROVIDER_PASSWORD): every
+ *                                   registration is paid from its balance.
+ * The availability check elsewhere always asks the real system; only registering follows this switch.
+ * Log lines are `[register] …`: the domain, the step and status codes. Never a login, a token or the buyer's details.
+ */
+import { env } from "../env.server.ts";
+import { buyerProblems, customerBody, domainBody, zoneBody, type Buyer } from "./register.ts";
+import { splitForOpenprovider } from "./split.ts";
+
+export type RegisterMode = "off" | "sandbox" | "live";
+export type RegisterStep = { step: "buyer" | "price" | "customer" | "domain" | "dns"; ok: boolean; note: string };
+
+const LIVE = "https://api.openprovider.eu/v1beta";
+const SANDBOX = "https://api.sandbox.openprovider.nl/v1beta";
+
+export function registerMode(): RegisterMode {
+  const raw = (env("OPENPROVIDER_REGISTER") ?? "").trim().toLowerCase();
+  return raw === "live" || raw === "sandbox" ? raw : "off";
+}
+
+function account(mode: RegisterMode): { base: string; username: string; password: string } | undefined {
+  if (mode === "off") return undefined;
+  const username = env(mode === "sandbox" ? "OPENPROVIDER_SANDBOX_USERNAME" : "OPENPROVIDER_USERNAME") ?? "";
+  const password = env(mode === "sandbox" ? "OPENPROVIDER_SANDBOX_PASSWORD" : "OPENPROVIDER_PASSWORD") ?? "";
+  return username && password ? { base: mode === "sandbox" ? SANDBOX : LIVE, username, password } : undefined;
+}
+
+export function registerReady(): { mode: RegisterMode; ready: boolean; why: string } {
+  const mode = registerMode();
+  if (mode === "off") return { mode, ready: false, why: "Domain registration is switched off on this server (OPENPROVIDER_REGISTER)." };
+  if (!account(mode)) return { mode, ready: false, why: mode === "sandbox" ? "The Openprovider practice login is not on this server yet." : "The Openprovider login is not on this server." };
+  return { mode, ready: true, why: "" };
+}
+
+type Envelope = { code?: number; desc?: string; data?: Record<string, unknown> };
+const tokens = new Map<string, { token: string; at: number }>();
+
+async function call(mode: RegisterMode, method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: boolean; status: number; json: Envelope }> {
+  const acct = account(mode);
+  if (!acct) return { ok: false, status: 0, json: { desc: "no login" } };
+  const send = async (token?: string) => {
+    const res = await fetch(`${acct.base}${path}`, {
+      method,
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+    return { status: res.status, json: ((await res.json().catch(() => ({}))) ?? {}) as Envelope };
+  };
+  try {
+    let held = tokens.get(mode);
+    if (!held || Date.now() - held.at > 20 * 60 * 60 * 1000) {
+      const res = await fetch(`${acct.base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ username: acct.username, password: acct.password }), signal: AbortSignal.timeout(20_000) });
+      const json = ((await res.json().catch(() => ({}))) ?? {}) as Envelope;
+      const token = typeof json.data?.token === "string" ? json.data.token : "";
+      if (!token) return { ok: false, status: res.status, json: { code: json.code, desc: json.desc || "The registrar refused our sign-in." } };
+      held = { token, at: Date.now() };
+      tokens.set(mode, held);
+    }
+    const out = await send(held.token);
+    if (out.status === 401) tokens.delete(mode);
+    return { ok: out.status >= 200 && out.status < 300 && (out.json.code ?? 0) === 0, ...out };
+  } catch (error) {
+    return { ok: false, status: 0, json: { desc: error instanceof Error ? error.message.slice(0, 120) : "no answer" } };
+  }
+}
+
+const why = (r: { status: number; json: Envelope }) => `${r.json.desc ? String(r.json.desc).slice(0, 160) : "no reason given"} (HTTP ${r.status}${r.json.code ? `, code ${r.json.code}` : ""})`;
+
+/** What registering this name for a year costs us right now, as the registrar quotes it. */
+export async function domainPrice(domain: string): Promise<{ ok: true; price: number; currency: string; premium: boolean; mode: RegisterMode } | { ok: false; error: string; mode: RegisterMode }> {
+  const mode = registerMode();
+  const parts = splitForOpenprovider(domain);
+  if (!parts) return { ok: false, error: "That is not a domain name.", mode };
+  const ready = registerReady();
+  if (!ready.ready) return { ok: false, error: ready.why, mode };
+  const res = await call(mode, "GET", `/domains/prices?domain.name=${encodeURIComponent(parts.name)}&domain.extension=${encodeURIComponent(parts.extension)}&operation=create&period=1`);
+  const price = (res.json.data?.price as { reseller?: { price?: unknown; currency?: unknown } } | undefined)?.reseller;
+  if (!res.ok || typeof price?.price !== "number") return { ok: false, error: `The registrar gave no price: ${why(res)}`, mode };
+  return { ok: true, price: price.price, currency: typeof price.currency === "string" ? price.currency : "USD", premium: res.json.data?.is_premium === true, mode };
+}
+
+/**
+ * Register `domain` to `buyer` and point it at `serverIp`. Each step is reported; the first failure stops the
+ * rest. A premium (specially priced) name is refused. Nothing here decides whether the buyer has paid: the
+ * caller does that before calling.
+ */
+export async function registerDomainFor(input: { domain: string; buyer: Buyer; serverIp: string; privacy?: boolean }): Promise<{ ok: boolean; mode: RegisterMode; steps: RegisterStep[]; handle?: string }> {
+  const mode = registerMode();
+  const steps: RegisterStep[] = [];
+  const fail = (step: RegisterStep["step"], note: string) => {
+    steps.push({ step, ok: false, note });
+    console.info(`[register] ${input.domain} (${mode}): stopped at ${step}: ${note.slice(0, 160)}`);
+    return { ok: false, mode, steps };
+  };
+  const ready = registerReady();
+  if (!ready.ready) return fail("buyer", ready.why);
+  const problems = buyerProblems(input.buyer);
+  if (problems.length) return fail("buyer", problems.join(" "));
+  steps.push({ step: "buyer", ok: true, note: "The buyer's details are complete." });
+
+  const price = await domainPrice(input.domain);
+  if (!price.ok) return fail("price", price.error);
+  if (price.premium) return fail("price", "This is a specially priced (premium) name. It is not registered automatically.");
+  steps.push({ step: "price", ok: true, note: `${price.currency} ${price.price.toFixed(2)} for the first year.` });
+
+  const customer = await call(mode, "POST", "/customers", customerBody(input.buyer));
+  const handle = typeof customer.json.data?.handle === "string" ? customer.json.data.handle : "";
+  if (!customer.ok || !handle) return fail("customer", `The registrar did not accept the buyer's details: ${why(customer)}`);
+  steps.push({ step: "customer", ok: true, note: `The buyer is on file at the registrar (${handle}).` });
+
+  const body = domainBody(input.domain, handle, { privacy: input.privacy !== false });
+  if (!body) return fail("domain", "The domain or the buyer's handle is not in a usable form.");
+  const reg = await call(mode, "POST", "/domains", body);
+  if (!reg.ok) return { ...fail("domain", `The name was not registered: ${why(reg)}`), handle };
+  const status = String(reg.json.data?.status ?? "");
+  steps.push({ step: "domain", ok: true, note: `Registered${status ? ` (status ${status}${status === "REQ" ? ": requested, the registry is still working on it" : ""})` : ""}${mode === "sandbox" ? ". Practice system: no real name, no charge." : "."}` });
+  console.info(`[register] ${input.domain} (${mode}): registered, status ${status || "?"}`);
+
+  const zone = zoneBody(input.domain, input.serverIp);
+  if (!zone) return { ...fail("dns", "This server's address is not set (HOSTED_SERVER_IP), so the name was not pointed here."), handle };
+  const dns = await call(mode, "POST", "/dns/zones", zone);
+  if (!dns.ok) return { ...fail("dns", `The name is registered but was not pointed at this server: ${why(dns)}`), handle };
+  steps.push({ step: "dns", ok: true, note: `The name and www point at ${input.serverIp}.` });
+  return { ok: true, mode, steps, handle };
+}
