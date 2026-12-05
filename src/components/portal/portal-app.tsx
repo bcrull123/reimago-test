@@ -45,7 +45,7 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown; f
 function statusLabel(s: string) {
   if (s === "preview") return "Ready to review";
   if (s === "published") return "Published";
-  if (s === "discarded") return "Not published";
+  if (s === "discarded") return "Undone";
   if (s === "failed") return "Could not apply";
   if (s === "received") return "Working…";
   return s;
@@ -346,6 +346,18 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     setBusy(false);
     if (!res.ok) return setError(res.data.error ?? "That did not work.");
     if (what === "approve" && res.data.liveOk === false) setError("The files were uploaded, but the live site did not respond yet. Give it a minute and check the live URL.");
+    if (what === "discard") {
+      // r77: undoing the newest change falls back to the one before it, when there is one still waiting.
+      const now = await call<Home>(siteId ? `me?site=${encodeURIComponent(siteId)}` : "me");
+      const before = now.ok ? (now.data.requests ?? []).find((r) => r.status === "preview") : undefined;
+      if (before) {
+        setHome(now.data);
+        setOpenId(before.id);
+        setPreviewPage(before.preview_path || "index.html");
+        setView("preview");
+        return;
+      }
+    }
     setView("home");
     await load();
   }
@@ -359,6 +371,32 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     if (!res.ok) return setError(res.data.error ?? "Rollback did not finish.");
     await load();
   }
+
+  /** r77: what has been asked for on this site, newest first. Shown on the site's page and on the review screen. */
+  const waitingCount = (home?.requests ?? []).filter((r) => r.status === "preview").length;
+  const historyList = home ? (
+    <section className="mt-8" data-portal-history>
+      <h2 className="font-display text-2xl text-ink">History</h2>
+      {home.requests.length === 0 ? <p className="mt-2 text-sm text-muted">Nothing yet. What you ask for shows up here.</p> : null}
+      <ul className="mt-3 space-y-2">
+        {home.requests.map((r) => (
+          <li key={r.id} className="rounded-lg border border-border bg-surface px-4 py-3" data-portal-request={r.id} data-portal-status={r.status}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium">{r.text}</p>
+              <span className="text-xs uppercase tracking-wide text-muted">{r.status === "preview" ? "Waiting to be published" : statusLabel(r.status)}</span>
+            </div>
+            {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
+            <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
+            {r.status === "preview" && view !== "preview" ? (
+              <button type="button" onClick={() => { const newest = home.requests.find((x) => x.status === "preview") ?? r; setOpenId(newest.id); setPreviewPage(newest.preview_path || "index.html"); setView("preview"); }} className="mt-2 text-sm font-medium underline">
+                Review and publish
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
 
   const open = home?.requests.find((r) => r.id === openId);
   const openPath = (previewPage || open?.preview_path || "index.html").replace(/^\/+/, "");
@@ -617,27 +655,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               onSend={sendChange}
             />
 
-            <section className="mt-8" data-portal-history>
-              <h2 className="font-display text-2xl text-ink">Request history</h2>
-              {home.requests.length === 0 ? <p className="mt-2 text-sm text-muted">No requests yet.</p> : null}
-              <ul className="mt-3 space-y-2">
-                {home.requests.map((r) => (
-                  <li key={r.id} className="rounded-lg border border-border bg-surface px-4 py-3" data-portal-request={r.id} data-portal-status={r.status}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium">{r.text}</p>
-                      <span className="text-xs uppercase tracking-wide text-muted">{statusLabel(r.status)}</span>
-                    </div>
-                    {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
-                    <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
-                    {r.status === "preview" ? (
-                      <button type="button" onClick={() => { setOpenId(r.id); setPreviewPage(r.preview_path || "index.html"); setView("preview"); }} className="mt-2 text-sm font-medium underline">
-                        Review preview
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
+            {historyList}
 
             {home.versions.length ? (
               <section className="mt-8" data-portal-versions>
@@ -706,8 +724,12 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               </button>
               )}
               <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy || Boolean(working)} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
-                Revert back
+                Undo last change
               </button>
+            </div>
+            <p className="mt-2 text-xs text-muted" data-portal-waiting>{waitingCount > 1 ? `${waitingCount} changes are waiting. Publishing puts all of them on your site; Undo removes only the newest.` : "Undo removes this change."}</p>
+            {historyList}
+            <div>
             </div>
           </div>
         ) : null}

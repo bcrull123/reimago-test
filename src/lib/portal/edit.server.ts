@@ -109,10 +109,9 @@ export async function applyChange(customerId: string, requestId: string, text: s
   const stacked = waiting[0]?.preview_version_id ? await loadFiles(waiting[0].preview_version_id) : [];
   const prevFiles = stacked.length ? stacked : ((await filesToEdit(customerId, rec.id)) ?? (await loadFiles(base.versionId)));
   if (!prevFiles.length) return { ok: false, error: "This site has no files to edit yet." };
-  /** The earlier waiting changes are now part of this one: they leave the list of things to review. */
-  const fold = async () => {
-    for (const w of waiting) await updateRequest(w.id, { status: "discarded", summary: `Included with your next change. ${w.summary}`.slice(0, 500) }).catch(() => undefined);
-  };
+  // r77: the earlier waiting changes stay as they are (each keeps its own preview), so "Undo last change" can
+  // drop just the newest and fall back to the one before. Publishing the newest publishes them all.
+  const fold = async () => undefined;
   const images = await loadRequestImages(requestId);
   // r74: the builder. With Claude available the change is planned and written by Claude (claude-edit.server.ts);
   // otherwise the older rule-based change is used.

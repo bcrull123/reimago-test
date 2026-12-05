@@ -4,7 +4,7 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, pageIndex, pageLabel, planPrompt, relHref, type Edit, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, pageIndex, pageLabel, planPrompt, relHref, styleIndex, stylePrompt, type Edit, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
 export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string };
@@ -30,12 +30,14 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   const files = new Map(opts.files.map((f) => [f.path, f]));
   const text = (path: string) => files.get(path)?.bytes.toString("utf8") ?? "";
   const pages = pageIndex(opts.files);
+  const styles = styleIndex(opts.files);
+  const styleSet = new Set(styles.map((p) => p.path));
   if (!pages.length) return { ok: false, error: "This site has no pages to change yet." };
 
   await opts.say(`Reading your site (${pages.length} page${pages.length === 1 ? "" : "s"})`);
   let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown };
   try {
-    plan = await ask(planPrompt(opts.wish, pages, opts.uploads), 700, 40_000);
+    plan = await ask(planPrompt(opts.wish, pages, opts.uploads, styles), 700, 40_000);
   } catch (error) {
     console.info(`[builder] plan failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
     return { ok: false, error: "I could not start on that just now. Please try again in a minute." };
@@ -44,7 +46,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
     return { ok: false, error: plan.cannot.trim().slice(0, 300) };
   }
   const known = new Set(pages.map((p) => p.path));
-  const targets = (Array.isArray(plan.pages) ? plan.pages : []).map(String).filter((p) => known.has(p)).slice(0, MAX_PAGES_PER_REQUEST);
+  const targets = (Array.isArray(plan.pages) ? plan.pages : []).map(String).filter((p) => known.has(p) || styleSet.has(p)).slice(0, MAX_PAGES_PER_REQUEST);
   const summary = String(plan.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
   if (summary) await opts.say(summary);
 
@@ -84,6 +86,25 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   for (const path of targets) {
     const before = text(path);
     if (!before) continue;
+    // r77: a style sheet is changed the same way as a page, with its own instructions and checks.
+    if (styleSet.has(path)) {
+      await opts.say("Changing the look of the site");
+      try {
+        const answer = await ask<{ edits?: Edit[]; note?: string }>(stylePrompt(opts.wish, { path, css: before }), 6000, 120_000);
+        const r = applyEdits(before, Array.isArray(answer.edits) ? answer.edits.slice(0, 60) : [], "style");
+        if (r.refused) notes.push(`I left the styling alone: the change would have added ${r.refused}, which is not allowed on your site.`);
+        else if (r.applied) {
+          const bytes = Buffer.from(r.html, "utf8");
+          files.set(path, { path, type: "text/css; charset=utf-8", bytes, sha256: fileSha256(bytes) });
+          changed.add(path);
+          if (answer.note) notes.push(String(answer.note).replace(/\s+/g, " ").slice(0, 200));
+        }
+      } catch (error) {
+        console.info(`[builder] style edit of ${path} failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+        notes.push("I could not change the styling this time.");
+      }
+      continue;
+    }
     if (before.length > MAX_PAGE_CHARS) {
       notes.push(`The ${pageLabel(path)} page is too large for me to change safely.`);
       continue;
@@ -151,7 +172,7 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   const kept = all.filter((f) => !opts.uploads.some((u) => u.path === f.path) || used.some((u) => u.path === f.path));
   for (const u of used) changed.add(u.path);
 
-  if (![...changed].some((p) => /\.html?$/i.test(p))) {
+  if (![...changed].some((p) => /\.(html?|css)$/i.test(p))) {
     return { ok: false, error: notes[0] || "I could not find a safe way to make that change. Try saying it another way, or name the page it is on." };
   }
   await opts.say("Checking the result");

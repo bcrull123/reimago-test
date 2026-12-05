@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { GUIDES, composeRequest, nextQuestion, type Answers, type Guide } from "@/lib/portal/guides";
 
 /**
  * r74 — the site builder's message box (Bob, 5 Dec 2026: "Put in a box like this and get some feedback like you
@@ -17,6 +18,32 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
   const [over, setOver] = useState(false);
   const [note, setNote] = useState("");
   const picker = useRef<HTMLInputElement>(null);
+  const textBox = useRef<HTMLTextAreaElement>(null);
+  /** r77: a quick start in progress: which one, the answers so far, and what is being typed for the current question. */
+  const [guide, setGuide] = useState<Guide | null>(null);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [typed, setTyped] = useState("");
+  const question = guide ? nextQuestion(guide, answers) : undefined;
+
+  function startGuide(g: Guide) {
+    setGuide(g);
+    setAnswers({});
+    setTyped("");
+    setNote("");
+  }
+  function answer(id: string, value: string) {
+    if (!guide) return;
+    const next = { ...answers, [id]: value };
+    setTyped("");
+    if (nextQuestion(guide, next)) return setAnswers(next);
+    // Finished: the request is written into the message box, to read, change and send.
+    const request = composeRequest(guide.id, next);
+    setGuide(null);
+    setAnswers({});
+    if (!request) return setNote("Nothing to change there. Pick another, or type what you would like.");
+    setText(request.slice(0, 800));
+    window.setTimeout(() => textBox.current?.focus(), 30);
+  }
 
   function add(list: FileList | File[] | null) {
     if (!list) return;
@@ -64,6 +91,66 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
           })}
         </ol>
       ) : null}
+      {!working ? (
+        <div className="mb-3" data-builder-guides>
+          {guide && question ? (
+            <div className="rounded-2xl border-2 border-[#141414] bg-white p-4 text-black" data-builder-question={question.id}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-black/55">{guide.label}</p>
+                <button type="button" onClick={() => setGuide(null)} className="text-sm underline" data-builder-guide-cancel>Cancel</button>
+              </div>
+              <p className="mt-1 text-base font-semibold" aria-live="polite">{question.ask}</p>
+              {question.wantsFile ? <p className="mt-1 text-sm text-black/65">{files.length ? `${files.length} file${files.length === 1 ? "" : "s"} added: ${files.map((f) => f.name).join(", ")}` : "No file added yet."}</p> : null}
+              {question.kind === "text" ? (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    autoFocus
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (typed.trim() || question.optional)) {
+                        e.preventDefault();
+                        answer(question.id, typed.trim());
+                      }
+                    }}
+                    maxLength={400}
+                    placeholder={question.placeholder}
+                    className="h-11 w-full rounded-md border border-black/25 bg-white px-3 text-base"
+                    data-builder-answer
+                  />
+                  <button type="button" disabled={!typed.trim() && !question.optional} onClick={() => answer(question.id, typed.trim())} className="h-11 shrink-0 rounded-full bg-[#141414] px-5 text-sm font-semibold text-white disabled:opacity-40" data-builder-next>
+                    {question.optional && !typed.trim() ? "Skip" : "Next"}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(question.kind === "yesno" ? ["Yes", "No"] : question.options ?? []).map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      disabled={Boolean(question.wantsFile) && files.length === 0}
+                      onClick={() => answer(question.id, o)}
+                      className="rounded-full border-2 border-[#141414] px-4 py-2 text-sm font-semibold hover:bg-[#141414] hover:text-white disabled:opacity-40"
+                      data-builder-option={o}
+                    >
+                      {o}
+                    </button>
+                  ))}
+                  {question.wantsFile ? <button type="button" onClick={() => picker.current?.click()} className="rounded-full bg-[#141414] px-4 py-2 text-sm font-semibold text-white">+ Add the file</button> : null}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2" data-builder-chips>
+              {GUIDES.map((g) => (
+                <button key={g.id} type="button" disabled={disabled} onClick={() => startGuide(g)} className="rounded-full bg-[#141414] px-3.5 py-1.5 text-sm font-medium text-white hover:bg-black disabled:opacity-40" data-builder-chip={g.id}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
       <form
         onSubmit={send}
         onDragOver={(e) => {
@@ -77,6 +164,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
         data-builder-over={over ? "1" : undefined}
       >
         <textarea
+          ref={textBox}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

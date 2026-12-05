@@ -28,6 +28,24 @@ export function pageIndex(files: PortalFile[]): PageInfo[] {
     .sort((a, b) => (a.path === "index.html" ? -1 : b.path === "index.html" ? 1 : a.path.localeCompare(b.path)));
 }
 
+/** r77: the site's style sheets, so "change the colors" can be done where the colors actually live. */
+export function styleIndex(files: PortalFile[]): PageInfo[] {
+  return files.filter((f) => /\.css$/i.test(f.path) && f.bytes.length <= MAX_PAGE_CHARS).map((f) => ({ path: f.path, title: "style sheet", chars: f.bytes.length })).slice(0, 6);
+}
+
+/** Is anything new in a style sheet something we never let a request add: a sheet or file pulled from elsewhere, or script-like CSS. */
+export function unsafeStyleAddition(before: string, after: string): string | undefined {
+  const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
+  const checks: [RegExp, string][] = [
+    [/@import\b/gi, "a style sheet loaded from elsewhere"],
+    [/url\(\s*["']?\s*(?:https?:)?\/\//gi, "a file loaded from another website"],
+    [/expression\s*\(|javascript:|behavior\s*:|-moz-binding/gi, "script-like styling"],
+    [/<\/?(?:script|style)\b/gi, "markup inside a style sheet"],
+  ];
+  for (const [re, what] of checks) if (count(after, re) > count(before, re)) return what;
+  return undefined;
+}
+
 /** The address of a site file as written inside `fromPage` ("about/index.html" → "../media/uploads/a.jpg"). */
 export function relHref(fromPage: string, target: string): string {
   const depth = fromPage.split("/").length - 1;
@@ -73,7 +91,7 @@ export function unsafeAddition(before: string, after: string): string | undefine
 export type ApplyResult = { html: string; applied: number; failed: Edit[]; refused?: string };
 
 /** Apply exact find-and-replace edits to one page. An edit whose text is not found exactly once is reported, not guessed at. */
-export function applyEdits(html: string, edits: Edit[]): ApplyResult {
+export function applyEdits(html: string, edits: Edit[], kind: "page" | "style" = "page"): ApplyResult {
   let out = html;
   let applied = 0;
   const failed: Edit[] = [];
@@ -89,7 +107,7 @@ export function applyEdits(html: string, edits: Edit[]): ApplyResult {
     out = out.slice(0, first) + replace + out.slice(first + find.length);
     applied += 1;
   }
-  const refused = applied ? unsafeAddition(html, out) : undefined;
+  const refused = applied ? (kind === "style" ? unsafeStyleAddition(html, out) : unsafeAddition(html, out) ?? unsafeStyleAddition(html, out)) : undefined;
   if (refused) return { html, applied: 0, failed, refused };
   return { html: out, applied, failed };
 }
@@ -120,10 +138,10 @@ export const EDIT_RULES = [
   "Write the way the site already writes. No emoji unless the site uses them.",
 ].join("\n");
 
-export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[]): { system: string; user: string } {
+export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[], styles: PageInfo[] = []): { system: string; user: string } {
   return {
     system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit"}. A change to the menu bar or footer is made on one page with all_pages edits, so list just the home page for it. If the request is unclear, pick the most likely meaning.`,
-    user: [`The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
+    user: [`The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), styles.length ? `\nStyle sheets (list one in "pages" when the request is about colors, lettering or spacing across the site; a page's own <style> block is edited on that page):\n${styles.map((p) => `- ${p.path}`).join("\n")}` : "", uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
   };
 }
 
@@ -140,5 +158,12 @@ export function newPagePrompt(wish: string, name: string, path: string, model: {
   return {
     system: `${EDIT_RULES}\n\nYou write one new page for the site, modelled on an existing page: the same head, styles, menu bar and footer, with new main content for the new page. The new page will live at ${path}, one folder deep, so every link and file address must be written for that depth (the model page is at ${model.path}). Answer ONLY with JSON: {"html": "the complete page, starting with <!doctype html>", "nav_label": "the short word for the menu bar", "note": "one short sentence to the owner"}.`,
     user: [`The owner's request:\n${wish}`, `\nThe new page is called: ${name}`, files ? `\nUploaded files you may use:\n${files}` : "", `\nThe page to model it on (${model.path}):\n${model.html}`].join("\n"),
+  };
+}
+
+export function stylePrompt(wish: string, sheet: { path: string; css: string }): { system: string; user: string } {
+  return {
+    system: `${EDIT_RULES}\n\nYou are given one of the site's style sheets. Answer ONLY with JSON: {"edits": [{"find": "an exact piece of the style sheet, copied character for character, long enough to appear only once", "replace": "what goes in its place"}], "note": "one short sentence to the owner about what changed"}. Change colors and lettering where they are defined (custom properties first, when the sheet has them) so the whole site changes together. Keep text easy to read against its background. Do not add @import or any file from another website: for lettering, choose from fonts the sheet already loads or common system fonts. If nothing here needs to change, return {"edits": [], "note": ""}.`,
+    user: [`The owner's request:\n${wish}`, `\nThe style sheet (${sheet.path}):\n${sheet.css}`].join("\n"),
   };
 }

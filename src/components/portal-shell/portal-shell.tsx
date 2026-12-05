@@ -63,6 +63,10 @@ export function PortalShell({
           {item.label}
         </button>
       ))}
+      {/* r77 (Bob could not find Sign out: it sat at the very bottom, off a short window). It is here too. */}
+      <button type="button" onClick={onSignOut} className="rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-surface" data-portal-nav-signout>
+        Sign out
+      </button>
       {sites?.length && !hideNav ? (
         <div className="mt-3 border-t border-border pt-3" data-portal-nav-sitelist>
           {sites.map((s) => (

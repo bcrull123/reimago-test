@@ -433,6 +433,10 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
         const result = await publishVersion({ customerId: customer.id, versionId: rec.preview_version_id, requestId: rec.id, siteId: site.id });
         if (!result.ok) return json({ error: result.error }, 400);
         await writeAudit(customer.id, "customer", "publish.approve", rec.id, "", site.id);
+        // r77: changes made before this one and still waiting were part of what was just published.
+        for (const other of await listRequests(customer.id, site.id)) {
+          if (other.id !== rec.id && other.status === "preview") await updateRequest(other.id, { status: "published", published_version_id: rec.preview_version_id }).catch(() => undefined);
+        }
         return json({ ok: true, uploaded: result.uploaded.length, liveOk: result.liveOk, backupN: result.backupN });
       }
       if (action === "discard" && method === "POST") {

@@ -1798,3 +1798,24 @@ should say revert back."
   wait while a change is being made.
 - Tested here: a heading change, then "add a menu page" from the review screen; nothing was live until one
   Publish put both on the site.
+
+### Round 77: history back, Undo last change, and quick starts that ask questions
+
+Bob (5 Dec): "The history is now gone from the site builder. It should be back. We actually need Undo Last Change
+instead of Revert back to just remove the last change. Also above the message bar we need the most common things
+people do to their site like Add Page, then Claude asks where would you like to put it… small black boxes with
+rounded ends… Change Style… do you want to change the logo yes or no… Basically prompt them for information."
+
+- **History** is on the review screen as well as the site's page. A change not yet published reads "Waiting to
+  be published".
+- **Undo last change** replaces Revert back. Each waiting change keeps its own preview (r76 folded them into
+  one), so Undo drops only the newest and the screen falls back to the one before. Publishing the newest
+  publishes all the waiting ones together.
+- **Quick starts** (`portal/guides.ts`): eight black pills above the message box: Add a page, Change wording,
+  Hours and contact, Add a photo, Change style, Add a section, Post a notice, Remove something. Each asks a few
+  short questions one at a time (pick one, yes or no, or type), skipping follow-ups that do not apply, then
+  writes the request into the message box to read, change and send. Change style asks about the logo, the
+  colors and the lettering in turn.
+- The builder can now change **style sheets** (`styleIndex`, `stylePrompt`): colors and lettering are changed
+  where they are defined. A sheet may not gain `@import`, a file from another website, or script-like CSS.
+- **Sign out** is also directly under Account in the side menu (it could sit off the bottom of a short window).
