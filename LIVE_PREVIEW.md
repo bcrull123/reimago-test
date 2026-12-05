@@ -1499,3 +1499,12 @@ Bob (4 Dec), on r54's two cards for the nursing site: "these are terrible. The o
 - **Card 1 was not Claude's page.** "Candy Scrubs Sticker Book" ran out of time at 125 seconds, so the card fell back to a template named "Playful" ("Designed by Claude", not "designed and written"). On our own servers the step now has 260 seconds and Claude's page up to 210 (Vercel keeps 150 and 125).
 - Not measured: the longer limit means a slow page can keep the build screen up for over three minutes.
 - Tests: main group 623 pass; `tsc` still 21 old errors. Not tested with a real build.
+
+### Round 56: a calmer card that shows more of the site; a build show while a chosen look is built
+
+Bob (4 Dec), after r55 ("It was much better"): "During the build it would be cool to show some of the things being built, especially in the choose this one. The one on the right doesn't show the nurse below the fold. Maybe we should clean up the card and show more of the site… make it less busy."
+
+- **Card.** With two cards the picture of the homepage is much taller (about a screen and a half of the page, where it showed the first screen only). Under it: the name, who designed it, the description, the change box, Choose and Preview. Everything else (colors, fonts, photo counts, "Based on your request", where the photos came from, the layout notes, "How your request was used") is under one "Details" fold at the bottom. A warning that a card fell back to a template stays in view.
+- **Designer rule:** Claude's page may not size sections by screen height (no vh units), because a full-screen hero would fill the taller card picture.
+- **Build show while choosing.** After "Choose this look" the build screen shows that look's own pictures along the top and the pages being built along the bottom ("Study Guides page", "Video Training page", …).
+- Tests: main group 623 pass; `tsc` still 21 old errors. Card checked in a local browser with stand-in data; not yet with a real build.

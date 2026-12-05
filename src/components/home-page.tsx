@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { displayImagePath } from "@/lib/preview-display-url";
 import { Link } from "@tanstack/react-router";
 import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Headset, Laptop, MousePointer2, Settings } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
@@ -183,6 +184,8 @@ export function HomePage() {
   // r51: what the build screen shows drifting past. Set the moment the site is read (the looks' own `facts` is
   // only set once they are built, which left the first build with nothing to show).
   const [showFacts, setShowFacts] = useState<SiteFacts | null>(null);
+  /** r56: the page titles of the current plan, for the build screen while a chosen look's pages are made. */
+  const planPages = useRef<string[]>([]);
   const [variation, setVariation] = useState(0);
   const [mailed, setMailed] = useState<string>("");
   const [leadSent, setLeadSent] = useState(false);
@@ -284,6 +287,7 @@ export function HomePage() {
     const planned = await previewDirections({ data: { facts: nextFacts, variation: nextVariation, previous: nextVariation ? seenIds.current.slice(-12) : [], current: nextVariation ? (looks ?? []).map((l) => l.id) : [] }, signal });
     stop();
     if (!planned.ok) throw new Error(planned.error);
+    planPages.current = planned.plan.pages.map((p) => String(p.title ?? "").trim()).filter(Boolean).slice(0, 8);
     setStage("paint");
     const settled = await Promise.allSettled(
       planned.directions.map(async (direction, index) => {
@@ -860,6 +864,16 @@ export function HomePage() {
     }
   }
 
+  // r56: what drifts across the screen while the chosen look's pages are built: its pictures and its pages.
+  const chosenShow = (() => {
+    const look = (looks ?? []).find((l) => l.id === chosenLook);
+    const here = typeof window !== "undefined" ? window.location : { hostname: "localhost", pathname: "/" };
+    const photos = look ? (look.thumbs ?? []).slice(0, 8).map((name) => displayImagePath(look.id, name, here)) : [];
+    const pages = planPages.current.length ? planPages.current : ["Home", "About", "Contact"];
+    const words = [look?.name ?? "", ...pages.map((title) => `${title} page`), "Your photos", "Phone layout", "Your email"].filter(Boolean);
+    return { photos, words };
+  })();
+
   return (
     <SiteShell night>
       {working || retrying ? (
@@ -871,6 +885,9 @@ export function HomePage() {
         >
           {/* r48: the site's own photos and words drift past while its looks are made (not while sending a choice). */}
           {!choosingSend && stage !== "finish" ? <BuildShow facts={showFacts ?? facts} /> : null}
+          {/* r56 (Bob: "show some of the things being built, especially in the choose this one"): the chosen look's
+              own pictures drift across the top, and the pages being built along the bottom. */}
+          {choosingSend || stage === "finish" ? <BuildShow facts={null} photos={chosenShow.photos} words={chosenShow.words} /> : null}
           <div className="relative flex flex-col items-center rounded-3xl px-8 py-6" data-build-panel>
             {/* Round 10: a segmented ring that fills by elapsed / the server's average for this kind of render. */}
             <ProgressRing start={run?.start ?? Date.now()} averageMs={run?.avg ?? (choosingSend || stage === "finish" ? 60_000 : 95_000)} />

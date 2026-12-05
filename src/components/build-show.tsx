@@ -18,9 +18,12 @@ function looped<T>(items: T[]): T[] {
   return Array.from({ length: copies }, () => items).flat();
 }
 
-export function BuildShow({ facts }: { facts: SiteFacts | null }) {
-  const photos = useMemo(() => showPhotos(facts), [facts]);
-  const words = useMemo(() => showWords(facts), [facts]);
+export function BuildShow({ facts, photos: givenPhotos, words: givenWords }: { facts: SiteFacts | null; /** r56: while a chosen look is built, its own pictures and page names are shown. */ photos?: string[]; words?: string[] }) {
+  const sitePhotos = useMemo(() => showPhotos(facts), [facts]);
+  const siteWords = useMemo(() => showWords(facts), [facts]);
+  const photos = givenPhotos ?? sitePhotos;
+  const words = givenWords ?? siteWords;
+  const minPhotos = givenPhotos ? 1 : 3;
   // A photo joins the band only once it has loaded and is a real picture, so the band never shows a broken tile.
   const [good, setGood] = useState<Record<string, boolean>>({});
   const ready = photos.filter((url) => good[url]);
@@ -43,7 +46,7 @@ export function BuildShow({ facts }: { facts: SiteFacts | null }) {
           ) : null,
         )}
       </div>
-      {ready.length >= 3 ? (
+      {ready.length >= minPhotos ? (
         <div className="absolute inset-x-0 top-[7%] sm:top-[9%]" data-build-photos>
           <div className="build-band" style={{ animationDuration: `${Math.max(28, ready.length * 7)}s` }}>
             {looped(ready).map((url, i) => (

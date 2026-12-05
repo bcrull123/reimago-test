@@ -11,7 +11,7 @@ import { logThumb } from "@/lib/thumb-log.functions";
  * If that page or its images fail, we walk stored photos / Imagine art, then a palette
  * placeholder — a card must never sit on a broken-image icon.
  */
-function Thumb({ look, mini = false }: { look: LookInfo; mini?: boolean }) {
+function Thumb({ look, mini = false, tall = false }: { look: LookInfo; mini?: boolean; /** r56: two-card layout shows more of the page (below the first screen). */ tall?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0.27);
@@ -89,7 +89,7 @@ function Thumb({ look, mini = false }: { look: LookInfo; mini?: boolean }) {
       ref={box}
       data-look-thumb={look.id}
       data-thumb-mode={mode}
-      className={`relative overflow-hidden bg-[#e9e9ec] ${mini ? "aspect-[16/9] rounded-md border border-border" : "aspect-[16/11] rounded-t-2xl"}`}
+      className={`relative overflow-hidden bg-[#e9e9ec] ${mini ? "aspect-[16/9] rounded-md border border-border" : tall ? "aspect-[4/5] rounded-t-2xl" : "aspect-[16/11] rounded-t-2xl"}`}
     >
       {mode === "frame" ? (
         <iframe
@@ -104,7 +104,7 @@ function Thumb({ look, mini = false }: { look: LookInfo; mini?: boolean }) {
           aria-hidden
           onLoad={onFrameLoad}
           onError={onFrameError}
-          className="pointer-events-none absolute left-0 top-0 h-[880px] w-[1280px] origin-top-left border-0 bg-white"
+          className={`pointer-events-none absolute left-0 top-0 w-[1280px] origin-top-left border-0 bg-white ${tall ? "h-[1600px]" : "h-[880px]"}`}
           style={{ transform: `scale(${scale})` }}
         />
       ) : null}
@@ -293,7 +293,7 @@ export function LooksPicker({
               }`}
             >
               <button type="button" onClick={() => onFocus(look.id)} className="block text-left" aria-label={`Preview the ${look.name} look`}>
-                <Thumb look={look} />
+                <Thumb look={look} tall={looks.length === 2} />
               </button>
               <div className="flex flex-1 flex-col gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -325,31 +325,11 @@ export function LooksPicker({
                   </p>
                 ) : null}
                 {look.mood ? <p className="text-sm leading-relaxed text-muted">{look.mood}</p> : null}
-                <div className="flex items-center gap-1.5" aria-label="Palette">
-                  {[look.palette.primary, look.palette.accent, look.palette.background, look.palette.surface, look.palette.text].map((color, i) => (
-                    <span key={`${color}-${i}`} title={color} className="size-5 rounded-full border border-border" style={{ background: color }} />
-                  ))}
-                </div>
                 {/* Right under the description and colors, so it is visible without scrolling (Bob, round 8b).
                     Round 19a: stays in EVERY card after a look is chosen too (Bob: the request belongs to its own look,
                     not one shared box under all three). A change made after sending is saved with the next pick. */}
                 {onEditCard ? (
                   <CardEditBox look={look} disabled={refining || busy || roundsLeft <= 0 || Boolean(look.pending)} waiting={Boolean(look.pending)} working={editingId === look.id} onSubmit={(text) => onEditCard(look, text)} />
-                ) : null}
-                <p className="text-xs text-muted">
-                  {look.fonts.heading} / {look.fonts.body}
-                  {look.images.generated || look.images.photos
-                    ? ` · ${[look.images.photos ? `${look.images.photos} of your photos` : "", look.images.generated ? `${look.images.generated} AI photo${look.images.generated === 1 ? "" : "s"}` : ""]
-                        .filter(Boolean)
-                        .join(" · ")}`
-                    : ""}
-                </p>
-                {look.request ? (
-                  <p className="rounded-md bg-accent/10 px-2.5 py-1.5 text-xs leading-relaxed text-fg" data-look-request>
-                    <MessageSquareText className="mr-1 inline size-3.5 align-[-2px] text-accent" aria-hidden />
-                    Based on your request: “{look.request.length > 140 ? `${look.request.slice(0, 137)}…` : look.request}”
-                    {look.applied?.length ? <span className="mt-0.5 block text-muted">Applied: {look.applied.join(" · ")}</span> : null}
-                  </p>
                 ) : null}
                 {look.edit?.alternatives && look.edit.alternatives.length > 1 ? (
                   <div className="flex flex-wrap gap-1.5" data-look-variants role="group" aria-label={`${look.name} variations`}>
@@ -372,42 +352,10 @@ export function LooksPicker({
                     {look.edit.changed}
                   </p>
                 ) : null}
-                {look.photos ? (
-                  <p className="text-[11px] leading-snug text-muted" data-look-photos>
-                    {look.photos}
+                {look.custom?.status === "fallback" ? (
+                  <p className="text-[11px] leading-snug text-amber-800" data-look-custom="fallback">
+                    {look.custom.note}
                   </p>
-                ) : null}
-                {look.layout ? (
-                  <p className="text-[11px] leading-snug text-muted" data-look-layout>
-                    {look.layout}
-                  </p>
-                ) : null}
-                {look.custom ? (
-                  <p className={`text-[11px] leading-snug ${look.custom.status === "fallback" ? "text-amber-800" : "text-muted"}`} data-look-custom={look.custom.status} data-look-custom-source={look.custom.source ?? ""}>
-                    {look.custom.status === "fallback"
-                      ? look.custom.note
-                      : `${look.directedBy === "Claude" ? "Designed and built from scratch by Claude" : look.custom.source === "imagine" ? "Designed by Grok Imagine, built by Grok" : "Designed from scratch by Grok"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
-                  </p>
-                ) : null}
-                {look.trace && (look.trace.request.note || look.trace.request.feedback.length) ? (
-                  <details className="text-[11px] leading-snug text-muted" data-look-trace>
-                    <summary className="cursor-pointer select-none">How your request was used</summary>
-                    <ul className="mt-1 space-y-0.5">
-                      {look.trace.steps.map((step) => (
-                        <li key={step.step}>
-                          {step.ownerRequest ? "✓" : "–"} {step.step}: {step.ai ? (step.ownerRequest ? "AI got your request" : "AI ran without it") : "no AI (mock / fallback)"}
-                        </li>
-                      ))}
-                    </ul>
-                    {look.trace.images.map((image, i) => (
-                      <p key={`${image.name}-${i}`} className="mt-1 break-words">
-                        <strong>{image.name}</strong> ({image.status}
-                        {image.source ? `, from ${image.source}` : ""}){image.search ? ` · ${image.search}` : ""}
-                        {image.credit && image.credit.provider !== "your site" ? ` · ${image.credit.title} by ${image.credit.author || "unknown"} (${image.credit.license}) ${image.credit.sourceUrl}` : ""}
-                        {image.prompt ? ` · AI image prompt: ${image.prompt.slice(0, 400)}${image.prompt.length > 400 ? "…" : ""}` : ""}
-                      </p>
-                    ))}
-                  </details>
                 ) : null}
                 {look.aiError ? (
                   <div data-ai-fallback className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">
@@ -448,6 +396,70 @@ export function LooksPicker({
                     <Eye className="size-4" aria-hidden /> {isFocused ? "Previewing below" : "Preview"}
                   </button>
                 </div>
+                {/* r56 (Bob: "clean up the card and show more of the site… make it less busy"): the working notes
+                    (colors, fonts, where the photos came from, how the request was used) are one fold at the bottom. */}
+                <details className="text-xs text-muted" data-look-details>
+                  <summary className="cursor-pointer select-none">Details</summary>
+                  <div className="mt-2 flex flex-col gap-2">
+                <div className="flex items-center gap-1.5" aria-label="Palette">
+                  {[look.palette.primary, look.palette.accent, look.palette.background, look.palette.surface, look.palette.text].map((color, i) => (
+                    <span key={`${color}-${i}`} title={color} className="size-5 rounded-full border border-border" style={{ background: color }} />
+                  ))}
+                </div>
+                <p className="text-xs text-muted">
+                  {look.fonts.heading} / {look.fonts.body}
+                  {look.images.generated || look.images.photos
+                    ? ` · ${[look.images.photos ? `${look.images.photos} of your photos` : "", look.images.generated ? `${look.images.generated} AI photo${look.images.generated === 1 ? "" : "s"}` : ""]
+                        .filter(Boolean)
+                        .join(" · ")}`
+                    : ""}
+                </p>
+                {look.request ? (
+                  <p className="rounded-md bg-accent/10 px-2.5 py-1.5 text-xs leading-relaxed text-fg" data-look-request>
+                    <MessageSquareText className="mr-1 inline size-3.5 align-[-2px] text-accent" aria-hidden />
+                    Based on your request: “{look.request.length > 140 ? `${look.request.slice(0, 137)}…` : look.request}”
+                    {look.applied?.length ? <span className="mt-0.5 block text-muted">Applied: {look.applied.join(" · ")}</span> : null}
+                  </p>
+                ) : null}
+                {look.photos ? (
+                  <p className="text-[11px] leading-snug text-muted" data-look-photos>
+                    {look.photos}
+                  </p>
+                ) : null}
+                {look.layout ? (
+                  <p className="text-[11px] leading-snug text-muted" data-look-layout>
+                    {look.layout}
+                  </p>
+                ) : null}
+                {look.custom ? (
+                  <p className={`text-[11px] leading-snug ${look.custom.status === "fallback" ? "text-amber-800" : "text-muted"}`} data-look-custom={look.custom.status} data-look-custom-source={look.custom.source ?? ""}>
+                    {look.custom.status === "fallback"
+                      ? look.custom.note
+                      : `${look.directedBy === "Claude" ? "Designed and built from scratch by Claude" : look.custom.source === "imagine" ? "Designed by Grok Imagine, built by Grok" : "Designed from scratch by Grok"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
+                  </p>
+                ) : null}
+                {look.trace && (look.trace.request.note || look.trace.request.feedback.length) ? (
+                  <details className="text-[11px] leading-snug text-muted" data-look-trace>
+                    <summary className="cursor-pointer select-none">How your request was used</summary>
+                    <ul className="mt-1 space-y-0.5">
+                      {look.trace.steps.map((step) => (
+                        <li key={step.step}>
+                          {step.ownerRequest ? "✓" : "–"} {step.step}: {step.ai ? (step.ownerRequest ? "AI got your request" : "AI ran without it") : "no AI (mock / fallback)"}
+                        </li>
+                      ))}
+                    </ul>
+                    {look.trace.images.map((image, i) => (
+                      <p key={`${image.name}-${i}`} className="mt-1 break-words">
+                        <strong>{image.name}</strong> ({image.status}
+                        {image.source ? `, from ${image.source}` : ""}){image.search ? ` · ${image.search}` : ""}
+                        {image.credit && image.credit.provider !== "your site" ? ` · ${image.credit.title} by ${image.credit.author || "unknown"} (${image.credit.license}) ${image.credit.sourceUrl}` : ""}
+                        {image.prompt ? ` · AI image prompt: ${image.prompt.slice(0, 400)}${image.prompt.length > 400 ? "…" : ""}` : ""}
+                      </p>
+                    ))}
+                  </details>
+                ) : null}
+                  </div>
+                </details>
               </div>
             </article>
           );
