@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r68; r66 is live on bob.me)
+## How the product works today (r68, live on bob.me since late 4 Dec)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -193,7 +193,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   (`POST /domains`), zone with A records to this server (`POST /dns/zones`), then the look's files for that name.
   `src/lib/registrar/register*.ts`. Off unless `OPENPROVIDER_REGISTER=sandbox` (practice system
   `api.sandbox.openprovider.nl`, login `OPENPROVIDER_SANDBOX_*`, account made at cp.sandbox.openprovider.nl/signup)
-  or `=live` (real money). r67 (bigger logo on designed pages) rides along, also not deployed.
+  or `=live` (real money). **On bob.me: deployed with `OPENPROVIDER_REGISTER=sandbox`; waiting for Bob to make
+  the sandbox account and paste its login with `engine-secrets` (questions 9 and 10).** r67 (bigger logo on
+  designed pages) went live with it.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
