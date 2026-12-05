@@ -82,6 +82,12 @@ Decisions Bob made on 4 Dec 2026 for this install:
   control panel (Resend inbound webhook), and the same per reseller domain.
 - Openprovider: API access is enabled on Bob's own contact (username is his login). Better before real
   customers: a separate API-only contact person.
+- Openprovider API (Bob, 4 Dec: "we should probably use their APIs", https://developer.openprovider.com/): base
+  `https://api.openprovider.eu/v1` (the adapter still calls `/v1beta`, which answers), bearer token from
+  `POST /auth/login`. For the order flow: `POST /customers` (the buyer as the domain's owner), `POST /domains`
+  (register), `POST /dns/zones` (point it at our server). **They have a sandbox with its own login where nothing
+  is charged**: use it for registration tests before spending Bob's credit (he has to create the sandbox login).
+  Field names were not read yet: check the reference before coding.
 - Openprovider membership: Bob activated Basic "S" on 4 Dec ($4.99 the first year, shown against $49.99 a year;
   up to 100 domains at cost price). Privacy is to be switched on by default for customers' domains; its price for
   his account was not confirmed. r59 (Mail) was deployed the same evening; Bob had not yet reported on it.
@@ -158,7 +164,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   works once it is put live. First hosted site: https://nurses.bob.me (Bob put it live from the control panel;
   HTTPS certificate issued on first visit, `www.` forwards). **r60:** choosing a look puts it live at once on
   `<name>.bob.me` (`HOSTED_BASE_DOMAIN`, `hostChosenLook`) and the email links that address. Still to do: a bought
-  domain then points at the same site.
+  domain then points at the same site. r60 checked live 4 Dec: cafe501.com chosen → https://cafe501.bob.me (4 pages,
+  no preview ribbon), email sent.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
