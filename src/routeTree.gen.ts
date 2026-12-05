@@ -20,6 +20,7 @@ import { Route as ThanksRouteImport } from './routes/thanks'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as CpIndexRouteImport } from './routes/$cp.index'
 import { Route as ApiPhotoSearchRouteImport } from './routes/api.photo-search'
+import { Route as HostingAskRouteImport } from './routes/hosting.ask'
 import { Route as MadeIdRouteImport } from './routes/made.$id'
 import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as SetupApiRouteImport } from './routes/setup.api'
@@ -85,6 +86,11 @@ const ApiPhotoSearchRoute = ApiPhotoSearchRouteImport.update({
   path: '/api/photo-search',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HostingAskRoute = HostingAskRouteImport.update({
+  id: '/hosting/ask',
+  path: '/hosting/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MadeIdRoute = MadeIdRouteImport.update({
   id: '/made/$id',
   path: '/made/$id',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/thanks': typeof ThanksRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
+  '/hosting/ask': typeof HostingAskRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/thanks': typeof ThanksRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
+  '/hosting/ask': typeof HostingAskRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp': typeof CpIndexRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   '/thanks': typeof ThanksRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/api/photo-search': typeof ApiPhotoSearchRoute
+  '/hosting/ask': typeof HostingAskRoute
   '/made/$id': typeof MadeIdRouteWithChildren
   '/setup/api': typeof SetupApiRoute
   '/$cp/': typeof CpIndexRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/thanks'
     | '/unsubscribe'
     | '/api/photo-search'
+    | '/hosting/ask'
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
     | '/thanks'
     | '/unsubscribe'
     | '/api/photo-search'
+    | '/hosting/ask'
     | '/made/$id'
     | '/setup/api'
     | '/$cp'
@@ -255,6 +266,7 @@ export interface FileRouteTypes {
     | '/thanks'
     | '/unsubscribe'
     | '/api/photo-search'
+    | '/hosting/ask'
     | '/made/$id'
     | '/setup/api'
     | '/$cp/'
@@ -278,6 +290,7 @@ export interface RootRouteChildren {
   ThanksRoute: typeof ThanksRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   ApiPhotoSearchRoute: typeof ApiPhotoSearchRoute
+  HostingAskRoute: typeof HostingAskRoute
   MadeIdRoute: typeof MadeIdRouteWithChildren
   CpIndexRoute: typeof CpIndexRoute
   PortalIndexRoute: typeof PortalIndexRoute
@@ -364,6 +377,13 @@ declare module '@tanstack/react-router' {
       path: '/api/photo-search'
       fullPath: '/api/photo-search'
       preLoaderRoute: typeof ApiPhotoSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hosting/ask': {
+      id: '/hosting/ask'
+      path: '/hosting/ask'
+      fullPath: '/hosting/ask'
+      preLoaderRoute: typeof HostingAskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/made/$id': {
@@ -466,6 +486,7 @@ const rootRouteChildren: RootRouteChildren = {
   ThanksRoute: ThanksRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   ApiPhotoSearchRoute: ApiPhotoSearchRoute,
+  HostingAskRoute: HostingAskRoute,
   MadeIdRoute: MadeIdRouteWithChildren,
   CpIndexRoute: CpIndexRoute,
   PortalIndexRoute: PortalIndexRoute,

@@ -131,7 +131,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r57)
+## How the product works today (r58)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -147,6 +147,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   ready; no AI-written draft; sub-pages reuse a stored homepage and are shorter): **not re-measured yet**.
   Since r40 the sub-pages are written by the smaller model (`claude-haiku-5-5`); Bob is judging the quality.
   `CLAUDE_PAGES_MODEL=claude-sonnet-5-5` switches them back. Grok and other costs were not measured.
+- **Hosting on our own server (r58):** control panel → Live sites puts a chosen look live on a domain: plain
+  files in `/srv/sites/<domain>/`, served by Caddy with on-demand HTTPS after it asks the engine `/hosting/ask`
+  (`src/lib/hosting/`, `deploy/Caddyfile.hosted`). Settings `HOSTED_SITES_DIR`, `HOSTED_SERVER_IP`.
 - rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
   portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control
@@ -157,6 +160,15 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   plus the xAI, Serper, Firecrawl, email and admin keys.
 
 ## Open work, roughly in Bob's order
+
+**Now (Bob, 4 Dec, evening): get the whole selling process working, with only Bob and Claude testing.** Three
+levels are the goal: a customer's site, a reseller's storefront, and a whole hosting business someone can spin up,
+so every install hosts its own customers' sites. Order: (a) hosting a site on our server: done in r58; (b) cart and
+order with the domain and a hosting plan; (c) charge: no processor yet, so test mode accepts one known card number
+(Bob: 1234 5678 4321 8765) and nothing else; the gateway is a slot (ONEsite's merchant account first when Bob has
+it; bob.me gets its own, maybe his bob.me PayPal); (d) on payment: register the domain at Openprovider (real money
+from Bob's credit: confirm each test purchase with him), set its DNS to this server, put the site live, create the
+portal customer, email them. Assumed, Bob has not said otherwise: the buyer's own name and address go on the domain.
 
 0. Check r54 with real builds (two Claude cards): are they different and good, how long, what it costs.
 1. Real end-user test pass on both sites (skill `onesite-end-user-test`, if Bob saved it); re-measure cost and time.

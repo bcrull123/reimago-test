@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { chicagoShort } from "@/lib/leads";
+
+/**
+ * r58 — control panel → Live sites: put a chosen look live on a domain on this install's own server, see what is
+ * live, take one down. The DNS records to give the domain's owner are shown after each one.
+ */
+type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
+type Site = { domain: string; look_id: string; owner: string; status: "live" | "off"; files: number; updated_at: string };
+type Choice = { look_id: string; label: string };
+type Dns = { type: string; name: string; value: string };
+
+const input = "mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-fg";
+
+export function HostingPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
+  const [sites, setSites] = useState<Site[]>([]);
+  const [choices, setChoices] = useState<Choice[]>([]);
+  const [serverIp, setServerIp] = useState("");
+  const [lookId, setLookId] = useState("");
+  const [domain, setDomain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ domain: string; dns: Dns[] } | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await call<{ sites: Site[]; choices: Choice[]; server_ip: string; error?: string }>("hosting");
+    if (res.status === 401) return onSignedOut();
+    if (!res.ok) return setError(res.data.error ?? "Could not load the live sites.");
+    setSites(res.data.sites);
+    setChoices(res.data.choices);
+    setServerIp(res.data.server_ip);
+    setLookId((current) => current || res.data.choices[0]?.look_id || "");
+  }, [call, onSignedOut]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setDone(null);
+    const res = await call<{ ok?: boolean; site?: Site; dns?: Dns[]; error?: string }>("hosting", { method: "POST", body: { domain, look_id: lookId } });
+    setBusy(false);
+    if (res.status === 401) return onSignedOut();
+    if (!res.ok || !res.data.site) return setError(res.data.error ?? "The site could not be put live.");
+    setDone({ domain: res.data.site.domain, dns: res.data.dns ?? [] });
+    setDomain("");
+    void load();
+  }
+
+  async function takeDown(name: string) {
+    if (!window.confirm(`Take ${name} off the air? Its files are removed from this server.`)) return;
+    const res = await call<{ ok?: boolean; error?: string }>(`hosting/${name}/down`, { method: "POST" });
+    if (res.status === 401) return onSignedOut();
+    if (!res.ok) setError(res.data.error ?? "Could not take the site down.");
+    void load();
+  }
+
+  return (
+    <div className="max-w-3xl" data-hosting-panel>
+      <h1 className="font-display text-2xl text-ink">Live sites</h1>
+      <p className="mt-1 text-sm text-muted">Sites hosted on this server. Put a chosen look live on a domain, then point the domain here.</p>
+
+      <form onSubmit={submit} className="mt-5 rounded-xl border border-border bg-surface p-4">
+        <h2 className="text-base font-semibold text-ink">Put a site live</h2>
+        <label className="mt-3 block text-sm text-fg">
+          Chosen look
+          <select value={lookId} onChange={(e) => setLookId(e.target.value)} className={input} data-hosting-look>
+            {choices.length ? null : <option value="">No chosen looks yet</option>}
+            {choices.map((c) => (
+              <option key={c.look_id} value={c.look_id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 block text-sm text-fg">
+          Domain
+          <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" className={input} data-hosting-domain autoComplete="off" />
+        </label>
+        <button type="submit" disabled={busy || !lookId || !domain.trim()} className="mt-4 inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-fg disabled:opacity-50" data-hosting-submit>
+          {busy ? "Putting it live…" : "Put it live"}
+        </button>
+        {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error}</p> : null}
+        {done ? (
+          <div className="mt-4 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900" data-hosting-done>
+            <p>
+              <strong>{done.domain}</strong> is on this server. It shows as soon as the domain points here:
+            </p>
+            {done.dns.length ? (
+              <ul className="mt-2 font-mono text-xs">
+                {done.dns.map((r) => (
+                  <li key={r.name}>
+                    {r.type} &nbsp; {r.name} &nbsp; {r.value}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1">Point an A record for the name (and www) at this server.</p>
+            )}
+          </div>
+        ) : null}
+      </form>
+
+      <h2 className="mt-6 text-base font-semibold text-ink">On this server{serverIp ? ` (${serverIp})` : ""}</h2>
+      {sites.length ? (
+        <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface">
+          {sites.map((site) => (
+            <li key={site.domain} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm" data-hosted-site={site.domain}>
+              <div>
+                <a href={`https://${site.domain}/`} target="_blank" rel="noopener" className="font-medium text-ink underline underline-offset-4">
+                  {site.domain}
+                </a>
+                <span className="ml-2 text-muted">
+                  {site.status === "live" ? `live · ${site.files} files` : "off"} · {chicagoShort(site.updated_at)}
+                </span>
+              </div>
+              {site.status === "live" ? (
+                <button type="button" onClick={() => takeDown(site.domain)} className="rounded-md border border-border px-3 py-1.5 text-xs text-fg">
+                  Take down
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-muted">Nothing is live yet.</p>
+      )}
+    </div>
+  );
+}

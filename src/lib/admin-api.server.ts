@@ -238,6 +238,39 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     }
   }
 
+  // r58: sites hosted on this install's own server (put a chosen look live on a domain, take it down).
+  if (route === "hosting" || route.startsWith("hosting/")) {
+    try {
+      const hosting = await import("@/lib/hosting/hosted.server");
+      const { dnsRecordsFor } = await import("@/lib/hosting/hosted");
+      if (route === "hosting" && method === "GET") {
+        const leadStore = await import("@/lib/leads.server");
+        const recent = await leadStore.listLeads({ limit: 60 });
+        const seen = new Set<string>();
+        const choices = recent
+          .flatMap((lead) => lead.picks.map((pick) => ({ look_id: pick.look_id, label: `${lead.source || lead.email} · ${pick.look}`, when: lead.created_at })))
+          .filter((c) => c.look_id && !seen.has(c.look_id) && seen.add(c.look_id))
+          .slice(0, 40);
+        return json({ sites: await hosting.listHosted(), server_ip: hosting.serverIp(), folder: hosting.hostedDir(), choices });
+      }
+      if (route === "hosting" && method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as { domain?: unknown; look_id?: unknown };
+        const result = await hosting.putLive({ domain: String(body.domain ?? ""), lookId: String(body.look_id ?? "") });
+        if (!result.ok) return json({ error: result.error }, 400);
+        return json({ ok: true, site: result.site, dns: dnsRecordsFor(result.site.domain, hosting.serverIp()) });
+      }
+      const down = route.match(/^hosting\/([a-z0-9.-]+)\/down$/);
+      if (down && method === "POST") {
+        const ok = await hosting.takeDown(down[1]!);
+        return ok ? json({ ok: true }) : json({ error: "No such site." }, 404);
+      }
+    } catch (error) {
+      console.error(`[admin] ${route} failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);
+      return json({ error: "The hosted-sites store did not answer. Try again." }, 500);
+    }
+    return notFound();
+  }
+
   // Round 18: reseller Sites (keyless white-label deployments). Keys are returned once on create/rotate only.
   if (route === "sites" || route.startsWith("site/")) {
     const sites = await import("@/lib/reseller/sites.server");

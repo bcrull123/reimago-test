@@ -26,6 +26,8 @@ sudo -H -u engine env "ENGINE_REF=$REF" "ENGINE_DBURL=$DBURL" bash -euo pipefail
 test -s .output/server/index.mjs
 # Keep the installed copies of these two scripts in step with the code just deployed.
 install -m 755 deploy/engine-deploy.sh /usr/local/bin/engine-deploy
+# r58: the folder customers' finished sites are served from (one sub-folder per domain; see deploy/Caddyfile.hosted).
+install -d -o engine -g engine -m 755 /srv/sites
 [ -f deploy/engine-secrets.sh ] && install -m 755 deploy/engine-secrets.sh /usr/local/bin/engine-secrets
 if [ -f deploy/engine-backup.sh ]; then
   install -m 755 deploy/engine-backup.sh /usr/local/bin/engine-backup

@@ -1,0 +1,31 @@
+# r58: customers' finished sites, hosted on this server (src/lib/hosting/).
+#
+# Add both parts to /etc/caddy/Caddyfile, then: systemctl reload caddy
+# Named sites in the Caddyfile (the engine's own domain, reseller storefronts) still win; this block answers for
+# every other name, and only after the engine says the name is a site that is live here.
+
+# 1. At the very top of the Caddyfile (the global options block):
+{
+	on_demand_tls {
+		ask http://127.0.0.1:3000/hosting/ask
+	}
+}
+
+# 2. After the other sites:
+https:// {
+	tls {
+		on_demand
+	}
+	# Only real domain names reach the file system (a Host header is never used as a path otherwise).
+	@notname not header_regexp Host ^(?i)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
+	respond @notname 404
+	@www header_regexp www Host ^(?i)www\.(.+)$
+	redir @www https://{re.www.1}{uri} permanent
+	root * /srv/sites/{host}
+	encode gzip
+	header Cache-Control "public, max-age=300"
+	file_server
+	handle_errors {
+		respond "This site is not available right now." {err.status_code}
+	}
+}

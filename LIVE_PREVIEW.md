@@ -1512,3 +1512,14 @@ Bob (4 Dec), after r55 ("It was much better"): "During the build it would be coo
 ### Round 57: no AI named on the card
 
 Bob (4 Dec): "does it have to say designed and built by Claude". No. The line under the card's name is gone, and the note in Details says "Designed and built from scratch for this business". Which AI made a look is still stored with it. (A reseller's customers should not see a supplier's name.)
+
+### Round 58: finished sites hosted on the install's own server
+
+Bob (4 Dec): "My goal is to not only sell white label but to sell an entire web hosting business they can spin up… there are three levels." "For now, let's put their finished website on the same server as bob.me." He wants the whole process working before the merchant account arrives (only he and Claude testing): domains, cart, charge, then provisioning a site and pointing a domain at it. This round is the last step first, because it needs no money.
+
+- **Put a site live** (control panel → Live sites, the old empty "Domains" tab): pick a chosen look, type a domain, press "Put it live". The look is written out as plain files (the same export the portal sends to outside hosting: no preview ribbon, no "noindex") into `/srv/sites/<domain>/`, swapped in with one move. Doing it again updates the site. "Take down" removes it. The two DNS records to set (A `@` and A `www` to the server) are shown.
+- **Serving it.** The web server (Caddy) answers for any name that is live here and gets that name its own HTTPS certificate the first time it is visited. Before it does, it asks the engine "is this one of ours?" (`/hosting/ask`), so nobody can make the server fetch certificates for names that are not ours. `www.` goes to the bare name. The Caddy lines are in `deploy/Caddyfile.hosted`. A site keeps working if the engine is restarting, because it is plain files.
+- Settings: `HOSTED_SITES_DIR` (default `/srv/sites`), `HOSTED_SERVER_IP` (shown with the DNS records). `engine-deploy` creates the folder.
+- Decisions recorded for the next rounds: each install hosts its own customers' sites (three levels: a customer's site, a reseller's storefront, a whole hosting business); until a card processor is connected, checkout accepts one known test card number (Bob: "a bogus card the system knows like 1234 5678 4321 8765") in test mode only; bob.me will get its own merchant account (Bob may have a bob.me PayPal), ONEsite's comes first.
+- Not done: the cart and order, registering the domain at Openprovider and setting its DNS there, doing all of it automatically after payment, and the customer editing a hosted site from the portal (the portal still publishes over SFTP).
+- Tests: `hosted.test.ts` (3). Main group 626 pass; `tsc` still 21 old errors. Checked in a local browser with stand-in data: a chosen look was put live on a test name, its files were written, and `/hosting/ask` answered 200 for it (and for `www.`) and 404 for another name.

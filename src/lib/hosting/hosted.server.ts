@@ -1,0 +1,118 @@
+/**
+ * Round 58 — the hosted-sites store and the writer (see hosted.ts for what this is).
+ * Folder: HOSTED_SITES_DIR (default /srv/sites), one sub-folder per domain. The web server serves it.
+ */
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { cleanDomain, safeFilePath } from "./hosted.ts";
+
+export type HostedSite = { domain: string; look_id: string; owner: string; status: "live" | "off"; files: number; note: string; created_at: string; updated_at: string };
+
+export function hostedDir(): string {
+  return (process.env.HOSTED_SITES_DIR || "/srv/sites").replace(/\/+$/, "");
+}
+
+/** The address visitors' domains must point at (shown with the DNS records). */
+export function serverIp(): string {
+  return (process.env.HOSTED_SERVER_IP || "").trim();
+}
+
+let ready: Promise<void> | null = null;
+async function table() {
+  const { getSql } = await import("../db.ts");
+  const sql = await getSql();
+  ready ??= (async () => {
+    await sql.query(`create table if not exists hosted_sites (
+      domain text primary key,
+      look_id text not null,
+      owner text not null default 'house',
+      status text not null default 'live',
+      files integer not null default 0,
+      note text not null default '',
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    )`);
+  })();
+  await ready;
+  return sql;
+}
+
+const row = (r: Record<string, unknown>): HostedSite => ({
+  domain: String(r.domain),
+  look_id: String(r.look_id),
+  owner: String(r.owner ?? "house"),
+  status: r.status === "off" ? "off" : "live",
+  files: Number(r.files ?? 0),
+  note: String(r.note ?? ""),
+  created_at: new Date(String(r.created_at)).toISOString(),
+  updated_at: new Date(String(r.updated_at)).toISOString(),
+});
+
+export async function listHosted(): Promise<HostedSite[]> {
+  const sql = await table();
+  const rows = (await sql.query("select * from hosted_sites order by updated_at desc limit 500")) as Record<string, unknown>[];
+  return rows.map(row);
+}
+
+/** The web server's question before it gets a certificate for a name: is this domain live here? */
+export async function isHosted(host: string): Promise<boolean> {
+  const domain = cleanDomain(host);
+  if (!domain) return false;
+  const sql = await table();
+  const rows = (await sql.query("select 1 from hosted_sites where domain = $1 and status = 'live' limit 1", [domain])) as unknown[];
+  return rows.length > 0;
+}
+
+/**
+ * Put a finished look live on a domain: export it as plain files and swap them into the domain's folder in one
+ * move, so visitors never see a half-written site. Putting it live again replaces the files (an update).
+ */
+export async function putLive(input: { domain: string; lookId: string; owner?: string }): Promise<{ ok: true; site: HostedSite } | { ok: false; error: string }> {
+  const domain = cleanDomain(input.domain);
+  if (!domain) return { ok: false, error: "That is not a domain name. Use a name like example.com." };
+  if (!/^[a-f0-9]{16}$/.test(input.lookId)) return { ok: false, error: "That look was not found." };
+  const { readSite, readImage } = await import("@/lib/pages.server");
+  const site = await readSite(input.lookId);
+  if (!site) return { ok: false, error: "That look is not stored on this server any more. Build it again." };
+  const { exportStaticSite } = await import("@/lib/portal/export");
+  const files = (await exportStaticSite(site, (name) => readImage(input.lookId, name))).filter((f) => safeFilePath(f.path));
+  if (!files.some((f) => f.path === "index.html")) return { ok: false, error: "That look has no finished homepage to put live." };
+  const base = hostedDir();
+  const next = join(base, `.next-${domain}-${Date.now()}`);
+  const live = join(base, domain);
+  const old = join(base, `.old-${domain}-${Date.now()}`);
+  try {
+    for (const file of files) {
+      const target = join(next, file.path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, file.bytes);
+    }
+    await rename(live, old).catch(() => undefined);
+    await rename(next, live);
+    await rm(old, { recursive: true, force: true }).catch(() => undefined);
+  } catch (error) {
+    await rm(next, { recursive: true, force: true }).catch(() => undefined);
+    console.error(`[hosting] ${domain}: could not write the site (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
+    return { ok: false, error: `The site's files could not be written on this server (${hostedDir()}). Check that the folder exists and the engine may write to it.` };
+  }
+  const sql = await table();
+  const rows = (await sql.query(
+    `insert into hosted_sites (domain, look_id, owner, status, files) values ($1, $2, $3, 'live', $4)
+     on conflict (domain) do update set look_id = excluded.look_id, owner = excluded.owner, status = 'live', files = excluded.files, updated_at = now()
+     returning *`,
+    [domain, input.lookId, input.owner || "house", files.length],
+  )) as Record<string, unknown>[];
+  console.info(`[hosting] ${domain}: live from look ${input.lookId} (${files.length} files, ${files.filter((f) => f.path.endsWith(".html")).length} pages)`);
+  return { ok: true, site: row(rows[0]!) };
+}
+
+/** Take a site off the air: its files are removed and the web server stops answering for the name. */
+export async function takeDown(domainInput: string): Promise<boolean> {
+  const domain = cleanDomain(domainInput);
+  if (!domain) return false;
+  const sql = await table();
+  const rows = (await sql.query("update hosted_sites set status = 'off', updated_at = now() where domain = $1 returning domain", [domain])) as unknown[];
+  await rm(join(hostedDir(), domain), { recursive: true, force: true }).catch(() => undefined);
+  if (rows.length) console.info(`[hosting] ${domain}: taken down`);
+  return rows.length > 0;
+}
