@@ -1589,3 +1589,11 @@ Bob (4 Dec): "We for sure need to wrap the text. Change it to Redesign your site
 
 - An install's own headline is kept to a narrower column and balanced, so it breaks into two even lines and never runs the width of the page.
 - bob.me's headline becomes "Redesign your site or build a new one for free." (setting), with "Have some fun. Build one and we give you two." under it.
+
+### Round 66: two choices that read as two choices
+
+Bob (4 Dec): "We need a better cartoon bubble. We can work on that later. Let's just get it clear there are two choices."
+
+- On the bold theme the two modes are two separate buttons with a gap between them (each white with a black outline and a hard shadow; the picked one black), not one pill with a sliding highlight.
+- Where an install has a "says" line, two arrows run from it, one to each button.
+- The speech bubble is unchanged; a better one is for later.

@@ -585,17 +585,23 @@
 
 /* r63 (Bob: "make both choices the same color and turn black when picked"): on the bold theme the two tabs on the
    form's edge are white with black type; the picked one is black with white type. */
+/* r66 (Bob: "get it clear there are two choices"): two separate buttons with a gap, not one pill with a slider. */
 [data-theme="bold"] [data-mode-choices] {
-  background: #fff;
-  border: 2px solid #141414;
-  box-shadow: 4px 4px 0 #141414;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   backdrop-filter: none;
+  padding: 0;
+  gap: 0.9rem;
 }
 [data-theme="bold"] [data-mode-choices] [data-mode] {
   background: #fff;
   color: #141414;
-  box-shadow: none;
-  font-weight: 600;
+  border: 2px solid #141414;
+  box-shadow: 4px 4px 0 #141414;
+  font-weight: 700;
+  font-size: 1rem;
+  padding: 0.7rem 1.4rem;
 }
 [data-theme="bold"] [data-mode-choices] [data-mode]:hover {
   background: #f1f1f1;

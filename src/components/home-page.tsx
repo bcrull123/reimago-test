@@ -967,8 +967,12 @@ export function HomePage() {
                     {brand.copy.says}
                   </span>
                 </div>
-                <svg aria-hidden width="28" height="34" viewBox="0 0 28 34" className="mt-2 text-[#141414]" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2v28M4 20l10 11 10-11" />
+                {/* r66 (Bob: "get it clear there are two choices"): one arrow to each of the two buttons below. */}
+                <svg aria-hidden width="230" height="44" viewBox="0 0 230 44" className="mt-2 text-[#141414]" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" data-says-arrows>
+                  <path d="M100 4 C84 14 62 24 36 36" />
+                  <path d="M52 22 L34 37 L57 39" />
+                  <path d="M130 4 C146 14 168 24 194 36" />
+                  <path d="M178 22 L196 37 L173 39" />
                 </svg>
               </div>
             ) : (

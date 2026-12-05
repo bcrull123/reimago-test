@@ -72,6 +72,7 @@ Decisions Bob made on 4 Dec 2026 for this install:
   **r63 (Bob asked for the Bob icon by the name, so the badge is signed off for the header):** `HOUSE_LOGO_URL=/bob-badge.svg`;
   headline "Redesign your site or build a new one for free.|Have some fun. Build one and we give you two." (Bob's latest wording, r65); `HOUSE_SAYS=Pick one`
   as a cartoon speech bubble by a larger Bob with an arrow to the two tabs; tabs white, black when picked.
+  r66: the two modes are two separate buttons with an arrow to each. Bob wants a better cartoon bubble later.
   **Bob then narrowed it (r62): "say two… just add the tab and the wording changes… a small Bob icon then
   'Bob says' in the text, so not a redesign."** Done with `HOUSE_HEADLINE`, `HOUSE_SAYS`, `HOUSE_STEPS`,
   `HOUSE_ICON_URL`. The header badge and share picture stay off until he signs off the logo. The rest of this
@@ -161,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r65; r62 is live on bob.me)
+## How the product works today (r66; r62 is live on bob.me)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
