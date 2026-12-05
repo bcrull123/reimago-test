@@ -1582,3 +1582,10 @@ Bob (4 Dec): "I think the Pick one should look like a cartoon bubble. Also chang
 - "Pick one" sits in an oval speech bubble with a thick black outline and a tail pointing at Bob, tilted a touch.
 - bob.me's second line becomes "Have some fun. Build one and we give you two." (a setting, `HOUSE_HEADLINE`).
 - Checked in a local browser. Main group 630 pass.
+
+### Round 65: the headline wraps
+
+Bob (4 Dec): "We for sure need to wrap the text. Change it to Redesign your site or build a new one for free."
+
+- An install's own headline is kept to a narrower column and balanced, so it breaks into two even lines and never runs the width of the page.
+- bob.me's headline becomes "Redesign your site or build a new one for free." (setting), with "Have some fun. Build one and we give you two." under it.

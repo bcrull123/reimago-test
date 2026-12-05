@@ -947,7 +947,7 @@ export function HomePage() {
         <section id="start" className="relative scroll-mt-4" data-hero>
           <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-0 mx-auto h-[34rem] max-w-5xl rounded-full bg-[radial-gradient(closest-side,var(--night-glow),transparent)] opacity-60 blur-2xl" />
           <div className="relative mx-auto max-w-6xl px-4 pt-8 text-center sm:px-6 sm:pt-14">
-            <h1 className="mx-auto max-w-5xl text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem]">
+            <h1 className={`mx-auto text-balance text-[2.05rem] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[2.75rem] lg:text-[3.05rem] ${!pitch && brand.copy?.headline ? "max-w-[40rem]" : "max-w-5xl"}`}>
               {pitch ? PITCH_HERO.title : (brand.copy?.headline || "Reimagine Your Site in Minutes with AI").split("|")[0]}
             </h1>
             {/* r63: a second sentence after "|" in the install's headline sits under it, a size down. */}
