@@ -4,7 +4,7 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, mainOf, newMainPrompt, newPagePath, newPagePrompt, pageFromModel, historyNote, pageIndex, planQuestion, reDepth, sharedParts, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, mainOf, restylePrompt, newMainPrompt, newPagePath, newPagePrompt, pageFromModel, historyNote, pageIndex, planQuestion, reDepth, sharedParts, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
 export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string; question?: { ask: string; options: string[] } };
@@ -251,4 +251,26 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   const done = [summary, ...notes.filter((n) => n && n !== summary)].filter(Boolean).join(" ").slice(0, 500) || "Your change is ready to review.";
   console.info(`[builder] done: ${changed.size} file${changed.size === 1 ? "" : "s"} changed, ${used.length} upload${used.length === 1 ? "" : "s"} used`);
   return { ok: true, files: kept, summary: done, changed: [...changed], previewPath: previewPath || "index.html" };
+}
+
+/**
+ * r92: one existing page moved into the new design. `model` is a page already in the new design; the result is
+ * that page's shell with a main part Claude wrote from the old page. Undefined when it could not be done safely.
+ */
+export async function restylePage(old: { path: string; html: string }, model: { path: string; html: string }): Promise<string | undefined> {
+  const main = mainOf(model.html);
+  if (!main) return undefined;
+  const ai = await import("@/lib/ai-provider.server");
+  const prompt = restylePrompt(old, { path: model.path, main });
+  const part = await ai.chatJson<{ main_html?: string; title?: string }>({ provider: "claude", model: ai.claudeModel(), messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }], maxTokens: 12_000, temperature: 0.2, timeoutMs: 180_000, retry: false });
+  if (!part.main_html || String(part.main_html).trim().length < 20) return undefined;
+  const oldTitle = /<title>([\s\S]*?)<\/title>/i.exec(old.html)?.[1]?.trim() ?? "";
+  const page = pageFromModel(model, old.path, { main: String(part.main_html), title: String(part.title || oldTitle) });
+  if (!page) return undefined;
+  const ok = acceptNewPage(page, model.html);
+  if (!ok.ok) {
+    console.info(`[builder] restyle of ${old.path} refused: ${ok.why}`);
+    return undefined;
+  }
+  return ok.html;
 }

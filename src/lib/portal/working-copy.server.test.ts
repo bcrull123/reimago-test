@@ -146,3 +146,41 @@ test("r84: a WordPress site is turned away before anything is copied", async () 
   assert.match(copy.note, /WordPress.*move to our hosting/);
   assert.equal(server.store.size, 3);
 });
+
+test("r92: the other pages are moved into the new design; one that cannot be is kept", async () => {
+  const db = await import("./db.server.ts");
+  const wc = await import("./working-copy.server.ts");
+  const cipher = encryptSecret("test-only-password", credKeyFrom(process.env.SITE_CRED_KEY)!);
+  const parsed = db.parseCustomerInput({ name: "Thorough", email: `th-${Date.now()}@example.com`, live_domain: "thorough.com", host: "203.0.113.9", port: 22, username: "u", web_root: "/public_html" });
+  if (!parsed.ok) throw new Error(parsed.error);
+  const customer = await db.createCustomer(parsed.data, cipher);
+  const target = (await db.listSites(customer.id))[0]!;
+  await db.createSite(customer.id, { made_site_id: LOOK, live_domain: "thorough.bob.me", host: "this-server", protocol: "sftp", port: 22, username: "", web_root: "/", daily_limit: 40, monthly_limit: 300 }, "own-hosting");
+  const server = memoryFs({ "/public_html/index.html": "<h1>OLD HOME</h1>", "/public_html/about.html": "<h1>OLD ABOUT</h1>", "/public_html/blog/one.html": "<h1>POST ONE</h1>", "/public_html/broken.html": "<h1>BROKEN</h1>" });
+  const asked: string[] = [];
+  const started = await wc.startCopy(
+    { customerId: customer.id, targetSiteId: target.id, lookId: LOOK },
+    {
+      openRemote: async () => ({ fs: server, root: "/public_html", opened: false }),
+      lookFiles: async () => [file("index.html", "<!doctype html><main><h1>NEW HOME</h1></main>"), file("contact/index.html", "<!doctype html><main><h1>NEW CONTACT</h1></main>")],
+      restyle: async (old, model) => {
+        asked.push(`${old.path} like ${model.path}`);
+        return old.path === "broken.html" ? undefined : `<!doctype html><main>RESTYLED ${old.path}</main>`;
+      },
+    },
+  );
+  if (started.ok) await started.run;
+  const copy = (await wc.copyForSite(target.id, customer.id))!;
+  assert.equal(copy.status, "ready", copy.note);
+  assert.deepEqual(asked, ["about.html like contact/index.html", "broken.html like contact/index.html", "blog/one.html like contact/index.html"], "a sub-page of the new design is the model, never its home page");
+  assert.deepEqual(copy.kept, ["broken.html"]);
+  assert.match(copy.note, /2 of your other pages were moved into the new design\. 1 old page was kept as it was\./);
+  const work = join(base, "sites", copy.working_domain);
+  assert.equal(readFileSync(join(work, "about.html"), "utf8"), "<!doctype html><main>RESTYLED about.html</main>");
+  assert.equal(readFileSync(join(work, "blog/one.html"), "utf8"), "<!doctype html><main>RESTYLED blog/one.html</main>");
+  assert.equal(readFileSync(join(work, "broken.html"), "utf8"), "<h1>BROKEN</h1>");
+  const working = (await db.listSites(customer.id)).find((s) => s.id === copy.working_site_id)!;
+  const given = await db.loadFiles((await db.latestVersion(customer.id, "baseline", working.id))!.id);
+  assert.match(given.find((f) => f.path === "about.html")!.bytes.toString(), /RESTYLED about\.html/);
+  assert.equal(server.store.get("/public_html/about.html")?.toString(), "<h1>OLD ABOUT</h1>", "their server is untouched");
+});

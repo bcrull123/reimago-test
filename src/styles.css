@@ -683,6 +683,11 @@
 
 /* r89: the design builder shown inside the control panel has no site header or footer of its own. */
 html.rmg-inportal header,
-html.rmg-inportal footer {
+html.rmg-inportal footer,
+/* r92: nor the front page's form and sales sections: the design starts by itself and only the result shows. */
+html.rmg-inportal [data-hero],
+html.rmg-inportal [data-steps],
+html.rmg-inportal [data-rebuild],
+html.rmg-inportal [data-legacy] {
   display: none !important;
 }

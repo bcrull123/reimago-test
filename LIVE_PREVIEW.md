@@ -2101,3 +2101,32 @@ control panel it would fit in the window better and cost less." The portal's Rei
 for one design (`cards: 1`): the second designer is not called and one card is built. The front page still makes
 two. The first-guess estimate drops to $3.50 (about $1.05 of AI at the r36 measurement × 3); it becomes the real
 average after the first run.
+
+### Round 92 (5 Dec 2026, not released until Bob says go): Reimagine runs by itself in the window, and does every page
+
+Bob: "When we hit the reimagine form we shouldn't have to go to the front page form. It should just do it in the
+window. They have already agreed to the terms to be in the portal. Just need to make sure their existing site is
+pretty obvious and isn't written over. Like some type of Go Back to my previous site. This reimagine should start
+from what they have in the window and what they have done so far." "But this time it should do all the pages
+they have, so much more thorough."
+
+- **No form.** Inside the portal the design starts by itself as soon as the frame has its gas pass, the site's
+  address and the login's email (`autoRan`): no address box, no email, no terms tick. The front page's form and
+  sales sections are hidden there; only the progress and the one design show. If the run stops, the reason is
+  passed to the portal and shown beside the site.
+- **The existing site is safe and in sight.** The frame's bar reads "A new design for rocketsalsa.com · Your site
+  is not changed by this" with **Go back to my site**. The design is edited as a separate copy ("Edit this
+  design", was "Make a working copy"); the copy's panel has **Go back to my previous site**.
+- **Starts from what they have.** The design builder reads the site as it is published. If changes made in the
+  builder are still waiting, the portal says so: "Reimagine starts from your published site. You have 2 changes
+  not published yet: publish them first to include them." (Reading unpublished changes directly is not built.)
+- **Every page.** When a design is opened for editing, each of the old site's pages that the new design has no
+  page for is moved into the new design (`restylePage`: Claude writes the main part from the old page's content,
+  nothing invented or dropped; the head, menu and footer are the new design's; the page keeps its address). Up to
+  40 pages, one at a time, with "Moving your other pages into the new design: 3 of 12". It runs on the login's
+  gas and stops when the tank is empty; a page that cannot be moved stays as it was and is listed.
+- From r91, now also noted here: one design per run in the portal.
+
+Checked here with stand-ins (0 real builds): the frame starts by itself with the form hidden and its calls carry
+the pass; moving pages in tests (two moved, one kept, their server untouched). **Not seen: a real design made
+this way, or real pages moved.**

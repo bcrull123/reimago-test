@@ -182,6 +182,8 @@ export function HomePage() {
   const signedIn = useRef(false);
   const inPortal = useRef(false);
   const [embedded, setEmbedded] = useState(false);
+  const [gasReady, setGasReady] = useState(false);
+  const autoRan = useRef(false);
   const codeAsked = useRef("");
   const [codeFor, setCodeFor] = useState("");
   /** r71: this install sells a domain and hosting on their own (the middle choice above the form). */
@@ -230,6 +232,7 @@ export function HomePage() {
             });
           };
           tell("rmg-builder-ready");
+          setGasReady(true);
         })
         .catch(() => tell("rmg-out-of-gas"));
     }
@@ -642,6 +645,24 @@ export function HomePage() {
       setStage("");
     }
   }
+
+  // r92 (Bob, 5 Dec 2026: "when we hit the reimagine form we shouldn't have to go to the front page form. It
+  // should just do it in the window. They have already agreed to the terms to be in the portal."): inside the
+  // control panel the design starts by itself as soon as the gas pass, the site and the login's email are known.
+  useEffect(() => {
+    if (!embedded || !gasReady || autoRan.current) return;
+    const site = url.trim();
+    if (!site || !isEmail(email.trim())) return;
+    autoRan.current = true;
+    setAgreed(true);
+    void runReimagine(site, "normal", "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, gasReady, url, email]);
+  // Anything that stops the run is told to the control panel, which shows it beside the site.
+  useEffect(() => {
+    if (!embedded || !error || working) return;
+    window.parent.postMessage({ type: "rmg-builder-error", text: error.slice(0, 300) }, window.location.origin);
+  }, [embedded, error, working]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

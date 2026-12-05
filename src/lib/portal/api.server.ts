@@ -119,7 +119,7 @@ async function copyInfo(customer: CustomerPublic, site: SitePublic) {
         ? {
             role: copy.working_site_id === site.id ? ("working" as const) : ("target" as const),
             status: copy.status, note: copy.note, headline: copyHeadline(copy.status, copy.target_domain), target_domain: copy.target_domain, working_domain: copy.working_domain,
-            working_site_id: copy.working_site_id, kept: copy.kept, files: copy.files, backup_folder: copy.backup_folder,
+            working_site_id: copy.working_site_id, target_site_id: copy.target_site_id, kept: copy.kept, files: copy.files, backup_folder: copy.backup_folder,
           }
         : null,
     };
@@ -426,7 +426,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const siteId = copyRoute[1]!;
     const started =
       copyRoute[2] === "copy"
-        ? await wc.startCopy({ customerId: actor.customerId, targetSiteId: siteId, lookId: String(body.look ?? ""), owner: await (await import("./owner.server.ts")).portalOwner() })
+        ? await wc.startCopy({ customerId: actor.customerId, targetSiteId: siteId, lookId: String(body.look ?? ""), owner: await (await import("./owner.server.ts")).portalOwner(), accountId: actor.accountId })
         : copyRoute[2] === "golive"
           ? await wc.startGoLive(actor.customerId, siteId)
           : await wc.startPutBack(actor.customerId, siteId);

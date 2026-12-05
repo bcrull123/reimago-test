@@ -123,7 +123,7 @@ async function walkDisk(root: string, rel = "", out: string[] = []): Promise<str
 
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-export type CopyDeps = { openRemote?: (site: NonNullable<Awaited<ReturnType<typeof getSite>>>) => Promise<{ fs: RemoteFs; root: string; opened: boolean } | { error: string }>; lookFiles?: (lookId: string) => Promise<PortalFile[] | undefined>; now?: () => Date };
+export type CopyDeps = { /** r92: move one old page into the new design (tests give a stand-in). */ restyle?: (old: { path: string; html: string }, model: { path: string; html: string }) => Promise<string | undefined>; openRemote?: (site: NonNullable<Awaited<ReturnType<typeof getSite>>>) => Promise<{ fs: RemoteFs; root: string; opened: boolean } | { error: string }>; lookFiles?: (lookId: string) => Promise<PortalFile[] | undefined>; now?: () => Date };
 
 async function remoteFor(site: NonNullable<Awaited<ReturnType<typeof getSite>>>, deps: CopyDeps) {
   if (deps.openRemote) return deps.openRemote(site);
@@ -144,7 +144,7 @@ async function lookFilesOf(lookId: string, deps: CopyDeps): Promise<PortalFile[]
  * Start a working copy of `targetSiteId` (a connected site hosted elsewhere) with the design `lookId`, which must
  * be one of this account's own built sites. Answers at once; `run` is the job (the caller does not wait for it).
  */
-export async function startCopy(input: { customerId: string; targetSiteId: string; lookId: string; owner?: string }, deps: CopyDeps = {}): Promise<{ ok: true; copy: CopyRecord; run: Promise<void> } | { ok: false; error: string }> {
+export async function startCopy(input: { customerId: string; targetSiteId: string; lookId: string; owner?: string; /** r92: the login whose gas pays for moving the other pages into the new design. */ accountId?: string }, deps: CopyDeps = {}): Promise<{ ok: true; copy: CopyRecord; run: Promise<void> } | { ok: false; error: string }> {
   const { OWN_HOST } = await import("@/lib/hosting/hosted");
   const target = await assertSiteOwner(input.targetSiteId, input.customerId);
   if (!target || target.customer_id !== input.customerId) return { ok: false, error: "That site is not on this account." };
@@ -161,14 +161,14 @@ export async function startCopy(input: { customerId: string; targetSiteId: strin
   const id = newId();
   await sql.query(`insert into portal_copies (id, customer_id, target_site_id, look_id, status, note, target_domain) values ($1,$2,$3,$4,'copying','Starting',$5)`, [id, input.customerId, target.id, input.lookId, target.live_domain]);
   const copy = (await copyForSite(target.id, input.customerId))!;
-  const run = makeCopy(copy, input.owner || "house", deps).catch(async (error) => {
+  const run = makeCopy(copy, input.owner || "house", deps, input.accountId || "").catch(async (error) => {
     console.error(`[copy] ${target.live_domain}: ${error instanceof Error ? error.message.slice(0, 200) : "error"}`);
     await patch(id, { status: "failed", note: "Something went wrong on our side while copying. Your live site was not touched. Please try again." }).catch(() => undefined);
   });
   return { ok: true, copy, run };
 }
 
-async function makeCopy(copy: CopyRecord, owner: string, deps: CopyDeps): Promise<void> {
+async function makeCopy(copy: CopyRecord, owner: string, deps: CopyDeps, payer = ""): Promise<void> {
   const fail = (note: string) => patch(copy.id, { status: "failed", note });
   const target = await getSite(copy.target_site_id);
   if (!target) return fail("That site is no longer on this account.");
@@ -268,11 +268,50 @@ async function makeCopy(copy: CopyRecord, owner: string, deps: CopyDeps): Promis
     editBytes += data.length;
     forBuilder.push({ path, type: typeOf(path), bytes: data, sha256: fileSha256(data) });
   }
+  // 5. r92 (Bob: "it should do all the pages they have, so much more thorough"): every old page the new design
+  //    has no page for is moved into the new design, one at a time, on the login's gas. A page that cannot be
+  //    moved (or once the tank is empty) stays as it was and is listed.
+  let kept = keptPages(oldPaths, [...lookPaths]);
+  let moved = 0;
+  let ranDry = false;
+  const model = look.filter((f) => /\.html?$/i.test(f.path)).sort((a, b) => Number(a.path === "index.html") - Number(b.path === "index.html"))[0];
+  const restyle = deps.restyle ?? (payer && (await (await import("./claude-edit.server.ts")).builderAvailable().catch(() => false)) ? (await import("./claude-edit.server.ts")).restylePage : undefined);
+  if (restyle && model && kept.length) {
+    const tokens = payer ? await import("./tokens.server.ts") : undefined;
+    const { canSpend } = await import("./tokens.ts");
+    const { metered } = await import("@/lib/cost-meter.server");
+    const todo = kept.slice(0, 40);
+    for (const [i, path] of todo.entries()) {
+      if (tokens && !canSpend(await tokens.balanceOf(payer))) {
+        ranDry = true;
+        break;
+      }
+      await patch(copy.id, { note: `Moving your other pages into the new design: ${i + 1} of ${todo.length}` });
+      const old = await readFile(join(snapshot, path), "utf8").catch(() => "");
+      if (!old || old.length > 400_000) continue;
+      try {
+        const { result, millis } = await metered(() => restyle({ path, html: old }, { path: model.path, html: model.bytes.toString("utf8") }));
+        if (tokens && millis > 0) await tokens.chargeUse(payer, millis, `Pages moved into the new design (${domain})`, `restyle:${copy.id}`).catch(() => 0);
+        if (!result) continue;
+        const bytes = Buffer.from(result);
+        const dest = resolve(live, path);
+        if (dest !== live && !dest.startsWith(live + sep)) continue;
+        await writeFile(dest, bytes);
+        const next: PortalFile = { path, type: typeOf(path), bytes, sha256: fileSha256(bytes) };
+        const at = forBuilder.findIndex((f) => f.path === path);
+        if (at >= 0) forBuilder[at] = next;
+        else forBuilder.push(next);
+        kept = kept.filter((p) => p !== path);
+        moved += 1;
+      } catch (error) {
+        console.info(`[copy] ${domain}: ${path} could not be moved into the new design: ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
+      }
+    }
+  }
   await saveVersion(copy.customer_id, "baseline", `Working copy of ${domain} with the new design applied.`, forBuilder, undefined, site.id);
-  const kept = keptPages(oldPaths, [...lookPaths]);
   await patch(copy.id, {
     status: "ready", working_site_id: site.id, working_domain: host, kept: kept.slice(0, 300),
-    note: `Ready. ${oldPaths.length} files were copied${skippedBig ? ` (${skippedBig} very large file${skippedBig === 1 ? " was" : "s were"} left out)` : ""}. ${kept.length ? `${kept.length} of your old pages are not part of the new design and were kept as they were.` : "Every page is in the new design."}`,
+    note: `Ready. ${oldPaths.length} files were copied${skippedBig ? ` (${skippedBig} very large file${skippedBig === 1 ? " was" : "s were"} left out)` : ""}. ${moved ? `${moved} of your other pages ${moved === 1 ? "was" : "were"} moved into the new design. ` : ""}${kept.length ? `${kept.length} old page${kept.length === 1 ? " was" : "s were"} kept as ${kept.length === 1 ? "it was" : "they were"}${ranDry ? " because the tank ran dry: fill up, then ask the builder to restyle them" : ""}.` : "Every page is in the new design."}`,
   });
   await writeAudit(copy.customer_id, "customer", "copy.made", `${domain} → ${host}, ${oldPaths.length} files`, "", site.id);
   console.info(`[copy] ${domain}: working copy at ${host} (${oldPaths.length} old files, ${look.length} new, ${kept.length} old pages kept)`);

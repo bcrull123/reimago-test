@@ -834,6 +834,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   domain={home.site.live_domain}
                   copy={home.copy ?? null}
                   designs={home.designs ?? []}
+                  waiting={(home.requests ?? []).filter((r) => r.status === "preview").length}
                   gas={home.tokens ? { estimate: home.tokens.design_estimate ?? 3500, empty: home.tokens.balance <= 0 } : undefined}
                   onOpen={(id) => void load(id)}
                   onChanged={() => void load(home.site!.id)}

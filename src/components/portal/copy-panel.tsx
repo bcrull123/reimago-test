@@ -16,6 +16,7 @@ export type CopyInfo = {
   target_domain: string;
   working_domain: string;
   working_site_id: string;
+  target_site_id?: string;
   kept: string[];
   files: number;
   backup_folder: string;
@@ -23,7 +24,7 @@ export type CopyInfo = {
 type Design = { look_id: string; label: string };
 type Call = <T>(route: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; data: T }>;
 
-export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, onChanged, gas }: { call: Call; siteId: string; domain: string; copy: CopyInfo | null; designs: Design[]; onOpen: (siteId: string) => void; onChanged: () => void; /** r89: what a design run costs, and whether the tank has anything in it. */ gas?: { estimate: number; empty: boolean } }) {
+export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, onChanged, gas, waiting }: { call: Call; siteId: string; domain: string; copy: CopyInfo | null; designs: Design[]; onOpen: (siteId: string) => void; onChanged: () => void; /** r89: what a design run costs, and whether the tank has anything in it. */ gas?: { estimate: number; empty: boolean }; /** r92: changes made in the builder and not published yet (Reimagine reads the published site). */ waiting?: number }) {
   const [copy, setCopy] = useState<CopyInfo | null>(first);
   const [look, setLook] = useState(designs[0]?.look_id ?? "");
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,12 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
       if (type === "rmg-design-chosen") {
         setBuilding(false);
         setWanted(true);
-        setBuilderNote(`Your new design for ${domain} is saved. Pick it below to put it on a working copy.`);
+        setBuilderNote(`Your new design for ${domain} is saved. Press Edit this design to work on it. ${domain} has not been changed.`);
+        onChanged();
+      }
+      if (type === "rmg-builder-error") {
+        setBuilding(false);
+        setBuilderNote(`Reimagine stopped: ${String((event.data as { text?: string }).text ?? "something went wrong")} ${domain} was not changed.`);
         onChanged();
       }
       if (type === "rmg-out-of-gas") {
@@ -115,6 +121,7 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
         ) : null}
         {!moving ? (
           <div className="mt-3 flex flex-wrap gap-3">
+            {copy.target_site_id ? <button type="button" className={plain} onClick={() => onOpen(copy.target_site_id!)} data-copy-back>Go back to my previous site</button> : null}
             <button type="button" className={primary} disabled={busy} onClick={() => setConfirm("golive")} data-copy-golive>{copy.status === "live" ? `Update ${copy.target_domain}` : `Put this live on ${copy.target_domain}`}</button>
             {copy.status === "live" ? <button type="button" className={plain} disabled={busy} onClick={() => setConfirm("putback")} data-copy-putback>Put my old site back</button> : null}
           </div>
@@ -142,7 +149,7 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
   if (copy && copy.status !== "failed") {
     return (
       <div className={box} data-copy-panel="target" data-copy-status={copy.status}>
-        <p className="text-sm font-semibold text-ink">{copy.status === "copying" ? copy.headline : `${domain} has a working copy with your new design.`}</p>
+        <p className="text-sm font-semibold text-ink">{copy.status === "copying" ? copy.headline : `${domain} has a new design you are working on.`}</p>
         {copy.status === "copying" ? (
           <>
             {progress}
@@ -151,7 +158,7 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
         ) : (
           <>
             <p className="mt-1 text-sm text-fg">Make your changes there, then put it live from there. {copy.status === "live" ? "It is live on this site now." : "This site has not been touched."}</p>
-            <button type="button" className={`${primary} mt-3`} onClick={() => onOpen(copy.working_site_id)} data-copy-open>Open the working copy</button>
+            <button type="button" className={`${primary} mt-3`} onClick={() => onOpen(copy.working_site_id)} data-copy-open>Edit the new design</button>
           </>
         )}
       </div>
@@ -163,9 +170,9 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
     return (
       <div className="mt-4 overflow-hidden rounded-xl border-2 border-ink bg-bg" data-copy-panel="builder">
         <p className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm">
-          <span className="font-semibold text-ink">Reimagine {domain}</span>
-          <span className="text-muted">Uses gas as it works. {domain} is not touched.</span>
-          <button type="button" className="underline" onClick={() => { setBuilding(false); onChanged(); }} data-copy-builder-close>Close</button>
+          <span className="font-semibold text-ink">A new design for {domain}</span>
+          <span className="text-muted">Your site is not changed by this. Pick the design to keep it, or go back.</span>
+          <button type="button" className="h-9 rounded-md border border-ink px-3 text-sm font-semibold text-ink" onClick={() => { setBuilding(false); onChanged(); }} data-copy-builder-close>Go back to my site</button>
         </p>
         <iframe title={`Reimagine ${domain}`} src={`/?mode=reimagine&site=${encodeURIComponent(domain)}&inportal=1#start`} className="block h-[85vh] min-h-[640px] w-full border-0 bg-white" data-copy-builder-frame />
       </div>
@@ -180,6 +187,7 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
           {designs.length ? <button type="button" className={plain} onClick={() => setWanted(true)} data-copy-want>See other designs ({designs.length})</button> : null}
         </div>
         {gas?.empty ? <p className="mt-2 text-sm text-muted">Your tank is empty. Fill up above first.</p> : null}
+        {waiting ? <p className="mt-2 text-sm text-muted" data-copy-waiting>Reimagine starts from your published site. You have {waiting} change{waiting === 1 ? "" : "s"} not published yet: publish {waiting === 1 ? "it" : "them"} first to include {waiting === 1 ? "it" : "them"}.</p> : null}
         {builderNote ? <p className="mt-2 text-sm text-fg" role="status" data-copy-builder-note>{builderNote}</p> : null}
       </div>
     );
@@ -191,7 +199,7 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
         <span>Other designs for {domain}</span>
         <button type="button" className="text-xs font-normal underline" onClick={() => setWanted(false)}>Close</button>
       </p>
-      <p className="mt-1 text-sm text-fg">{designs.length ? `Pick one and we copy all of ${domain} to a working copy here with that design on it, at a temporary address. You change it until you are happy, then put it live. ${domain} is not touched until then, and your old site is backed up first.` : `No other design has been made for ${domain} yet. Reimagine reads ${domain} and makes new designs of it for you to choose from. ${domain} is not touched.`}</p>
+      <p className="mt-1 text-sm text-fg">{designs.length ? `Pick one and press Edit this design. It opens as a separate copy at a temporary address, with all of ${domain} behind it. You change it until you are happy, then put it live. ${domain} is not touched until then, and your old site is backed up first.` : `No other design has been made for ${domain} yet. Reimagine reads ${domain} and makes new designs of it for you to choose from. ${domain} is not touched.`}</p>
       {copy?.status === "failed" ? <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-copy-failed>{copy.note}</p> : null}
       {designs.length ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -201,9 +209,11 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
               {designs.map((d) => <option key={d.look_id} value={d.look_id}>{d.label}</option>)}
             </select>
           </label>
-          <button type="button" className={primary} disabled={busy || !look} onClick={() => void start("copy")} data-copy-start>{busy ? "Starting…" : "Make a working copy"}</button>
+          <button type="button" className={primary} disabled={busy || !look} onClick={() => void start("copy")} data-copy-start>{busy ? "Starting…" : "Edit this design"}</button>
         </div>
+      
       ) : null}
+      {designs.length ? <p className="mt-2 text-sm text-muted" data-copy-thorough>Every page of {domain} is moved into the new design, not only the home page. That uses a little gas for each page.</p> : null}
       <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <button type="button" className={designs.length ? plain : primary} disabled={gas?.empty} onClick={() => { setBuilderNote(""); setBuilding(true); }} data-copy-reimagine>Reimagine {domain}</button>
         <span className="text-fg">{gas ? `This costs about ${dollars(gas.estimate)} in gas.` : null}</span>

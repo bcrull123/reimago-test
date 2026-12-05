@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, mainOf, newMainPrompt, newPagePath, pageFromModel, planPrompt, planQuestion, reDepth, rewritePrompt, sharedParts, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
+import { oldPageText, restylePrompt, acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, mainOf, newMainPrompt, newPagePath, pageFromModel, planPrompt, planQuestion, reDepth, rewritePrompt, sharedParts, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
 
 const page = `<!doctype html><html><head><title>Ann's Bakery</title></head><body><nav><a href="./">Home</a></nav><main><h1>Fresh bread daily</h1><p>Open 7 to 3.</p><img src="media/a.jpg" alt=""></main><footer>Ann's</footer></body></html>`;
 const file = (path: string, html: string) => ({ path, type: "text/html", bytes: Buffer.from(html), sha256: "" });
@@ -141,5 +141,22 @@ describe("r83: a new page is the model page with its main part swapped", () => {
     const p = newMainPrompt("Add a page called Fresh", "Fresh", "fresh/index.html", { path: "index.html", main: mainOf(home) }, []);
     assert.match(p.system, /ONLY what goes inside its <main>/);
     assert.ok(!p.user.includes("site.css"));
+  });
+});
+
+describe("r92: an old page is moved into the new design", () => {
+  it("strips the old page's styling but keeps its words, links and pictures", () => {
+    const text = oldPageText('<html><head><style>.a{color:red}</style><script>track()</script></head><body class="old"><div id="nav" style="float:left"><a href="about.html">About</a></div><h1 class="big">Our salsa</h1><img src="media/jar.jpg" alt="A jar"><!-- note --></body></html>');
+    assert.ok(!/color:red|track\(\)|class=|style=|id=|note/.test(text));
+    assert.match(text, /<a href="about\.html">About<\/a>/);
+    assert.match(text, /<h1>Our salsa<\/h1>/);
+    assert.match(text, /<img src="media\/jar\.jpg" alt="A jar">/);
+  });
+  it("asks for the main part only, with nothing dropped or invented and addresses unchanged", () => {
+    const p = restylePrompt({ path: "about.html", html: "<h1>About</h1>" }, { path: "contact/index.html", main: '<section class="hero">x</section>' });
+    assert.match(p.system, /nothing invented and nothing dropped/);
+    assert.match(p.system, /exactly as it is in the old page/);
+    assert.match(p.user, /about\.html/);
+    assert.match(p.user, /class="hero"/);
   });
 });

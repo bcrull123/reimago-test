@@ -101,7 +101,7 @@ export async function recentLedger(accountId: string, limit = 30): Promise<{ kin
   const rows = (await sql.query(
     `select min(kind) as kind, sum(millis)::bigint as millis, max(note) as note, max(created_at) as created_at
        from portal_ledger where account_id = $1
-      group by case when kind = 'use' and request_id like 'design:%' then request_id else id end
+      group by case when kind = 'use' and (request_id like 'design:%' or request_id like 'restyle:%') then request_id else id end
       order by max(created_at) desc limit $2`,
     [accountId, limit],
   )) as Record<string, unknown>[];

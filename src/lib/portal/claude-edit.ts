@@ -282,3 +282,26 @@ export function stylePrompt(wish: string, sheet: { path: string; css: string }):
     user: [`The owner's request:\n${wish}`, `\nThe style sheet (${sheet.path}):\n${sheet.css}`].join("\n"),
   };
 }
+
+/**
+ * r92 (Bob, 5 Dec 2026: "this time it should do all the pages they have, so much more thorough"): one of the
+ * site's existing pages is moved into the new design. Claude writes only the inside of <main>; the head, styles,
+ * menu and footer are the new design's own (pageFromModel). The page keeps its address, so the addresses of its
+ * pictures and links stay exactly as they are.
+ */
+export function oldPageText(html: string): string {
+  return html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\s(?:style|class|id|data-[\w-]+|aria-[\w-]+|role|onclick|onload)\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim()
+    .slice(0, 30_000);
+}
+export function restylePrompt(old: { path: string; html: string }, model: { path: string; main: string }): { system: string; user: string } {
+  return {
+    system: `${EDIT_RULES}\n\nYou move one existing page of a website into the site's new design. You are given the old page, and, for the new design's classes and section structure, the inside of <main> from a page that is already in the new design. Write ONLY what goes inside <main> for this page in the new design. Keep everything of substance from the old page: every heading, paragraph, list, price, name, link and picture, in the same order, with nothing invented and nothing dropped. Leave out the old page's own header, menu bar and footer: the new design brings its own. The page keeps its address (${old.path}), so write every link and picture address exactly as it is in the old page. Use the new design's classes and section patterns so it looks like part of the same site. Answer ONLY with JSON: {"main_html": "the HTML that goes inside <main>, without the <main> tag itself", "title": "the page's title for the browser tab (keep the old one unless it is empty)"}.`,
+    user: [`The old page (${old.path}), with its styling stripped:\n${oldPageText(old.html)}`, `\nFor the classes and structure, the inside of <main> on a page already in the new design (${model.path}); do not copy its words:\n${model.main.slice(0, 24_000)}`].join("\n"),
+  };
+}
