@@ -2130,3 +2130,24 @@ they have, so much more thorough."
 Checked here with stand-ins (0 real builds): the frame starts by itself with the form hidden and its calls carry
 the pass; moving pages in tests (two moved, one kept, their server untouched). **Not seen: a real design made
 this way, or real pages moved.**
+
+### Round 93: names when yours is taken, and names from an idea
+
+Bob (5 Dec, going through Domain and Hosting): "If I enter a domain and it is taken there are no options. Use some
+AI and come up with something good and return them." Then: "a box above like on the form that says tell me about
+your business or what kind of domain you want… maybe change the word business to idea. Put a Bob and have him say
+with a bubble 'We will find you a good one'."
+
+- **Taken name:** the order page now looks for names that are free and lists up to six with the first-year price;
+  picking one fills the box and shows the total. Ideas come from the AI (the smaller model, 12 seconds at most)
+  and from plain rules (the same name on our other endings, small words in front or behind); every one is checked
+  with the registrar and only free ones are shown.
+- **From an idea:** above the name box, Bob with a bubble ("We will find you a good one") and a box: "Not sure
+  what to call it? Tell us about your idea, or the kind of name you want." → "Suggest names". Same list.
+  The text is cut to 300 characters and handed to the AI as a description only; whatever comes back is reduced to
+  plain names on endings we sell before anything is checked.
+- `src/lib/shop/suggest.ts` (+ test), `suggestDomains(taken, about)`, `GET /portal/api/shop/suggest?domain=|about=`
+  (12 tries per 10 minutes per visitor). The AI call is not charged to anyone (a visitor has no gas yet).
+
+Checked here with stand-ins (0 real builds): both ways list six free names and picking one works. **Not seen: the
+names the real AI gives.** Released to bob.me together with r92.

@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r92)
+## How the product works today (r93)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -325,7 +325,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   the Edit FTP form closes when the sites list is shown again; carries the r90 password-box wording.
   Also: the portal's Reimagine makes ONE design (`cards: 1`; Bob: "it would fit in the window better and cost
   less"); the front page still makes two. Estimate guess $3.50 until a real run.
-- **r92 (pushed, NOT on bob.me until Bob says go):** in the portal Reimagine starts by itself in the window
+- **r92 (on bob.me with r93, 5 Dec; Bob: "Publish what you have"):** in the portal Reimagine starts by itself in the window
   (no front-page form: "they have already agreed to the terms to be in the portal"), shows one design, and has
   "Go back to my site"; "Edit this design" (was "Make a working copy") then moves EVERY other page of the old
   site into the new design on the login's gas (`restylePage`; Bob: "it should do all the pages they have, so
@@ -336,6 +336,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   to him are open (domain-only as a fourth choice; whether a downloaded site publishes straight to the live
   server). Also asked for and not built: Desktop/Phone preview, delete a site, hosting + $20 deposit after the
   free design.
+- **r93 (name ideas on `/order`):** a taken name lists up to six free ones with prices; above the name box Bob
+  says "We will find you a good one" over a box "Tell us about your idea, or the kind of name you want" →
+  "Suggest names" (`shop/suggest.ts`, `suggestDomains`, route `shop/suggest`). AI (small model) plus plain rules,
+  every name checked with the registrar; not charged to anyone. Bob is going through all three flows (5 Dec
+  evening). Not yet seen: the real AI's names.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

@@ -117,6 +117,15 @@ async function handleOrderApiNow(request: Request, splat: string, me: Shopper | 
       return json({ domain: quote.domain, available: true, domain_price: quote.money.domainPrice, hosting_price: quote.money.hostingPrice, total: quote.money.total });
     }
 
+    // r93: other names, when the one typed is taken.
+    if (route === "suggest" && method === "GET") {
+      if (tooMany(`suggest:${ip}`, 12, 10 * 60_000)) return json({ error: "That is a lot of names in a short time. Wait a few minutes and try again." }, 429);
+      const open = await shop.shopOpen();
+      if (!open.open) return json({ error: open.why }, 403);
+      const found = await shop.suggestDomains(url.searchParams.get("domain") ?? "", url.searchParams.get("about") ?? "");
+      return json({ names: found.map((f) => ({ domain: f.domain, available: true, domain_price: f.money.domainPrice, hosting_price: f.money.hostingPrice, total: f.money.total })) });
+    }
+
     if (route === "place" && method === "POST") {
       if (!sameSite(request)) return json({ error: "Bad request." }, 400);
       if (tooMany(`place:${ip}`, 8, 60 * 60_000)) return json({ error: "Too many tries. Wait a little and try again, or reply to your email and we will help." }, 429);

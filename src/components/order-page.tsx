@@ -1,3 +1,4 @@
+import { useBrand } from "@/components/brand-context";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { SiteShell } from "@/components/site-shell";
 import { CodePopup } from "@/components/portal/code-popup";
@@ -34,11 +35,37 @@ function Card({ title, children, n }: { title: string; children: ReactNode; n: n
 }
 
 export function OrderPage({ lookId }: { lookId: string }) {
+  const brand = useBrand();
   const [config, setConfig] = useState<Config | null>(null);
   const [name, setName] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  // r93: names that are free, offered when the one typed is taken.
+  const [ideas, setIdeas] = useState<{ for: string; state: "looking" | "done"; names: Quote[] } | null>(null);
   const [checking, setChecking] = useState(false);
   const [quoteError, setQuoteError] = useState("");
+  // r93: "tell me about your business or what kind of domain you want" → names that are free.
+  const [about, setAbout] = useState("");
+
+  async function suggestFromAbout(event?: FormEvent) {
+    event?.preventDefault();
+    const text = about.trim();
+    if (text.length < 3) return;
+    const key = `about:${text}`;
+    setQuote(null);
+    setQuoteError("");
+    setIdeas({ for: key, state: "looking", names: [] });
+    try {
+      const res = await fetch(`/portal/api/shop/suggest?about=${encodeURIComponent(text)}`, { credentials: "same-origin" });
+      const got = (await res.json()) as { names?: Quote[]; error?: string };
+      if (!res.ok) {
+        setIdeas(null);
+        setQuoteError(got.error ?? "We could not look for names just now.");
+      } else setIdeas((now) => (now?.for === key ? { for: key, state: "done", names: got.names ?? [] } : now));
+    } catch {
+      setIdeas(null);
+      setQuoteError("We could not look for names just now. Try again in a moment.");
+    }
+  }
   const [buyer, setBuyer] = useState({ firstName: "", lastName: "", company: "", email: "", street: "", city: "", state: "", zip: "", country: "US", phone: "" });
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -93,7 +120,17 @@ export function OrderPage({ lookId }: { lookId: string }) {
       const res = await fetch(`/portal/api/shop/quote?domain=${encodeURIComponent(full)}`, { credentials: "same-origin" });
       const data = (await res.json()) as Quote & { error?: string };
       if (!res.ok) setQuoteError(data.error ?? "We could not check that name.");
-      else setQuote(data);
+      else {
+        setQuote(data);
+        setIdeas(null);
+        if (!data.available) {
+          setIdeas({ for: full, state: "looking", names: [] });
+          void fetch(`/portal/api/shop/suggest?domain=${encodeURIComponent(full)}`, { credentials: "same-origin" })
+            .then((r) => r.json())
+            .then((got: { names?: Quote[] }) => setIdeas((now) => (now?.for === full ? { for: full, state: "done", names: got.names ?? [] } : now)))
+            .catch(() => setIdeas((now) => (now?.for === full ? { for: full, state: "done", names: [] } : now)));
+        }
+      }
     } catch {
       setQuoteError("We could not check that name. Try again in a moment.");
     }
@@ -211,6 +248,19 @@ export function OrderPage({ lookId }: { lookId: string }) {
             {config.tester && !config.practice ? <p className="rounded-md border-2 border-black bg-white px-4 py-3 text-sm text-black" data-order-tester><strong>You are a tester: this registers the name for real.</strong> It is yours for a year and cannot be undone. The payment below is still practice (the test card), so you are not charged.</p> : null}
 
             <Card title="Find your name" n={1}>
+              <form onSubmit={suggestFromAbout} className="mb-5 rounded-xl border border-border bg-white p-4 text-black" data-order-about-form>
+                {/* Bob, 5 Dec: "Put a Bob and have him say with a bubble: We will find you a good one". */}
+                <div className="mb-3 flex items-center gap-5" data-order-says>
+                  {brand.iconUrl ? <img src={brand.iconUrl} alt="" width={56} height={56} className="size-14 shrink-0 rounded-2xl" /> : null}
+                  <span className="says-bubble text-base font-extrabold sm:text-lg">We will find you a good one</span>
+                </div>
+                <label className="block text-sm font-semibold" htmlFor="order-about">Not sure what to call it? Tell us about your idea, or the kind of name you want.</label>
+                <textarea id="order-about" rows={2} maxLength={300} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="A bakery in Edmond that does sourdough and cinnamon rolls. Something short and friendly." className="mt-2 w-full rounded-md border-2 border-black/15 px-3 py-2 text-sm focus:border-black focus:outline-none" data-order-about />
+                <button type="submit" disabled={about.trim().length < 3 || (ideas?.state === "looking" && ideas.for.startsWith("about:"))} className="mt-2 h-10 rounded-md bg-black px-4 text-sm font-semibold disabled:opacity-50" style={{ color: "#fff" }} data-order-suggest>
+                  {ideas?.state === "looking" && ideas.for.startsWith("about:") ? "Thinking of names…" : "Suggest names"}
+                </button>
+              </form>
+              <p className="mb-2 text-sm font-semibold">Already know the name? Type it here.</p>
               <form onSubmit={check} className="flex flex-col gap-3 sm:flex-row">
                 <input className={`${field} sm:mt-0`} value={name} onChange={(e) => setName(e.target.value)} placeholder="yourbusiness.com" aria-label="Domain name" autoCapitalize="none" autoCorrect="off" spellCheck={false} data-order-domain />
                 <button type="submit" disabled={checking || !name.trim()} className="h-11 shrink-0 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50" data-order-check>
@@ -218,7 +268,31 @@ export function OrderPage({ lookId }: { lookId: string }) {
                 </button>
               </form>
               {quoteError ? <p className="mt-3 text-sm text-red-700" role="alert">{quoteError}</p> : null}
-              {quote && !quote.available ? <p className="mt-3 text-sm text-red-700" data-order-taken>{quote.domain}: {quote.reason} Try another name or another ending (.net, .co, .org).</p> : null}
+              {quote && !quote.available ? <p className="mt-3 text-sm text-red-700" data-order-taken>{quote.domain}: {quote.reason}</p> : null}
+              {ideas && ((quote && !quote.available && ideas.for === quote.domain) || (!quote && ideas.for.startsWith("about:"))) ? (
+                <div className="mt-3 rounded-xl border border-border bg-white p-4 text-black" data-order-ideas={ideas.state}>
+                  {ideas.state === "looking" ? (
+                    <p className="flex items-center gap-2.5 text-sm font-medium"><span aria-hidden className="inline-block size-2 animate-pulse rounded-full bg-black" />Finding names that are free…</p>
+                  ) : ideas.names.length ? (
+                    <>
+                      <p className="text-sm font-semibold">These are free right now. Pick one:</p>
+                      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {ideas.names.map((n) => (
+                          <li key={n.domain}>
+                            <button type="button" onClick={() => { setName(n.domain); setQuote(n); setIdeas(null); setQuoteError(""); }} className="flex w-full items-baseline justify-between gap-3 rounded-md border-2 border-black/15 px-3 py-2 text-left hover:border-black" data-order-idea={n.domain}>
+                              <span className="min-w-0 truncate font-semibold">{n.domain}</span>
+                              <span className="shrink-0 text-sm text-black/70">{dollars(n.domain_price ?? 0)} first year</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-2 text-xs text-black/60">Or type another name above.</p>
+                    </>
+                  ) : (
+                    <p className="text-sm">{ideas.for.startsWith("about:") ? "We could not find a free name from that. Say it another way, or add your town or your own name." : "We could not find a close name that is free. Try another name, or another ending (.net, .co, .org)."}</p>
+                  )}
+                </div>
+              ) : null}
               {quote?.available ? (
                 <div className="mt-4 rounded-xl border border-border bg-white p-4 text-black" data-order-quote>
                   <p className="font-semibold text-emerald-700">✓ {quote.domain} is available.</p>

@@ -180,6 +180,37 @@ export async function quoteDomain(input: string): Promise<Quote> {
   return quote;
 }
 
+/**
+ * r93 (Bob: "If I enter a domain and it is taken there are no options. Use some AI and come up with something
+ * good and return them."): ideas from the AI and from plain rules, each one checked with the registrar and
+ * priced; only names that are free and sold online come back, best first, at most six.
+ */
+export async function suggestDomains(taken: string, aboutText = ""): Promise<{ domain: string; money: OrderMoney }[]> {
+  const domain = cleanDomain(taken);
+  const endings = sellEndings(process.env.SHOP_ENDINGS);
+  const { aboutIdeas, aboutPrompt, cleanAbout, cleanIdeas, ideasPrompt, mergeIdeas, ruleIdeas } = await import("./suggest.ts");
+  // Two ways in: a name that turned out to be taken, or a few words about the idea (no name typed yet).
+  const about = domain ? "" : cleanAbout(aboutText);
+  if (!domain && about.length < 3) return [];
+  let ai: string[] = [];
+  try {
+    const provider = await import("@/lib/ai-provider.server");
+    const prompt = domain ? ideasPrompt(domain, endings) : aboutPrompt(about, endings);
+    const answer = await provider.chatJson<{ names?: unknown }>({ provider: "claude", model: provider.CLAUDE_PAGES_DEFAULT_MODEL, messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }], maxTokens: 400, temperature: 0.8, timeoutMs: 12_000, retry: false });
+    ai = cleanIdeas(answer.names, endings, domain ?? "");
+  } catch (error) {
+    console.info(`[shop] name ideas: AI not used (${error instanceof Error ? error.message.slice(0, 100) : "error"})`);
+  }
+  const ideas = mergeIdeas(ai, domain ? ruleIdeas(domain, endings) : aboutIdeas(about, endings), 16);
+  const found: { domain: string; money: OrderMoney }[] = [];
+  for (let i = 0; i < ideas.length && found.length < 6; i += 4) {
+    const batch = await Promise.all(ideas.slice(i, i + 4).map((d) => quoteDomain(d).catch(() => undefined)));
+    for (const q of batch) if (q?.ok && q.available && found.length < 6) found.push({ domain: q.domain, money: q.money });
+  }
+  console.info(`[shop] name ideas for ${domain ?? "a description"}: ${ai.length} from AI, ${ideas.length} checked, ${found.length} free`);
+  return found;
+}
+
 /* ───────── orders ───────── */
 
 export async function listOrders(limit = 100): Promise<Order[]> {
