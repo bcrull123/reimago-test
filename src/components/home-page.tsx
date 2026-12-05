@@ -186,6 +186,8 @@ export function HomePage() {
   const [showFacts, setShowFacts] = useState<SiteFacts | null>(null);
   /** r56: the page titles of the current plan, for the build screen while a chosen look's pages are made. */
   const planPages = useRef<string[]>([]);
+  /** r56: the look being built right now (set the moment "Choose this look" is pressed). */
+  const [choosingId, setChoosingId] = useState("");
   const [variation, setVariation] = useState(0);
   const [mailed, setMailed] = useState<string>("");
   const [leadSent, setLeadSent] = useState(false);
@@ -409,6 +411,7 @@ export function HomePage() {
     if (pending) pending.sentIds = [...pending.sentIds, look.id];
     setError("");
     setChoosingSend(Boolean(pending));
+    setChoosingId(look.id);
     setRetrying(true);
     setStage("finish");
     let built: ReimagineOk | undefined;
@@ -866,7 +869,7 @@ export function HomePage() {
 
   // r56: what drifts across the screen while the chosen look's pages are built: its pictures and its pages.
   const chosenShow = (() => {
-    const look = (looks ?? []).find((l) => l.id === chosenLook);
+    const look = (looks ?? []).find((l) => l.id === (choosingId || chosenLook));
     const here = typeof window !== "undefined" ? window.location : { hostname: "localhost", pathname: "/" };
     const photos = look ? (look.thumbs ?? []).slice(0, 8).map((name) => displayImagePath(look.id, name, here)) : [];
     const pages = planPages.current.length ? planPages.current : ["Home", "About", "Contact"];
