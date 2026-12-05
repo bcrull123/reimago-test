@@ -1545,3 +1545,13 @@ Bob (4 Dec): "If they buy a domain it points to that domain correct? For now it 
 - The site shows under control panel → Live sites like any other, and "Take down" works on it.
 - Not done: moving the site to a bought domain after payment (cart and order, next), and forwarding the free address to it.
 - Tests: hosted test extended (4). Main group 630 pass; `tsc` still 21 old errors. Not tested with a real "Choose this look".
+
+### Round 61: cartoon Bob as bob.me's mark, and link previews that say bob.me
+
+Bob (4 Dec): "go look at artifacts with the Cartoon Bob mark and pick the small one for the tab", plus the branding chat's directions for bob.me (logo direction A, nine site changes, a check that the page no longer says Reimago). This round is the mark and the check. **The logo is not final: Bob has to sign it off before this is deployed.**
+
+- **The mark** comes from Bob's design canvas (the simple bust: swept grey hair, white goatee, black collar). Two files ship with the app: `/bob-tab.svg` (Bob on a yellow rounded square: the small one, for the browser tab) and `/bob-badge.svg` (direction A: Bob in a white rounded square with a black outline, for the header and footer next to the name).
+- **Settings, so no other install is touched:** `HOUSE_LOGO_URL` now also takes a file of the site itself (`/bob-badge.svg`); new `HOUSE_ICON_URL` (the tab picture) and `HOUSE_SHARE_IMAGE_URL` (the picture shown when the address is shared; a full https address).
+- **The "still says Reimago" check.** The page title was already bob.me and no Reimago email or copyright line is in the page any more. What still said "reimago.ai" were the link-preview title and the phone home-screen name, added to every page by Grok's hosting helper. On our own servers that helper no longer adds them; the page carries its own: the install's name and tagline, a plain description, and the share picture. A share picture for bob.me is included (`/bob-og.png`: the badge, "bob.me", "Your web guy.").
+- **Not done, from the branding list:** the nine site changes (new headline, Bob beside the form with a speech bubble, before-and-afters, pricing and hosting sections, the shorter form, renamed steps, Bob's signed note, the black band). They need a bob.me page of its own, because the current home page is shared with every plain-look storefront (sitesucker.com). Two things in the list need Bob first: the headline says "three better ones" and the product now shows two; before-and-afters need owners who agreed; prices need his approval.
+- Tests: main group 630 pass; `tsc` still 21 old errors. Header and tab icon checked in a local browser. Not deployed.

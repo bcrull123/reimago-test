@@ -29,6 +29,10 @@ export type SiteBrand = {
   contactAddress?: string;
   legalName: string;
   tagline: string;
+  /** r61: the browser-tab picture, when the install has its own (bob.me: cartoon Bob on yellow). */
+  iconUrl?: string;
+  /** r61: the picture shown when the site's address is shared (a full https address, 1200 x 630). */
+  shareImageUrl?: string;
   /**
    * r44: "bold" turns the page itself into the brand color with black type and white cards (bob.me: yellow
    * page, black and white on top). Unset = the usual dark home with the color as an accent.
@@ -91,7 +95,9 @@ export const ONESITE_DEFAULTS = {
  *   HOUSE_LOOK           reimago (default) | onesite | plain
  *   HOUSE_NAME           shown in the header, title and footer
  *   HOUSE_COLOR          #rrggbb
- *   HOUSE_LOGO_URL       https:// image for the header (optional)
+ *   HOUSE_LOGO_URL       image for the header: https://… or a file of this site such as /bob-badge.svg (optional)
+ *   HOUSE_SHARE_IMAGE_URL  full https:// address of the picture shown when the site is shared (1200 x 630; optional)
+ *   HOUSE_ICON_URL       image for the browser tab, same rule (optional; else a square with the name's first letter)
  *   HOUSE_CONTACT_EMAIL  Contact link, footer and "become a reseller" replies (optional)
  *   HOUSE_CONTACT_PHONE  phone number on the Contact page (ONEsite's own by default on the onesite look)
  *   HOUSE_CONTACT_ADDRESS  street address on the Contact page (same default)
@@ -100,19 +106,26 @@ export const ONESITE_DEFAULTS = {
  *   HOUSE_THEME          bold = the page is the brand color, with black type and white cards (optional)
  * A bad value is ignored, never an error: a typo in a setting must not take the site down.
  */
+/** An https:// address, or a file of this site itself ("/bob-badge.svg"). Never http, data: or "//host". */
+const OWN_OR_HTTPS = /^(https:\/\/[^\s"'<>]+|\/(?!\/)[a-z0-9._/-]{1,200})$/i;
+
 export function houseBrandFromEnv(env: Record<string, string | undefined>): SiteBrand {
   const look = clean(env.HOUSE_LOOK, 20).toLowerCase();
   if (!isSiteLook(look) || look === "reimago") return HOUSE_BRAND;
   const name = clean(env.HOUSE_NAME, 80) || (look === "onesite" ? ONESITE_DEFAULTS.name : "Website Redesign");
   const color = clean(env.HOUSE_COLOR, 7);
   const logo = clean(env.HOUSE_LOGO_URL, 500);
+  const icon = clean(env.HOUSE_ICON_URL, 500);
+  const share = clean(env.HOUSE_SHARE_IMAGE_URL, 500);
   const contact = clean(env.HOUSE_CONTACT_EMAIL, 200);
   return {
     reseller: false,
     look,
     name,
     color: HEX.test(color) ? color.toLowerCase() : ONESITE_DEFAULTS.color,
-    logoUrl: /^https:\/\/[^\s"'<>]+$/.test(logo) ? logo : "",
+    logoUrl: OWN_OR_HTTPS.test(logo) ? logo : "",
+    ...(OWN_OR_HTTPS.test(icon) ? { iconUrl: icon } : {}),
+    ...(/^https:\/\/[^\s"'<>]+$/.test(share) ? { shareImageUrl: share } : {}),
     contactEmail: EMAIL.test(contact) ? contact : "",
     contactPhone: clean(env.HOUSE_CONTACT_PHONE, 40) || (look === "onesite" ? ONESITE_DEFAULTS.phone : ""),
     contactAddress: clean(env.HOUSE_CONTACT_ADDRESS, 240) || (look === "onesite" ? ONESITE_DEFAULTS.address : ""),

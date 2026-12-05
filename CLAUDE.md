@@ -64,6 +64,20 @@ a clean one on DigitalOcean (new name, domain to come) and later one on WebHero.
 
 Decisions Bob made on 4 Dec 2026 for this install:
 
+- **bob.me branding (Bob, 4 Dec, from the branding chat; canvas https://claude.ai/artifact/3s6vN9HVRCBLd8oeTdNoC6):**
+  keep yellow #FFC400, black #141414, white cards with hard black offset shadows. Logo direction A (Bob badge) in
+  header and footer, badge alone as tab and app icon; direction B only for ads. **Bob has not signed off the logo:
+  confirm before shipping.** r61 has the files and settings (`HOUSE_LOGO_URL=/bob-badge.svg`,
+  `HOUSE_ICON_URL=/bob-tab.svg`, `HOUSE_SHARE_IMAGE_URL=https://bob.me/bob-og.png`), none set on the server yet.
+  Site changes still to build, in his order: (1) headline "Type in your website. Bob shows you three better
+  ones. Free." (the product now shows two: ask); (2) cartoon Bob beside the form, speech bubble "Go on, type it
+  in."; (3) three real before-and-afters in white cards, only sites whose owners agreed; (4) pricing section, big
+  black numbers on yellow, prices need Bob's approval; (5) a hosting section; (6) shorter form: website box and
+  button first, then email and the rest; (7) steps renamed "Tell Bob your site", "Bob builds three", "Pick one";
+  (8) a short signed note from Bob above the footer promising a human answers; (9) one full-width black band with
+  yellow type for a price or a quote. Voice: plain, a little deadpan, no jargon; "about three minutes", never
+  "seconds"; no hard hats, tool belts or construction imagery. These need a bob.me home page of its own (the
+  plain look is shared with sitesucker.com).
 - **Name: bob.me.** Brand idea is in his Claude chat "Bob.me branding and ads" (Bob as "your web guy",
   plain-spoken, "See yours at bob.me", cartoon Bob mark, yellow and black as a placeholder look).
 - **Test white label: sitesucker.com**, pointed at the same server. On our own server a storefront needs no
@@ -140,7 +154,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r60)
+## How the product works today (r61, not deployed: r60 is live)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),

@@ -25,10 +25,28 @@ export const Route = createRootRoute({
             : "See your website reimagined. Enter your site and get fresh design looks in minutes.",
       },
       { name: "theme-color", content: loaderData ? brandThemeColor(loaderData) : "#ffffff" },
+      // r61: an install with its own name says so when its address is shared (Grok's hosting adds its own tags).
+      ...(loaderData && !isReimagoLook(loaderData) && !isPitchLook(loaderData)
+        ? [
+            { property: "og:site_name", content: loaderData.name },
+            { property: "og:title", content: loaderData.tagline ? `${loaderData.name}: ${loaderData.tagline}` : loaderData.name },
+            { property: "og:description", content: "Type in your website and see it redesigned. Free to try." },
+            { property: "og:type", content: "website" },
+            { name: "apple-mobile-web-app-title", content: loaderData.name },
+            ...(loaderData.shareImageUrl
+              ? [
+                  { property: "og:image", content: loaderData.shareImageUrl },
+                  { property: "og:image:width", content: "1200" },
+                  { property: "og:image:height", content: "630" },
+                  { name: "twitter:card", content: "summary_large_image" },
+                ]
+              : []),
+          ]
+        : []),
     ],
     links: [
       // r43: a plain-look site (an install or a storefront with its own name) gets a tab icon in its own color.
-      { rel: "icon", type: "image/svg+xml", href: !loaderData || isReimagoLook(loaderData) ? "/favicon.svg" : isPitchLook(loaderData) ? "/onesite-icon.svg" : brandTabIcon(loaderData) },
+      { rel: "icon", type: "image/svg+xml", href: !loaderData || isReimagoLook(loaderData) ? "/favicon.svg" : isPitchLook(loaderData) ? "/onesite-icon.svg" : loaderData.iconUrl || brandTabIcon(loaderData) },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

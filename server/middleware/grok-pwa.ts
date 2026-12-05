@@ -100,6 +100,9 @@ export default async function grokPwaMiddleware(
   // Hosted preview sites (/made/<id>[/<page>]) are standalone customer pages with a
   // no-script CSP; don't inject the app's PWA head into them.
   if (path.startsWith("/made/")) return next();
+  // r61: on our own servers (not Grok's hosting) the page carries its own name and link-preview tags
+  // (src/routes/__root.tsx). Grok's injected ones said "reimago.ai" on every install.
+  if (!process.env.VERCEL && process.env.GROK_PWA_HEAD !== "1") return next();
 
   const result = await next();
   if (
