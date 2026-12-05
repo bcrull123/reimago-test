@@ -108,7 +108,11 @@ export const submitLeadDelivery = createServerFn({ method: "POST" })
     // Reimago's Formcarry form nor FormSubmit. See lead-mail.server.ts.
     const ownMail = await import("./lead-mail.server");
     if (await ownMail.ownLeadMail()) {
-      const sent = await ownMail.sendOwnLeadMail({ to: data.email, lookId: data.id, fields, mode: data.mode, lookName: data.chosenLook, previewUrl, pictureUrl, changeRequests: data.changeRequests });
+      // r60: the chosen site goes live on its own free address first (house sites only for now), and the email
+      // links that address. If it cannot be put live, the email links the preview as before.
+      const hosted = site ? undefined : await (await import("./hosting/hosted.server")).hostChosenLook(data.id, data.mode === "new_site" ? data.businessName : data.website);
+      if (hosted) fields.live_url = hosted.url;
+      const sent = await ownMail.sendOwnLeadMail({ to: data.email, lookId: data.id, fields, mode: data.mode, lookName: data.chosenLook, previewUrl: hosted?.url ?? previewUrl, pictureUrl, changeRequests: data.changeRequests });
       if (data.leadId) {
         try {
           const leads = await import("./leads.server");

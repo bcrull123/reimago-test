@@ -1534,3 +1534,14 @@ Bob (4 Dec): "if someone sends something to bob@bob.me will we get it?" (no: it 
 - Not done: filing a customer's reply under that customer, a count of new mail in the menu, attachments, more than the latest 50 messages, mail per reseller domain.
 - Also recorded: Bob decided domains are registered in the buyer's name.
 - Tests: `admin-mail.test.ts` (3). Main group 629 pass; `tsc` still 21 old errors. **Not tested against Resend from this machine** (no key here): the first look on bob.me is the test. The shape of the "Sent" list comes from Resend's list-emails call and was not checked against its documentation.
+
+### Round 60: every chosen site gets its own address straight away
+
+Bob (4 Dec): "If they buy a domain it points to that domain correct? For now it just points to the subdomain." Yes; this round is the "for now" half. (Mail, r59: "Works perfect".)
+
+- **When a look is chosen, it goes live at once** on a free address under the install's own domain: "Girly Girl Nurses Training" becomes `girly-girl-nurses-training.bob.me`, cafe501.com becomes `cafe501.bob.me`. A name already used by another site gets `-2`, `-3`. Names the install needs itself (www, mail, admin, portal, pay…) are never handed out. Choosing the same look again keeps its address and refreshes the files.
+- **The email links the real site.** "See your new site at:" now shows that address (no preview ribbon), with the homepage picture as before. If the site cannot be put live, the email links the preview exactly as it did.
+- Setting: `HOSTED_BASE_DOMAIN` (bob.me). Without it nothing changes. Needs the wildcard DNS record Bob added and the hosting block from r58. Reseller storefronts are left out for now (their customers would get a bob.me address).
+- The site shows under control panel → Live sites like any other, and "Take down" works on it.
+- Not done: moving the site to a bought domain after payment (cart and order, next), and forwarding the free address to it.
+- Tests: hosted test extended (4). Main group 630 pass; `tsc` still 21 old errors. Not tested with a real "Choose this look".

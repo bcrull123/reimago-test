@@ -4,7 +4,7 @@
  */
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { cleanDomain, safeFilePath } from "./hosted.ts";
+import { cleanDomain, freeSubdomain, safeFilePath, subdomainLabel } from "./hosted.ts";
 
 export type HostedSite = { domain: string; look_id: string; owner: string; status: "live" | "off"; files: number; note: string; created_at: string; updated_at: string };
 
@@ -115,4 +115,40 @@ export async function takeDown(domainInput: string): Promise<boolean> {
   await rm(join(hostedDir(), domain), { recursive: true, force: true }).catch(() => undefined);
   if (rows.length) console.info(`[hosting] ${domain}: taken down`);
   return rows.length > 0;
+}
+
+/** The install's own domain that customers' free addresses hang off (HOSTED_BASE_DOMAIN, e.g. "bob.me"). Empty = off. */
+export function baseDomain(): string {
+  return cleanDomain(process.env.HOSTED_BASE_DOMAIN || "");
+}
+
+/**
+ * r60: a chosen look goes live at once on a free address under the install's domain ("cafe501.bob.me"), so the
+ * customer's email carries a real site, not a preview. The same look keeps its address when chosen again; another
+ * site with the same name gets "-2". Returns undefined when this is switched off or cannot be done (the caller
+ * then links the preview as before).
+ */
+export async function hostChosenLook(lookId: string, name: string, owner = "house"): Promise<{ domain: string; url: string } | undefined> {
+  const base = baseDomain();
+  if (!base || !/^[a-f0-9]{16}$/.test(lookId)) return undefined;
+  try {
+    const sql = await table();
+    const mine = (await sql.query("select domain from hosted_sites where look_id = $1 and status = 'live' and domain like $2 order by created_at limit 1", [lookId, `%.${base}`])) as { domain: string }[];
+    let domain = mine[0]?.domain ?? "";
+    if (!domain) {
+      const label = subdomainLabel(name) || `site-${lookId.slice(0, 8)}`;
+      const used = new Set(((await sql.query("select domain from hosted_sites where domain like $1", [`${label}%.${base}`])) as { domain: string }[]).map((r) => r.domain));
+      domain = freeSubdomain(label, base, (d) => used.has(d));
+    }
+    if (!domain) return undefined;
+    const result = await putLive({ domain, lookId, owner });
+    if (!result.ok) {
+      console.info(`[hosting] chosen look ${lookId}: not put live on ${domain} (${result.error})`);
+      return undefined;
+    }
+    return { domain, url: `https://${domain}/` };
+  } catch (error) {
+    console.info(`[hosting] chosen look ${lookId}: could not be put live (${error instanceof Error ? error.message.slice(0, 120) : "error"})`);
+    return undefined;
+  }
 }

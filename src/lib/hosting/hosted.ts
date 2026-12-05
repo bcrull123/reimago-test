@@ -44,3 +44,39 @@ export function dnsRecordsFor(domain: string, serverIp: string): { type: "A"; na
     { type: "A", name: "www", value: serverIp },
   ];
 }
+
+/** Names never handed out as a customer's subdomain (they are, or could become, the install's own). */
+const RESERVED = new Set(["www", "mail", "email", "send", "rsend", "smtp", "imap", "pop", "mx", "ns", "ns1", "ns2", "dns", "ftp", "sftp", "ssh", "api", "app", "admin", "cp", "panel", "portal", "login", "account", "accounts", "billing", "pay", "checkout", "cart", "shop", "store", "support", "help", "status", "blog", "docs", "dev", "test", "staging", "demo", "static", "assets", "cdn", "img", "media", "files", "setup", "hosting", "made", "engine", "root", "bob", "resend", "autodiscover", "autoconfig", "webmail", "cpanel", "whm"]);
+
+/**
+ * r60: the free address a chosen site gets on the install's own domain: "Girly Girl Nurses Training" ->
+ * "girly-girl-nurses-training", "cafe501.com" -> "cafe501". Empty when nothing usable is left.
+ */
+export function subdomainLabel(name: unknown): string {
+  const raw = String(name ?? "")
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/[/?#].*$/, "")
+    // A web address keeps its name without the ending: cafe501.com -> cafe501.
+    .replace(/\.(com|net|org|biz|info|co|io|us|me|shop|store|site|online|app|dev|ai)(\.[a-z]{2})?$/, "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  if (raw.length < 3 || RESERVED.has(raw)) return "";
+  return raw;
+}
+
+/** The first free name: the label itself, then label-2, label-3 … (`taken` holds full domains already in use by another site). */
+export function freeSubdomain(label: string, base: string, taken: (domain: string) => boolean): string {
+  const root = cleanDomain(base);
+  if (!label || !root) return "";
+  for (let n = 1; n <= 50; n += 1) {
+    const candidate = `${n === 1 ? label : `${label}-${n}`}.${root}`;
+    if (cleanDomain(candidate) && !taken(candidate)) return candidate;
+  }
+  return "";
+}

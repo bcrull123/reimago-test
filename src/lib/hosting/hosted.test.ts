@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cleanDomain, dnsRecordsFor, hostToDomain, safeFilePath } from "./hosted.ts";
+import { cleanDomain, dnsRecordsFor, freeSubdomain, hostToDomain, safeFilePath, subdomainLabel } from "./hosted.ts";
 
 describe("r58: sites hosted on the install's own server", () => {
   it("reads a domain out of what someone types, and refuses anything that is not one", () => {
@@ -12,6 +12,16 @@ describe("r58: sites hosted on the install's own server", () => {
   it("only writes files that stay inside the site's folder", () => {
     for (const ok of ["index.html", "about/index.html", "media/hero.jpg"]) assert.ok(safeFilePath(ok), ok);
     for (const bad of ["../x", "/etc/passwd", "a/../b", "media//x.jpg", "about/", ".env", ""]) assert.ok(!safeFilePath(bad), bad);
+  });
+  it("r60: gives a chosen site a subdomain from its name, skipping reserved and taken names", () => {
+    assert.equal(subdomainLabel("Girly Girl Nurses Training"), "girly-girl-nurses-training");
+    assert.equal(subdomainLabel("https://www.cafe501.com/menu"), "cafe501");
+    assert.equal(subdomainLabel("Café Niño & Sons, LLC"), "cafe-nino-sons-llc");
+    for (const bad of ["", "ab", "www", "Mail", "admin", "!!!"]) assert.equal(subdomainLabel(bad), "", bad);
+    assert.equal(freeSubdomain("cafe501", "bob.me", () => false), "cafe501.bob.me");
+    assert.equal(freeSubdomain("cafe501", "bob.me", (d) => d === "cafe501.bob.me" || d === "cafe501-2.bob.me"), "cafe501-3.bob.me");
+    assert.equal(freeSubdomain("", "bob.me", () => false), "");
+    assert.equal(freeSubdomain("cafe501", "", () => false), "");
   });
   it("lists the two DNS records a domain needs", () => {
     assert.deepEqual(dnsRecordsFor("example.com", "137.184.85.40"), [{ type: "A", name: "@", value: "137.184.85.40" }, { type: "A", name: "www", value: "137.184.85.40" }]);

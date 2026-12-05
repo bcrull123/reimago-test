@@ -109,7 +109,7 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
 
 /** The short note the site's owner gets about a new lead (only when an address for it is set). */
 export function buildOwnerNote(fields: Record<string, string>, brandName: string): { subject: string; text: string } {
-  const order = ["email", "website", "business_name", "mode", "chosen_look", "note", "change_requests", "preview_url", "picture_url", "chosen_domain", "domain", "site_name"];
+  const order = ["email", "website", "business_name", "mode", "chosen_look", "note", "change_requests", "live_url", "preview_url", "picture_url", "chosen_domain", "domain", "site_name"];
   const keys = [...order.filter((k) => fields[k]), ...Object.keys(fields).filter((k) => !order.includes(k) && !k.startsWith("_") && fields[k])];
   const lines = keys.map((k) => `${k.replace(/_/g, " ")}: ${String(fields[k]).slice(0, 1200)}`);
   const about = (fields.website || fields.business_name || "a new site").replace(/[\r\n]+/g, " ").slice(0, 60);

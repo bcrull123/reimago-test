@@ -134,7 +134,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r59)
+## How the product works today (r60)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -156,7 +156,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   **Live on bob.me since 4 Dec:** Caddy has the on-demand block (old file kept at `/root/Caddyfile.before-hosting`),
   `HOSTED_SERVER_IP` is set, and Bob added a wildcard A record `*.bob.me` to the server, so any `name.bob.me`
   works once it is put live. First hosted site: https://nurses.bob.me (Bob put it live from the control panel;
-  HTTPS certificate issued on first visit, `www.` forwards). Plan: every chosen site gets a subdomain; a bought
+  HTTPS certificate issued on first visit, `www.` forwards). **r60:** choosing a look puts it live at once on
+  `<name>.bob.me` (`HOSTED_BASE_DOMAIN`, `hostChosenLook`) and the email links that address. Still to do: a bought
   domain then points at the same site.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
