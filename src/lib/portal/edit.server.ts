@@ -96,7 +96,7 @@ async function filesToEdit(customerId: string, siteId: string): Promise<PortalFi
   return undefined;
 }
 
-export async function applyChange(customerId: string, requestId: string, text: string, siteId?: string): Promise<{ ok: true; summary: string; previewId: string; previewPath: string; changed: string[] } | { ok: false; error: string }> {
+export async function applyChange(customerId: string, requestId: string, text: string, siteId?: string): Promise<{ ok: true; summary: string; previewId: string; previewPath: string; changed: string[] } | { ok: false; error: string; question?: { ask: string; options: string[] } }> {
   const wish = clipRequest(text);
   if (!wish) return { ok: false, error: "Tell us what you would like to change." };
   const rec = siteId ? await assertSiteOwner(siteId, customerId) : await primarySite(customerId);
@@ -135,10 +135,10 @@ export async function applyChange(customerId: string, requestId: string, text: s
     };
     // r79: the last few requests on this site go along, so "that didn't work" and "undo the link" make sense.
     const earlier = (await listRequests(customerId, rec.id))
-      .filter((r) => r.id !== requestId && r.status !== "received")
+      .filter((r) => r.id !== requestId && r.status !== "received" && r.status !== "removed")
       .slice(0, 6)
       .reverse()
-      .map((r) => ({ asked: r.text, outcome: r.status === "published" ? ("published" as const) : r.status === "preview" ? ("waiting" as const) : r.status === "failed" ? ("failed" as const) : ("undone" as const), said: r.summary || "" }));
+      .map((r) => ({ asked: r.text, outcome: r.status === "published" ? ("published" as const) : r.status === "preview" ? ("waiting" as const) : r.status === "failed" ? ("failed" as const) : r.status === "question" ? ("asked" as const) : ("undone" as const), said: r.summary || "" }));
     const built = await builder.claudeEdit({ files: withUploads, wish, uploads, say, history: earlier });
     if (!built.ok) return built;
     const ver = await saveVersion(customerId, "preview", built.summary, built.files, undefined, rec.id);

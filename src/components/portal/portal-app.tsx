@@ -4,6 +4,7 @@ import { MarketingConsent, useConsentLabel } from "@/components/marketing-consen
 import { AccountPage } from "@/components/portal-shell/account-page";
 import { DnsPage } from "@/components/portal-shell/dns-page";
 import { BuilderBox } from "@/components/portal/builder-box";
+import { insteadRequest, takeOutRequest } from "@/lib/portal/claude-edit";
 import { CodePopup } from "@/components/portal/code-popup";
 import { FtpPanel } from "@/components/portal/ftp-panel";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
@@ -22,7 +23,7 @@ type Home = {
   baseline?: { ok: boolean; versionId?: string; error?: string };
   latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
   versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
-  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; preview_path?: string; created_at: string; created_label?: string }[];
+  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; preview_path?: string; options?: string[]; created_at: string; created_label?: string }[];
   empty?: boolean;
   must_change_password?: boolean;
   account?: { name: string; email: string };
@@ -48,6 +49,7 @@ function statusLabel(s: string) {
   if (s === "published") return "Published";
   if (s === "discarded") return "Undone";
   if (s === "failed") return "Could not apply";
+  if (s === "question") return "The builder asked";
   if (s === "received") return "Working…";
   return s;
 }
@@ -82,6 +84,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   /** r74: the change being made right now, with the steps reported so far; and the steps of the one just finished. */
   const [working, setWorking] = useState<{ id: string; steps: string[] } | null>(null);
   const [lastSteps, setLastSteps] = useState<string[]>([]);
+  // r80: "Edit this change" puts an earlier request back in the message box. `mode` says what sending it does.
+  const [draft, setDraft] = useState<{ key: number; text: string; note: string; id: string; mode: "replace" | "instead" | "again"; old: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState("");
   /** r75: the "Enter code" popup, and whether this login's email has been confirmed yet. */
   const [codePopup, setCodePopup] = useState<{ mode: "verify" | "reset"; email: string } | null>(null);
   const [confirmed, setConfirmed] = useState<{ verified: boolean; email: string } | null>(null);
@@ -312,9 +317,16 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
    * r74: send a change to the builder. The server answers at once and does the work in the background; this
    * watches the request every two seconds and shows each step it reports, then opens the result to review.
    */
-  async function sendChange(wish: string, files: File[]): Promise<boolean> {
+  async function sendChange(typed: string, files: File[]): Promise<boolean> {
     setError("");
     setLastSteps([]);
+    let wish = typed;
+    if (draft) {
+      // Editing the newest waiting change replaces it; editing an older one asks the builder to do it differently.
+      if (draft.mode === "replace") await call(`request/${draft.id}/discard`, { method: "POST", body: {} });
+      if (draft.mode === "instead") wish = insteadRequest(draft.old, typed).slice(0, 800);
+      setDraft(null);
+    }
     const form = new FormData();
     form.set("text", wish);
     if (siteId) form.set("site", siteId);
@@ -333,6 +345,11 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
       setPreviewPage(path || "index.html");
       setView("preview");
     };
+    if (!res.data.working && res.data.request.status === "question") {
+      setWorking(null);
+      await load();
+      return true;
+    }
     if (!res.data.working) {
       setWorking(null);
       await open(res.data.request.preview_path || res.data.previewPath);
@@ -352,6 +369,13 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
         setLastSteps([...steps, "Ready for you to look at"]);
         setWorking(null);
         await open(req.preview_path);
+        return;
+      }
+      if (req && req.status === "question") {
+        // r80: the builder changed nothing and asked something. The question shows in the message box.
+        setLastSteps([]);
+        setWorking(null);
+        if (now.ok) setHome(now.data);
         return;
       }
       if (req && req.status === "failed") {
@@ -406,6 +430,43 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     await load();
   }
 
+  /**
+   * r80 (Bob: "on the history at the bottom there should be links to Delete this Change, Edit this Change";
+   * "some build on each other so Claude needs to come back with questions and suggestions").
+   * The newest waiting change is simply undone. One that never reached the site is taken off the list. Anything
+   * else (an older waiting change, or one already published) is handed to the builder, which takes it out as a
+   * new change to review, and asks first when later changes were built on it.
+   */
+  function kindOf(r: Home["requests"][number]): "newest" | "gone" | "built" | "busy" {
+    if (r.status === "received") return "busy";
+    if (r.status === "failed" || r.status === "discarded" || r.status === "question") return "gone";
+    const newest = (home?.requests ?? []).find((x) => x.status === "preview");
+    return newest?.id === r.id ? "newest" : "built";
+  }
+  async function deleteChange(r: Home["requests"][number]) {
+    setConfirmDelete("");
+    const kind = kindOf(r);
+    if (kind === "newest") return act(r.id, "discard");
+    if (kind === "gone") {
+      const res = await call<{ error?: string }>(`request/${r.id}/remove`, { method: "POST", body: {} });
+      if (!res.ok) return setError(res.data.error ?? "That did not work.");
+      return load();
+    }
+    if (kind === "built") void sendChange(takeOutRequest(r.text).slice(0, 800), []);
+  }
+  function editChange(r: Home["requests"][number]) {
+    const kind = kindOf(r);
+    setConfirmDelete("");
+    setDraft({
+      key: Date.now(),
+      id: r.id,
+      old: r.text,
+      text: r.text,
+      mode: kind === "newest" ? "replace" : kind === "built" ? "instead" : "again",
+      note: kind === "newest" ? "Editing your last change. Sending this replaces it." : kind === "built" ? "Editing an earlier change. The builder will redo it your new way, and ask first if later changes depend on it." : "Trying this one again. Change the wording if you like.",
+    });
+  }
+
   /** r77: what has been asked for on this site, newest first. Shown on the site's page and on the review screen. */
   const waitingCount = (home?.requests ?? []).filter((r) => r.status === "preview").length;
   const historyList = home ? (
@@ -421,6 +482,20 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             </div>
             {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
             <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
+            {r.status !== "received" ? (
+              <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-portal-request-links>
+                <button type="button" className="underline disabled:opacity-40" disabled={busy || Boolean(working)} onClick={() => editChange(r)} data-portal-edit-change>Edit this change</button>
+                {confirmDelete === r.id ? (
+                  <span className="flex flex-wrap items-center gap-x-3" data-portal-delete-confirm>
+                    <span className="text-muted">{kindOf(r) === "built" ? (r.status === "published" ? "This is on your live site. The builder will take it out for you to review:" : "Other changes were made after this one. The builder will take it out and check with you:") : kindOf(r) === "newest" ? "Take this change back out?" : "Take this off the list?"}</span>
+                    <button type="button" className="font-semibold underline" disabled={busy || Boolean(working)} onClick={() => void deleteChange(r)} data-portal-delete-yes>Yes, delete it</button>
+                    <button type="button" className="underline" onClick={() => setConfirmDelete("")}>Keep it</button>
+                  </span>
+                ) : (
+                  <button type="button" className="underline disabled:opacity-40" disabled={busy || Boolean(working)} onClick={() => setConfirmDelete(r.id)} data-portal-delete-change>Delete this change</button>
+                )}
+              </p>
+            ) : null}
             {r.status === "preview" && view !== "preview" ? (
               <button type="button" onClick={() => { const newest = home.requests.find((x) => x.status === "preview") ?? r; setOpenId(newest.id); setPreviewPage(newest.preview_path || "index.html"); setView("preview"); }} className="mt-2 text-sm font-medium underline">
                 Review and publish
@@ -432,6 +507,8 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     </section>
   ) : null;
 
+  // r80: the builder's unanswered question is the newest thing on the list.
+  const pendingAsk = home?.requests[0]?.status === "question" ? { text: home.requests[0].summary, options: home.requests[0].options ?? [] } : null;
   const open = home?.requests.find((r) => r.id === openId);
   const openPath = (previewPage || open?.preview_path || "index.html").replace(/^\/+/, "");
   const previewUrl = open?.preview_version_id ? `/portal/preview/${open.preview_version_id}/${openPath}` : "";
@@ -716,6 +793,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               steps={working?.steps ?? lastSteps}
               disabled={busy}
               onSend={sendChange}
+              ask={pendingAsk}
+              draft={draft}
+              onDropDraft={() => setDraft(null)}
             />
 
             {historyList}
@@ -776,6 +856,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               steps={working?.steps ?? []}
               disabled={busy}
               onSend={sendChange}
+              ask={pendingAsk}
+              draft={draft}
+              onDropDraft={() => setDraft(null)}
             />
             <p className="mt-4 text-sm text-muted" data-portal-publish-note>Nothing is on your live site yet. When you are happy with what you see above, publish it.</p>
             <div className="mt-3 flex flex-wrap gap-3">

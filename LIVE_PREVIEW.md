@@ -1865,3 +1865,32 @@ builder had no memory of earlier requests and stopped when a small edit did not 
 
 Checked here with stand-ins (0 real builds): the Add a page conversation, a follow-up that needed the rewrite
 (history was passed), undo and publish. Not yet seen with the real Claude on bob.me.
+
+### Round 80 (5 Dec 2026): edit or delete any change, and the builder asks when changes depend on each other
+
+Bob, testing r79: "I added catering and it showed up as services. Like you had already determined the menu
+item." "On the history at the bottom there should be links to Delete this Change, Edit this Change." "Some build
+on each other so Claude needs to come back with questions and suggestions if there are interdependencies."
+
+- **Add a page asks for the name to be typed.** The server showed what happened: he pressed the "Services"
+  shortcut, then typed "catering" as the page's words, so the page was named Services. The first question now
+  says "Type the name, or press one of these"; the common names are shortcuts only (`suggest` in `guides.ts`).
+- **Every history entry has "Edit this change" and "Delete this change".**
+  - The newest waiting change: Delete undoes it; Edit puts its words back in the box and sending replaces it.
+  - An older waiting change, or one already published: both go to the builder as a new change to review
+    (`takeOutRequest`, `insteadRequest`), because later work may sit on top of it.
+  - One that never reached the site (could not apply, undone, a question): Delete takes it off the list
+    (status `removed`; it still counts as used); Edit tries it again.
+  - Delete asks "Yes, delete it / Keep it" in the line itself.
+- **The builder can ask instead of guessing.** The plan may answer with a question and two to four short answers
+  (`planQuestion`) when taking out or changing an earlier change would affect later ones, or when a request could
+  mean two clearly different things. The question appears in the message box with the answers as buttons; a
+  typed answer works too. Status `question`, answers kept in a new `options` column. It is told never to ask
+  twice about the same thing.
+- **Limits said up front.** The builder is told not to load fonts or files from other websites (his colour change
+  at 8:19 was refused after the work was done) and not to draw a form that sends nowhere (his review form):
+  it says the feature is not available yet instead.
+
+Checked here with stand-ins (0 real builds): typed page name, delete of an older change → question → answer →
+change made, edit of the newest change replacing it, removal from the list. Not yet seen with the real Claude.
+Known: after the builder takes an older change out, the old entry still reads "Waiting to be published".

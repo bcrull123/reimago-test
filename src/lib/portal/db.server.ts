@@ -132,6 +132,7 @@ export async function portalSql(): Promise<Sql> {
     await migrateToSites(sql);
     await migrateAccounts(sql);
     await sql.query(`alter table portal_requests add column if not exists preview_path text not null default ''`);
+    await sql.query(`alter table portal_requests add column if not exists options text not null default ''`);
     await migrateOwners(sql);
     return sql;
   })().catch((err) => {
@@ -605,18 +606,28 @@ export async function getRequest(id: string): Promise<(ChangeRequestPublic & { c
     preview_version_id: String(r.preview_version_id ?? ""),
     published_version_id: String(r.published_version_id ?? ""),
     preview_path: String(r.preview_path ?? ""),
+    options: optionList(r.options),
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
   };
 }
 
-export async function updateRequest(id: string, patch: Partial<Pick<ChangeRequestPublic, "status" | "summary" | "preview_version_id" | "published_version_id" | "preview_path">>): Promise<void> {
+function optionList(raw: unknown): string[] {
+  try {
+    const v = JSON.parse(String(raw || "[]"));
+    return Array.isArray(v) ? v.map(String).slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function updateRequest(id: string, patch: Partial<Pick<ChangeRequestPublic, "status" | "summary" | "preview_version_id" | "published_version_id" | "preview_path" | "options">>): Promise<void> {
   const sql = await portalSql();
   const cur = await getRequest(id);
   if (!cur) return;
   await sql.query(
-    `update portal_requests set status=$2, summary=$3, preview_version_id=$4, published_version_id=$5, preview_path=$6, updated_at=now() where id=$1`,
-    [id, patch.status ?? cur.status, patch.summary ?? cur.summary, patch.preview_version_id ?? cur.preview_version_id, patch.published_version_id ?? cur.published_version_id, patch.preview_path ?? cur.preview_path],
+    `update portal_requests set status=$2, summary=$3, preview_version_id=$4, published_version_id=$5, preview_path=$6, options=$7, updated_at=now() where id=$1`,
+    [id, patch.status ?? cur.status, patch.summary ?? cur.summary, patch.preview_version_id ?? cur.preview_version_id, patch.published_version_id ?? cur.published_version_id, patch.preview_path ?? cur.preview_path, JSON.stringify(patch.options ?? cur.options ?? [])],
   );
 }
 
@@ -633,6 +644,7 @@ export async function listRequests(customerId: string, siteId?: string): Promise
     preview_version_id: String(r.preview_version_id ?? ""),
     published_version_id: String(r.published_version_id ?? ""),
     preview_path: String(r.preview_path ?? ""),
+    options: optionList(r.options),
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
   }));

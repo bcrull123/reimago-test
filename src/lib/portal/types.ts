@@ -36,7 +36,8 @@ export type AccountPublic = {
 };
 
 export type PortalChannel = "email" | "sms" | "admin";
-export type RequestStatus = "received" | "preview" | "approved" | "published" | "discarded" | "failed";
+/** r80: "question" = the builder asked the owner something instead of changing anything; "removed" = taken off the history list by the owner. */
+export type RequestStatus = "received" | "preview" | "approved" | "published" | "discarded" | "failed" | "question" | "removed";
 export type VersionKind = "baseline" | "preview" | "published" | "backup" | "import";
 
 export type CustomerPublic = {
@@ -110,6 +111,8 @@ export type ChangeRequestPublic = {
   published_version_id: string;
   /** Path inside the preview version to open first (e.g. products/index.html). */
   preview_path: string;
+  /** r80: when status is "question", the short answers the builder suggested. */
+  options?: string[];
   created_at: string;
   updated_at: string;
 };

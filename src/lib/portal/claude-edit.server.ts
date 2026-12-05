@@ -4,10 +4,10 @@
  * `say` reports each step in plain words so the customer watches it work.
  */
 import { fileSha256 } from "./crypto.ts";
-import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, historyNote, pageIndex, planQuestion, pageLabel, planPrompt, relHref, rewritePrompt, styleIndex, stylePrompt, type Edit, type Turn, type Upload } from "./claude-edit.ts";
 import type { PortalFile } from "./types.ts";
 
-export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string };
+export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string; question?: { ask: string; options: string[] } };
 
 const htmlFile = (path: string, html: string): PortalFile => {
   const bytes = Buffer.from(html, "utf8");
@@ -36,13 +36,16 @@ export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uplo
   if (!pages.length) return { ok: false, error: "This site has no pages to change yet." };
 
   await opts.say(`Reading your site (${pages.length} page${pages.length === 1 ? "" : "s"})`);
-  let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown };
+  let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown; question?: unknown };
   try {
     plan = await ask(planPrompt(opts.wish, pages, opts.uploads, styles, history), 700, 40_000);
   } catch (error) {
     console.info(`[builder] plan failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
     return { ok: false, error: "I could not start on that just now. Please try again in a minute." };
   }
+  // r80 (Bob: "Claude needs to come back with questions and suggestions if there are interdependencies").
+  const question = planQuestion(plan.question);
+  if (question && !plan.new_page && !(Array.isArray(plan.pages) && plan.pages.length)) return { ok: false, error: question.ask, question };
   if (typeof plan.cannot === "string" && plan.cannot.trim() && !(Array.isArray(plan.pages) && plan.pages.length) && !plan.new_page) {
     return { ok: false, error: plan.cannot.trim().slice(0, 300) };
   }

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { acceptNewPage, applyEdits, editPrompt, historyNote, newPagePath, planPrompt, rewritePrompt, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
+import { acceptNewPage, applyEdits, editPrompt, historyNote, insteadRequest, newPagePath, planPrompt, planQuestion, rewritePrompt, takeOutRequest, pageIndex, pageLabel, relHref, unsafeAddition, uploadName } from "./claude-edit.ts";
 
 const page = `<!doctype html><html><head><title>Ann's Bakery</title></head><body><nav><a href="./">Home</a></nav><main><h1>Fresh bread daily</h1><p>Open 7 to 3.</p><img src="media/a.jpg" alt=""></main><footer>Ann's</footer></body></html>`;
 const file = (path: string, html: string) => ({ path, type: "text/html", bytes: Buffer.from(html), sha256: "" });
@@ -68,8 +68,27 @@ describe("r79: the builder remembers the last few requests", () => {
   it("puts the history in front of the request in every prompt", () => {
     const h = historyNote([{ asked: "Make the header blue", outcome: "waiting", said: "Done." }]);
     const page = { path: "index.html", html: "<!doctype html><html><body>hi</body></html>" };
-    for (const user of [planPrompt("undo that", [{ path: "index.html", title: "Home" }], [], [], h).user, editPrompt("undo that", page, [], undefined, h).user, rewritePrompt("undo that", page, [], h).user]) {
+    for (const user of [planPrompt("undo that", [{ path: "index.html", title: "Home", chars: 40 }], [], [], h).user, editPrompt("undo that", page, [], undefined, h).user, rewritePrompt("undo that", page, [], h).user]) {
       assert.ok(user.indexOf("Make the header blue") >= 0 && user.indexOf("Make the header blue") < user.indexOf("undo that"));
     }
+  });
+});
+
+describe("r80: questions about changes that depend on each other", () => {
+  it("cleans the builder's question and its suggested answers", () => {
+    assert.deepEqual(planQuestion({ ask: "  The Fresh page was added after that.\n Take it out too? ", options: ["Yes, both", "Yes, both", " Keep Fresh ", "", "c", "d", "e"] }), { ask: "The Fresh page was added after that. Take it out too?", options: ["Yes, both", "Keep Fresh", "c", "d"] });
+    assert.equal(planQuestion(null), null);
+    assert.equal(planQuestion({ ask: "ok?" }), null);
+    assert.deepEqual(planQuestion({ ask: "Which page do you mean?" }), { ask: "Which page do you mean?", options: [] });
+  });
+  it("tells Claude when to ask, and that an answer is an answer", () => {
+    const plan = planPrompt("x", [{ path: "index.html", title: "Home", chars: 40 }], []);
+    assert.match(plan.system, /later changes were built on it/);
+    assert.match(plan.system, /never ask twice/);
+    assert.match(historyNote([{ asked: "Take out the Fresh page", outcome: "asked", said: "The menu link depends on it. Take that out too?" }]), /asked the owner a question/);
+  });
+  it("writes the history links' requests", () => {
+    assert.match(takeOutRequest("Add a page called Fresh"), /^Take this earlier change back out.*"Add a page called Fresh".*ask me/);
+    assert.match(insteadRequest("Add a page called Services", "Add a page called Catering"), /^Instead of this earlier change: "Add a page called Services", do this: Add a page called Catering\./);
   });
 });

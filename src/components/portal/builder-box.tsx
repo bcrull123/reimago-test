@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { GUIDES, composeRequest, nextQuestion, type Answers, type Guide } from "@/lib/portal/guides";
 
 /**
@@ -18,7 +18,7 @@ const MAX_FILES = 8;
 const MAX_BYTES = 10_000_000;
 type Line = { who: "builder" | "you"; text: string };
 
-export function BuilderBox({ working, steps, onSend, disabled, siteName, more }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string; /** r76: shown under a change that is waiting to be published. */ more?: boolean }) {
+export function BuilderBox({ working, steps, onSend, disabled, siteName, more, ask, draft, onDropDraft }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string; /** r76: shown under a change that is waiting to be published. */ more?: boolean; /** r80: a question the builder sent back instead of making a change. */ ask?: { text: string; options: string[] } | null; /** r80: an earlier request put back in the box to edit ("Edit this change"). */ draft?: { key: number; text: string; note: string } | null; onDropDraft?: () => void }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -30,6 +30,18 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
   const [talk, setTalk] = useState<Line[]>([]);
   const question = guide ? nextQuestion(guide, answers) : undefined;
   const asking = Boolean(guide && question);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!draft) return;
+    setGuide(null);
+    setAnswers({});
+    setTalk([]);
+    setText(draft.text.slice(0, 800));
+    form.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    window.setTimeout(() => textBox.current?.focus(), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.key]);
+  const serverAsk = !working && !asking && !talk.length && ask ? ask : null;
 
   function startGuide(g: Guide) {
     const first = nextQuestion(g, {});
@@ -109,13 +121,17 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
     }
   }
 
-  const choices = asking && question && question.kind !== "text" ? (question.kind === "yesno" ? ["Yes", "No"] : question.options ?? []) : [];
+  const choices = asking && question ? (question.kind === "yesno" ? ["Yes", "No"] : question.kind === "choice" ? question.options ?? [] : question.suggest ?? []) : [];
   const placeholder = over
     ? "Drop your files here"
     : asking && question
       ? question.kind === "text"
         ? `${question.placeholder ?? "Type your answer"}${question.optional ? " (or press Enter to skip)" : ""}`
         : "Press one of the choices above"
+      : serverAsk
+        ? "Press an answer above, or type your own"
+      : draft
+        ? "Change the wording, then send"
       : more
         ? "Anything else? Keep going: every change adds to the one above. Publish when you are happy."
         : `What would you like to change on ${siteName}? For example: "Add a Menu page", "Put this photo at the top", "Our Saturday hours are now 11 to 9".`;
@@ -145,6 +161,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
         </div>
       ) : null}
       <form
+        ref={form}
         onSubmit={send}
         onDragOver={(e) => {
           e.preventDefault();
@@ -156,6 +173,28 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName, more }:
         data-builder-box
         data-builder-over={over ? "1" : undefined}
       >
+        {serverAsk ? (
+          <div className="mb-2 space-y-2 border-b border-black/10 px-1 pb-3" aria-live="polite" data-builder-ask>
+            <div className="flex justify-start">
+              <p className="max-w-[85%] rounded-2xl rounded-bl-sm bg-black/[0.06] px-3.5 py-2 text-[15px] leading-snug text-black" data-builder-line="builder">{serverAsk.text}</p>
+            </div>
+            {serverAsk.options.length ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {serverAsk.options.map((o) => (
+                  <button key={o} type="button" disabled={disabled} onClick={() => void onSend(o, [])} className="rounded-full border-2 border-[#141414] px-4 py-1.5 text-sm font-semibold hover:bg-[#141414] hover:text-white disabled:opacity-40" data-builder-ask-option={o}>
+                    {o}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {draft && !working && !asking ? (
+          <p className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-black/10 px-2 pb-2 text-sm text-black/70" data-builder-draft>
+            <span>{draft.note}</span>
+            <button type="button" className="text-xs underline" onClick={() => { setText(""); onDropDraft?.(); }} data-builder-draft-cancel>Never mind</button>
+          </p>
+        ) : null}
         {talk.length && !working ? (
           <div className="mb-2 space-y-2 border-b border-black/10 px-1 pb-3" aria-live="polite" data-builder-talk>
             {talk.map((line, i) => (

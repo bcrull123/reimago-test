@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r79)
+## How the product works today (r80)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -264,6 +264,12 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   whole page when small edits do not fit instead of failing, and asks quick-start questions inside the chat
   (Bob: "shouldn't those show up in the actual chat"). Failed requests do not count against the limit; new sites
   get 40 changes a day, 300 a month (rocketflier.com set to 100/500 by SQL). Not yet seen with the real Claude.
+- **r80:** each history entry has "Edit this change" and "Delete this change" (newest waiting change: undo or
+  replace; older or published: handed to the builder as a new change; never-applied: off the list). The builder
+  may answer with a question and suggested answers when changes depend on each other (status `question`,
+  `planQuestion`). Add a page asks for a typed name. The builder is told not to draw forms that send nowhere.
+  **Bob's idea (5 Dec): reviews, forms and other features that need a database are built in for sites we host;
+  on sites hosted elsewhere show "transfer your hosting to us and get advanced features".** Not built yet.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

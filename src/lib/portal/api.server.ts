@@ -76,7 +76,7 @@ async function siteHome(customer: CustomerPublic, site: SitePublic) {
     baseline: baseline.ok ? { ok: true, versionId: baseline.versionId } : { ok: false, error: baseline.error },
     latest,
     versions: versions.filter((v) => v.kind === "published" || v.kind === "baseline" || v.kind === "import"),
-    requests: requests.map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
+    requests: requests.filter((r) => r.status !== "removed").map((r) => ({ ...r, created_label: chicagoShort(r.created_at) })),
   };
 }
 
@@ -458,7 +458,8 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       void (async () => {
         try {
           const done = await applyChange(customer.id, rec.id, wish, site.id);
-          if (!done.ok) await updateRequest(rec.id, { status: "failed", summary: done.error });
+          if (!done.ok && done.question) await updateRequest(rec.id, { status: "question", summary: done.question.ask, options: done.question.options });
+          else if (!done.ok) await updateRequest(rec.id, { status: "failed", summary: done.error });
         } catch (error) {
           console.error(`[builder] request ${rec.id} broke: ${error instanceof Error ? error.message.slice(0, 200) : "error"}`);
           await updateRequest(rec.id, { status: "failed", summary: "Something went wrong on our side. Nothing on your site was changed. Please try again." }).catch(() => undefined);
@@ -467,6 +468,10 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       return json({ ok: true, working: true, request: { ...rec, summary: "Starting" } });
     }
     const result = await applyChange(customer.id, rec.id, wish, site.id);
+    if (!result.ok && result.question) {
+      await updateRequest(rec.id, { status: "question", summary: result.question.ask, options: result.question.options });
+      return json({ ok: true, request: { ...rec, status: "question", summary: result.question.ask, options: result.question.options } });
+    }
     if (!result.ok) {
       await updateRequest(rec.id, { status: "failed", summary: result.error });
       return json({ error: result.error, request: { ...rec, status: "failed", summary: result.error } }, 400);
@@ -476,7 +481,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true, request: updated, summary: result.summary, previewId: result.previewId, previewPath: result.previewPath, changed: result.changed });
   }
 
-  const one = /^(request|rollback|preview)\/([a-z0-9]{8,32})(?:\/(approve|discard))?$/.exec(route);
+  const one = /^(request|rollback|preview)\/([a-z0-9]{8,32})(?:\/(approve|discard|remove))?$/.exec(route);
   if (one) {
     const kind = one[1]!;
     const id = one[2]!;
@@ -501,6 +506,13 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       if (action === "discard" && method === "POST") {
         await updateRequest(rec.id, { status: "discarded" });
         await writeAudit(customer.id, "customer", "request.discard", rec.id);
+        return json({ ok: true });
+      }
+      // r80 "Delete this change" on something that never reached the site: off the list. (It still counts as used.)
+      if (action === "remove" && method === "POST") {
+        if (rec.status !== "failed" && rec.status !== "discarded" && rec.status !== "question") return json({ error: "That change is part of your site. Ask for it to be taken out instead." }, 400);
+        await updateRequest(rec.id, { status: "removed" });
+        await writeAudit(customer.id, "customer", "request.remove", rec.id);
         return json({ ok: true });
       }
       if (!action && method === "GET") return json({ request: rec });

@@ -18,6 +18,8 @@ export type Question = {
   kind: "choice" | "yesno" | "text";
   options?: string[];
   placeholder?: string;
+  /** For a typed answer: common answers shown as shortcuts. Typing anything else is fine. */
+  suggest?: string[];
   /** Asked only when an earlier answer was this (e.g. a follow-up after "Yes"). */
   when?: { id: string; is: string };
   optional?: boolean;
@@ -32,8 +34,9 @@ export const GUIDES: Guide[] = [
     id: "page",
     label: "Add a page",
     questions: [
-      { id: "name", ask: "What should the new page be called?", kind: "choice", options: ["About", "Services", "Menu", "Gallery", "FAQ", "Contact", "Something else"] },
-      { id: "other", ask: "What do you want to call it?", kind: "text", placeholder: "For example: Catering", when: { id: "name", is: "Something else" } },
+      // r80 (Bob typed "catering" as the page's words after pressing Services: "like you had already determined the
+      // menu item"): the name is typed. The common ones are only shortcuts.
+      { id: "name", ask: "What should the new page be called? Type the name, or press one of these.", kind: "text", placeholder: "Type the page's name, for example: Catering", suggest: ["About", "Services", "Menu", "Gallery", "FAQ", "Contact"] },
       { id: "where", ask: "Where would you like the link to it?", kind: "choice", options: ["In the menu bar", "In the footer", "Both", "No link yet"] },
       { id: "says", ask: "What should the page say? A few lines is plenty. I will write it up to match your site.", kind: "text", placeholder: "For example: we cater office lunches and private parties, call us to plan a menu" },
     ],

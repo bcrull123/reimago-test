@@ -12,13 +12,16 @@ test("r77: quick starts ask one thing at a time and skip follow-ups that do not 
   assert.equal(nextQuestion(style, { logo: "Yes" })!.id, "logofile");
   assert.equal(nextQuestion(style, { logo: "No", colors: "Yes" })!.id, "colorwhat");
   assert.equal(nextQuestion(style, { logo: "No", colors: "No", fonts: "No" }), undefined);
-  assert.equal(questionsFor(g("page"), { name: "Menu" }).some((q) => q.id === "other"), false);
-  assert.equal(questionsFor(g("page"), { name: "Something else" }).some((q) => q.id === "other"), true);
+  // r80: the page's name is typed; the common names are only shortcuts.
+  const name = nextQuestion(g("page"), {})!;
+  assert.equal(name.kind, "text");
+  assert.ok(name.suggest!.includes("Services"));
+  assert.equal(questionsFor(g("page"), { name: "Catering" }).some((q) => q.id === "other"), false);
 });
 
 test("r77: the answers become one plain request", () => {
   assert.equal(
-    composeRequest("page", { name: "Something else", other: "Catering", where: "Both", says: "We cater office lunches." }),
+    composeRequest("page", { name: "Catering", where: "Both", says: "We cater office lunches." }),
     "Add a new page called Catering. Add a link to it in the menu bar and in the footer. The page should say: We cater office lunches.",
   );
   assert.match(composeRequest("page", { name: "FAQ", where: "No link yet", says: "x" }), /Do not link to it/);
