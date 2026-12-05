@@ -173,6 +173,18 @@ export function HomePage() {
   const [looks, setLooks] = useState<LookInfo[] | null>(null);
   const [focusedLook, setFocusedLook] = useState("");
   const [chosenLook, setChosenLook] = useState("");
+  /** r71: this install sells a domain and hosting on their own (the middle choice above the form). */
+  const [orderOpen, setOrderOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/order/api/config")
+      .then((r) => r.json())
+      .then((c: { open?: boolean }) => live && setOrderOpen(c.open === true))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   // Round 11: "Pick your domain" pop-up (New Site + "Get me a domain, email & hosting"). Read-only: nothing is registered.
   const [domainBrief, setDomainBrief] = useState<NewSiteBrief | null>(null);
   const [domainOpen, setDomainOpen] = useState(false);
@@ -968,9 +980,16 @@ export function HomePage() {
                   </span>
                 </div>
                 {/* r66 (Bob: "get it clear there are two choices"): one arrow to each of the two buttons below. */}
-                <svg aria-hidden width="230" height="44" viewBox="0 0 230 44" className="mt-2 text-[#141414]" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" data-says-arrows>
+                <svg aria-hidden width="230" height="44" viewBox="0 0 230 44" className="mt-2 text-[#141414]" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" data-says-arrows={orderOpen ? 3 : 2}>
                   <path d="M100 4 C84 14 62 24 36 36" />
                   <path d="M52 22 L34 37 L57 39" />
+                  {/* r71: a third arrow, straight down, when the middle choice (Domain and Hosting) is there. */}
+                  {orderOpen ? (
+                    <>
+                      <path d="M115 4 L115 36" />
+                      <path d="M104 25 L115 38 L126 25" />
+                    </>
+                  ) : null}
                   <path d="M130 4 C146 14 168 24 194 36" />
                   <path d="M178 22 L196 37 L173 39" />
                 </svg>
@@ -986,6 +1005,7 @@ export function HomePage() {
             <form onSubmit={onSubmit} className="night-glass relative rounded-2xl px-4 pt-10 pb-5 text-left sm:px-6 sm:pt-11 sm:pb-6" data-hero-form>
               <div className="absolute left-1/2 top-0 z-10 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2">
                 <ModeChoices
+                  middle={orderOpen ? { title: "Domain and Hosting", sub: "Build later", href: "/order" } : undefined}
                   value={intent}
                   onChange={(next) => {
                     if (next !== intent) {

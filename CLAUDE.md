@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r70, bob.me)
+## How the product works today (r71)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -215,6 +215,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   timed out in practice: not sold yet. **Bob (4 Dec): Claude may publish rollouts to bob.me without asking**
   (still check the log for a build in progress first). Still to build: a real processor (PayPal sandbox keys are
   on the server), renewals, drawing AI use against the credit, portal changes going live on our own hosting.
+- **r71:** the chooser's middle button "Domain and Hosting / Build later" (Bob's words) opens `/order` with no
+  site: the name gets a holding page until a look is put live on it. Bob (4 Dec): "I want this to be the
+  cleanest hosting and site building company on the market… keep it simple." Still to do for it: building a site
+  later should land on the name they already bought (today it would go to a new free address).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

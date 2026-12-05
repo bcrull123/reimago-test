@@ -67,8 +67,8 @@ export async function handleOrderApi(request: Request, splat: string): Promise<R
         if (stored) {
           const { listHosted } = await import("../hosting/hosted.server.ts");
           const hosted = (await listHosted()).find((h) => h.look_id === lookId && h.status === "live");
-          const s = stored as unknown as { brand?: { name?: unknown }; title?: unknown };
-          site = { name: String(s.brand?.name ?? s.title ?? "your site").slice(0, 80), address: hosted ? `https://${hosted.domain}/` : "" };
+          const s = stored as unknown as { name?: unknown };
+          site = { name: String(s.name || "your site").slice(0, 80), address: hosted ? `https://${hosted.domain}/` : "" };
         }
       }
       return json({ open: open.open, why: open.why, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined });

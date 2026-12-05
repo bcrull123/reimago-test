@@ -212,8 +212,10 @@ export async function placeOrder(input: PlaceInput): Promise<{ ok: true; order: 
   const quote = await quoteDomain(input.domain);
   if (!quote.ok) return { ok: false, error: quote.error };
   if (!quote.available) return { ok: false, error: quote.reason };
-  const { readSite } = await import("../pages.server.ts");
-  if (!(await readSite(input.lookId))) return { ok: false, error: "We could not find the site this order is for. Open the link from your email again." };
+  if (input.lookId) {
+    const { readSite } = await import("../pages.server.ts");
+    if (!(await readSite(input.lookId))) return { ok: false, error: "We could not find the site this order is for. Open the link from your email again." };
+  }
   const sql = await db();
   const dup = (await sql.query("select id from shop_orders where domain = $1 limit 1", [quote.domain])) as unknown[];
   if (dup.length) return { ok: false, error: "That name has already been ordered here. If that was you, check your email, or reply to it and we will help." };
@@ -227,7 +229,7 @@ export async function placeOrder(input: PlaceInput): Promise<{ ok: true; order: 
     [id, input.owner || "house", input.lookId, quote.domain, buyer.email, JSON.stringify(buyer), JSON.stringify(quote.money), input.payment, reg.registerMode(), await hashPassword(input.password), JSON.stringify(steps)],
   );
   quotes.delete(quote.domain);
-  console.info(`[shop] order ${id}: ${quote.domain} for look ${input.lookId}, ${dollars(quote.money.total)} (${input.payment}, registrar ${reg.registerMode()})`);
+  console.info(`[shop] order ${id}: ${quote.domain} for ${input.lookId ? `look ${input.lookId}` : "no site yet (build later)"}, ${dollars(quote.money.total)} (${input.payment}, registrar ${reg.registerMode()})`);
   const order = await getOrder(id);
   return order ? { ok: true, order } : { ok: false, error: "The order could not be saved. You have not been charged." };
 }
@@ -293,13 +295,17 @@ export async function fulfilOrder(id: string, origin: string): Promise<Order | u
     }
 
     if (!order.progress.live) {
-      const put = await hosting.putLive({ domain: order.domain, lookId: order.look_id, owner: order.owner });
+      // r71: an order with no site ("build later") gets a holding page; a look put live later replaces it.
+      const brandNow = order.look_id ? undefined : await (await import("../site-brand.server.ts")).siteBrand();
+      const put = order.look_id
+        ? await hosting.putLive({ domain: order.domain, lookId: order.look_id, owner: order.owner })
+        : await hosting.putHolding({ domain: order.domain, owner: order.owner, host: { name: brandNow!.name, url: origin } });
       if (!put.ok) {
         note("site", false, put.error);
         return await stop();
       }
       order.progress.live = true;
-      note("site", true, `The site's files are on this server for ${order.domain} (${put.site.files} files).`);
+      note("site", true, order.look_id ? `The site's files are on this server for ${order.domain} (${put.site.files} files).` : `${order.domain} shows a holding page until a site is built.`);
       await save(order);
     }
 
@@ -377,7 +383,7 @@ async function sendOrderMail(order: Order, origin: string): Promise<{ ok: true }
     const { siteBrand } = await import("../site-brand.server.ts");
     const brand = await siteBrand();
     const { orderMail } = await import("./order-mail.ts");
-    const mail = orderMail({ brandName: brand.name, domain: order.domain, money: order.money, portalUrl: `${origin.replace(/\/+$/, "")}/portal`, email: order.email, practice: order.register_mode === "sandbox", firstName: order.buyer.firstName });
+    const mail = orderMail({ buildLater: !order.look_id, buildUrl: origin, brandName: brand.name, domain: order.domain, money: order.money, portalUrl: `${origin.replace(/\/+$/, "")}/portal`, email: order.email, practice: order.register_mode === "sandbox", firstName: order.buyer.firstName });
     const replyTo = /<([^>]+)>/.exec(resendFrom())?.[1] ?? resendFrom().trim();
     const sent = await resendProvider.send({ to: order.email, subject: mail.subject, text: mail.text, html: mail.html, fromName: brand.name, replyTo });
     return sent.ok ? { ok: true } : { ok: false, error: `The confirmation email was not sent: ${sent.error}` };
@@ -394,6 +400,7 @@ export function orderForBuyer(order: Order) {
     status: order.status,
     total: order.money.total,
     practice: order.register_mode === "sandbox",
+    build_later: !order.look_id,
     progress: order.progress,
   };
 }

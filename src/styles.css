@@ -612,6 +612,39 @@
   color: #fff;
 }
 
+/* r71: three choices (the middle one is "Domain and Hosting / Build later"). The middle keeps two lines; on a
+   phone all three get smaller and may wrap inside the button so the row still fits. */
+[data-theme="bold"] [data-mode-choices] [data-mode="hosting"] {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  text-decoration: none;
+}
+[data-mode-choices][data-mode-count="3"] {
+  align-items: stretch;
+}
+[data-mode-choices][data-mode-count="3"] [data-mode] {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 720px) {
+  [data-theme="bold"] [data-mode-choices][data-mode-count="3"] {
+    gap: 0.4rem;
+  }
+  [data-theme="bold"] [data-mode-choices][data-mode-count="3"] [data-mode] {
+    font-size: 0.8rem;
+    line-height: 1.15;
+    padding: 0.45rem 0.55rem;
+    white-space: normal;
+    text-align: center;
+    border-radius: 1rem;
+    box-shadow: 3px 3px 0 #141414;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
 /* r64 (Bob: "the Pick one should look like a cartoon bubble"): an oval with a thick outline and a tail toward
    the character on its left. */
 .says-bubble {

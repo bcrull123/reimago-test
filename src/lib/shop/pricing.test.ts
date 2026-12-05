@@ -45,6 +45,7 @@ describe("shop prices", () => {
     assert.deepEqual(orderProblems(ok), []);
     assert.equal(orderProblems({ ...ok, confirm: "other" }).length, 1);
     assert.equal(orderProblems({ ...ok, password: "short", confirm: "short", agree: false, lookId: "x", domain: "" }).length, 4);
+    assert.deepEqual(orderProblems({ ...ok, lookId: "" }), [], "no look is a build-later order");
   });
   it("writes the confirmation with the right numbers and links", () => {
     const mail = orderMail({ brandName: "bob.me", firstName: "Ann", domain: "annsbakery.com", money: orderMoney(9.5, DEFAULT_PRICES), portalUrl: "https://bob.me/portal", email: "ann@example.com", practice: true });

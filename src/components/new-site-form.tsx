@@ -8,7 +8,7 @@
  * Round 10b — beside the logo upload, "Have AI make one" asks Grok Imagine for a few marks (a styled wordmark of
  * the name or domain first) to pick from; the chosen one is used exactly like an uploaded file.
  */
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import type { NewSiteBrief } from "@/lib/new-site";
@@ -358,19 +358,28 @@ const CHOICES: { key: ModeChoice; title: string }[] = [
  * Round 19 — the two modes as a pill tab switcher on the top edge of the form card (Bob's mockup). Same radio
  * semantics, keys and data attributes as before (`data-mode`, `data-selected`), so the flows are unchanged.
  */
-export function ModeChoices({ value, onChange }: { value: ModeChoice | null; onChange: (next: ModeChoice) => void }) {
+export function ModeChoices({ value, onChange, middle }: { value: ModeChoice | null; onChange: (next: ModeChoice) => void; middle?: { title: string; sub: string; href: string } }) {
   return (
     <div
       role="radiogroup"
       aria-label="What would you like to do?"
       className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/12 bg-[#1b2130]/95 p-1 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] backdrop-blur"
       data-mode-choices
+      data-mode-count={middle ? 3 : 2}
     >
       {CHOICES.map((choice, i) => {
         const selected = value === choice.key;
         return (
+          <Fragment key={choice.key}>
+          {/* r71 (Bob: "Domain and Hosting … with Build later under it, in the middle of the other two"): a link
+              to the order page, not a third mode of this form. */}
+          {i === 1 && middle ? (
+            <a href={middle.href} data-mode="hosting" data-selected="false" className="whitespace-nowrap rounded-full px-3.5 py-1.5 text-center text-[13px] font-medium leading-tight text-white/65 transition duration-150 ease-out hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-6 sm:text-sm">
+              {middle.title}
+              <span className="block text-[11px] font-normal opacity-80" data-mode-sub>{middle.sub}</span>
+            </a>
+          ) : null}
           <button
-            key={choice.key}
             type="button"
             role="radio"
             aria-checked={selected}
@@ -394,6 +403,7 @@ export function ModeChoices({ value, onChange }: { value: ModeChoice | null; onC
           >
             {choice.title}
           </button>
+          </Fragment>
         );
       })}
     </div>

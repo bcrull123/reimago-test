@@ -10,7 +10,7 @@ import { cardDigits, dollars } from "@/lib/shop/pricing";
  */
 type Config = { open: boolean; why: string; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
 type Quote = { domain: string; available: boolean; reason?: string; domain_price?: number; hosting_price?: number; total?: number };
-type Done = { id: string; domain: string; status: string; total: number; practice: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
+type Done = { id: string; domain: string; status: string; total: number; practice: boolean; build_later?: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
 
 const field = "mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-base text-black";
 const label = "block text-sm font-medium text-ink";
@@ -113,14 +113,18 @@ export function OrderPage({ lookId }: { lookId: string }) {
 
   const set = (key: keyof typeof buyer) => (e: { target: { value: string } }) => setBuyer((b) => ({ ...b, [key]: e.target.value }));
   const siteName = config?.site?.name || "your site";
+  /** r71: no site chosen = "Domain and Hosting, build later". */
+  const later = !lookId;
 
   return (
     <SiteShell>
       <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" data-order-page>
-        <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">Your own domain</p>
-        <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">Put {siteName} on your own name.</h1>
+        <p className="text-xs font-medium uppercase tracking-eyebrow text-faint">{later ? "Domain and hosting" : "Your own domain"}</p>
+        <h1 className="mt-3 font-display text-3xl leading-tight sm:text-5xl">{later ? "Get your domain and hosting. Build later." : `Put ${siteName} on your own name.`}</h1>
         <p className="mt-4 text-base leading-relaxed text-muted">
-          Pick a domain. We register it in your name, put your site on it and keep it running for a year.
+          {later
+            ? "Pick a domain. We register it in your name and set up a year of hosting. It shows a simple holding page until you build your site, which you can do here any time."
+            : "Pick a domain. We register it in your name, put your site on it and keep it running for a year."}
           {config?.site?.address ? (
             <>
               {" "}Your site is at <a className="underline underline-offset-4" href={config.site.address}>{config.site.address.replace(/^https:\/\/|\/$/g, "")}</a> right now, and it stays there too.
@@ -137,15 +141,15 @@ export function OrderPage({ lookId }: { lookId: string }) {
             <ul className="mt-4 space-y-1.5 text-base">
               <li>{done.progress.registered ? "✓" : "…"} The name is registered in your name</li>
               <li>{done.progress.pointed ? "✓" : "…"} The name points at your site</li>
-              <li>{done.progress.live ? "✓" : "…"} Your site is on it</li>
+              <li>{done.progress.live ? "✓" : "…"} {done.build_later ? "Your hosting is ready (a holding page shows for now)" : "Your site is on it"}</li>
               <li>{done.progress.login ? "✓" : "…"} Your control panel login is ready</li>
               <li>{done.progress.emailed ? "✓" : "…"} A confirmation is in your email</li>
             </ul>
             {done.status === "done" ? (
               <p className="mt-4 text-base">
                 A brand-new name can take from a few minutes to a few hours to start working everywhere. Then it is at{" "}
-                <a className="font-semibold underline" href={`https://${done.domain}/`}>{done.domain}</a>. To see your site and ask for changes, sign in to{" "}
-                <a className="font-semibold underline" href="/portal">your control panel</a> with your email and the password you just chose.
+                <a className="font-semibold underline" href={`https://${done.domain}/`}>{done.domain}</a>. {done.build_later ? <>When you are ready, <a className="font-semibold underline" href="/">build your site here</a>. Your account is at{" "}</> : <>To see your site and ask for changes, sign in to{" "}</>}
+                <a className="font-semibold underline" href="/portal">your control panel</a>{done.build_later ? ": sign in" : ""} with your email and the password you just chose.
               </p>
             ) : (
               <p className="mt-4 text-base">One step needs a person. You do not have to do anything: we have your order ({done.id.slice(0, 8)}) and will email you when it is finished.</p>
@@ -153,7 +157,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
           </div>
         ) : !config.open ? (
           <p className="mt-10 rounded-2xl border border-border bg-surface p-6 text-base" data-order-closed>{config.why}</p>
-        ) : !/^[a-f0-9]{16}$/.test(lookId) || !config.site ? (
+        ) : !later && (!/^[a-f0-9]{16}$/.test(lookId) || !config.site) ? (
           <p className="mt-10 rounded-2xl border border-border bg-surface p-6 text-base" data-order-closed>
             We could not tell which site this is for. Open the link in the email we sent you, or build your site first and choose a look.
           </p>
@@ -201,7 +205,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
                 </Card>
 
                 <Card title="Your control panel password" n={3}>
-                  <p className="text-sm text-muted">You sign in with your email and this password to see your site and ask for changes.</p>
+                  <p className="text-sm text-muted">{later ? "You sign in with your email and this password to manage your name and hosting." : "You sign in with your email and this password to see your site and ask for changes."}</p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <label className={label}>Password (10 or more characters)<input className={field} required type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
                     <label className={label}>Type it again<input className={field} required type="password" minLength={10} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>

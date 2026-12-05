@@ -80,3 +80,38 @@ export function freeSubdomain(label: string, base: string, taken: (domain: strin
   }
   return "";
 }
+
+/**
+ * r71 — the holding page a name shows when it was bought with hosting but no site yet ("Domain and Hosting,
+ * build later"). One plain file, no scripts, nothing loaded from elsewhere.
+ */
+export function holdingPage(domain: string, host: { name: string; url: string }): string {
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const d = esc(domain);
+  const link = /^https:\/\/[a-z0-9.-]+\/?$/i.test(host.url) ? `<a href="${esc(host.url)}">${esc(host.name)}</a>` : esc(host.name);
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${d}</title>
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;align-items:center;justify-content:center;background:#f6f5f1;color:#141414;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+h1{font-size:clamp(28px,6vw,56px);margin:0 0 12px;letter-spacing:-0.02em;overflow-wrap:anywhere}
+p{font-size:18px;line-height:1.5;margin:0 0 8px;color:#444}
+small{display:block;margin-top:28px;font-size:14px;color:#777}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>${d}</h1>
+<p>A new website is on its way.</p>
+<small>Domain and hosting by ${link}</small>
+</main>
+</body>
+</html>
+`;
+}

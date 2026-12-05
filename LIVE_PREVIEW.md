@@ -1665,3 +1665,15 @@ against API calls on site maintenance. We will mark up all API calls 3X [on] est
 
 Not built yet: PayPal or another real processor, renewals and reminders, drawing AI use against the credit,
 customers changing a hosted site from the portal and seeing it go live, the same for a reseller's customers.
+
+### Round 71: "Domain and Hosting / Build later", the middle choice
+
+Bob (4 Dec, late): "adding a Domain and Hosting … with Build later under it in the middle of the other two."
+
+- The home page's chooser gets a middle button, **Domain and Hosting** with **Build later** under it, between
+  the two build modes. It is a link to `/order` (no site), shown only where ordering is open. Bob's "Pick one"
+  gets a third arrow. On a phone the three buttons shrink and wrap inside themselves so the row still fits.
+- An order with no site: the name is registered and pointed here the same way, and shows a plain holding page
+  (`holdingPage`, `putHolding`: one file, no scripts) until a look is put live on it. The portal customer has a
+  site record with no made site yet. The confirmation email and the finished screen say "build later" wording.
+- The order page shows the real site name (it read a field that does not exist and said "your site").

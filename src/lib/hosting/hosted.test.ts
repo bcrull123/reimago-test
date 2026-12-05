@@ -28,3 +28,14 @@ describe("r58: sites hosted on the install's own server", () => {
     assert.deepEqual(dnsRecordsFor("nope", "137.184.85.40"), []);
   });
 });
+
+import { holdingPage } from "./hosted.ts";
+describe("the holding page for a name with no site yet", () => {
+  it("shows the name, loads nothing from elsewhere and cannot carry markup in", () => {
+    const html = holdingPage("annsbakery.com", { name: "bob.me", url: "https://bob.me" });
+    assert.match(html, /<h1>annsbakery\.com<\/h1>/);
+    assert.match(html, /<a href="https:\/\/bob\.me">bob\.me<\/a>/);
+    assert.doesNotMatch(html, /<script|src=/);
+    assert.doesNotMatch(holdingPage("a.com", { name: "<b>x</b>", url: "javascript:alert(1)" }), /<b>|javascript:/);
+  });
+});

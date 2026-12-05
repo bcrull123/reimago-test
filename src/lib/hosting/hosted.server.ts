@@ -4,7 +4,7 @@
  */
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { cleanDomain, freeSubdomain, safeFilePath, subdomainLabel } from "./hosted.ts";
+import { cleanDomain, freeSubdomain, holdingPage, safeFilePath, subdomainLabel } from "./hosted.ts";
 
 export type HostedSite = { domain: string; look_id: string; owner: string; status: "live" | "off"; files: number; note: string; created_at: string; updated_at: string };
 
@@ -103,6 +103,34 @@ export async function putLive(input: { domain: string; lookId: string; owner?: s
     [domain, input.lookId, input.owner || "house", files.length],
   )) as Record<string, unknown>[];
   console.info(`[hosting] ${domain}: live from look ${input.lookId} (${files.length} files, ${files.filter((f) => f.path.endsWith(".html")).length} pages)`);
+  return { ok: true, site: row(rows[0]!) };
+}
+
+/**
+ * r71: hosting with no site yet. The name answers with a holding page until a look is put live on it (putLive
+ * replaces the folder). Never overwrites a real site.
+ */
+export async function putHolding(input: { domain: string; owner?: string; host: { name: string; url: string } }): Promise<{ ok: true; site: HostedSite } | { ok: false; error: string }> {
+  const domain = cleanDomain(input.domain);
+  if (!domain) return { ok: false, error: "That is not a domain name." };
+  const sql = await table();
+  const have = (await sql.query("select look_id, status from hosted_sites where domain = $1", [domain])) as { look_id: string; status: string }[];
+  if (have[0]?.look_id && have[0].status === "live") return { ok: false, error: "A site is already live on that name." };
+  try {
+    const live = join(hostedDir(), domain);
+    await mkdir(live, { recursive: true });
+    await writeFile(join(live, "index.html"), holdingPage(domain, input.host));
+  } catch (error) {
+    console.error(`[hosting] ${domain}: could not write the holding page (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
+    return { ok: false, error: `The holding page could not be written on this server (${hostedDir()}).` };
+  }
+  const rows = (await sql.query(
+    `insert into hosted_sites (domain, look_id, owner, status, files, note) values ($1, '', $2, 'live', 1, 'holding page')
+     on conflict (domain) do update set look_id = '', owner = excluded.owner, status = 'live', files = 1, note = 'holding page', updated_at = now()
+     returning *`,
+    [domain, input.owner || "house"],
+  )) as Record<string, unknown>[];
+  console.info(`[hosting] ${domain}: live with a holding page`);
   return { ok: true, site: row(rows[0]!) };
 }
 

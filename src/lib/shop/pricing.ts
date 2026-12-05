@@ -80,7 +80,8 @@ export function paymentModeOf(value: string | undefined): PaymentMode {
 export function orderProblems(input: { domain: string; lookId: string; password: string; confirm: string; agree: boolean }): string[] {
   const out: string[] = [];
   if (!input.domain) out.push("Choose a domain name.");
-  if (!/^[a-f0-9]{16}$/.test(input.lookId)) out.push("We could not tell which site this is for. Open the link from your email again.");
+  // No look = "Domain and Hosting, build later" (r71): the name gets a holding page until a site is built.
+  if (input.lookId && !/^[a-f0-9]{16}$/.test(input.lookId)) out.push("We could not tell which site this is for. Open the link from your email again.");
   if (input.password.length < 10) out.push("Choose a password of at least 10 characters for your control panel.");
   else if (input.password !== input.confirm) out.push("The two passwords do not match.");
   if (!input.agree) out.push("Tick the box to agree to the terms.");
