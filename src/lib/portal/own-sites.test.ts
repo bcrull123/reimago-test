@@ -26,5 +26,5 @@ test("r90: with a password already saved, the box may be left empty and the save
   const kept = cleanFtp(body, true);
   assert.equal(kept.ok && kept.keep, true);
   const typed = cleanFtp({ ...body, password: "a-new-one" }, true);
-  assert.equal(typed.ok && typed.keep, false, "a typed password replaces the saved one");
+  assert.equal(typed.ok && typed.keep === true, false, "a typed password replaces the saved one");
 });

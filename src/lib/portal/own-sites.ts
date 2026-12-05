@@ -46,5 +46,5 @@ export function cleanFtp(body: Record<string, unknown>, keepSaved = false): { ok
   let web_root = String(body.web_root ?? "").trim() || "/public_html";
   if (!web_root.startsWith("/")) web_root = `/${web_root}`;
   if (web_root.includes("..") || web_root.length > 200) return { ok: false, error: "The folder should look like /public_html." };
-  return { ok: true, keep, data: { host, port, username, password, web_root: web_root.replace(/\/+$/, "") || "/" } };
+  return { ok: true, ...(keep ? { keep: true } : {}), data: { host, port, username, password, web_root: web_root.replace(/\/+$/, "") || "/" } };
 }
