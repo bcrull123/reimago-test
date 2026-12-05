@@ -29,6 +29,10 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<"" | "golive" | "putback">("");
+  // r87 (Bob: "The which design is what is confusing. How is rocketsalsa.com showing up in the builder if we
+  // can't edit it"): the box looked like a step he had to take before editing. It is an extra, so it starts as
+  // one quiet line under the site and opens only when asked for.
+  const [wanted, setWanted] = useState(false);
   useEffect(() => setCopy(first), [first]);
   const moving = copy?.status === "copying" || copy?.status === "pushing";
 
@@ -129,15 +133,26 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
   }
 
   // The outside site: nothing yet (or the last try failed).
+  if (!wanted && copy?.status !== "failed") {
+    return (
+      <p className="mt-3 text-sm text-muted" data-copy-panel="offer">
+        You can change {domain} right here with the builder below; Publish sends your changes to {domain}.{" "}
+        <button type="button" className="underline" onClick={() => setWanted(true)} data-copy-want>Want a whole new look instead?</button>
+      </p>
+    );
+  }
   return (
     <div className={box} data-copy-panel="start">
-      <p className="text-sm font-semibold text-ink">Put a new design on this site</p>
-      <p className="mt-1 text-sm text-fg">We copy all of {domain} to a working copy here, put your new design on it, and give it a temporary address. You change it until you are happy, then put it live. {domain} is not touched until then, and your old site is backed up first.</p>
+      <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-ink">
+        <span>A whole new look for {domain} (optional)</span>
+        <button type="button" className="text-xs font-normal underline" onClick={() => setWanted(false)}>Close</button>
+      </p>
+      <p className="mt-1 text-sm text-fg">This is only for replacing the site's design. We copy all of {domain} to a working copy here, put a design you built on it, and give it a temporary address. You change it until you are happy, then put it live. {domain} is not touched until then, and your old site is backed up first.</p>
       {copy?.status === "failed" ? <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-copy-failed>{copy.note}</p> : null}
       {designs.length ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="block text-sm font-medium text-ink">
-            Which of your designs?
+            Which design should go on it?
             <select value={look} onChange={(e) => setLook(e.target.value)} className="mt-1 block h-10 rounded-md border border-border bg-bg px-3 text-sm" data-copy-look>
               {designs.map((d) => <option key={d.look_id} value={d.look_id}>The design made for {d.label}</option>)}
             </select>

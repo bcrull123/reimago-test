@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r86)
+## How the product works today (r87)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -306,6 +306,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   publish to an outside server worked (rocketsalsa.com, 5 Dec, 11 files over SFTP).** It carried an old waiting
   change with it: live rocketsalsa.com has a "Fresh" menu link to a page that does not exist until Bob adds the
   page or removes the link from the portal.
+- **r87:** on a connected outside site the working-copy offer is one line ("Want a whole new look instead?");
+  Bob took the open box for a required step and thought the site could not be edited. Two ways to work on an
+  outside site, keep them distinct when explaining: **direct** (builder on the site itself, Publish goes straight
+  to the live server) and **working copy** (temporary address, "Put this live" later).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

@@ -2025,3 +2025,13 @@ gave no clear word that the upload had happened.
 **Found while checking: the "Fresh" link on live rocketsalsa.com leads to a page that does not exist.** The r82
 change that added the link without the page was still waiting when he published a later change, and waiting
 changes are published together. Bob to fix from the portal (Claude does not publish to rocketsalsa.com).
+
+### Round 87 (5 Dec 2026): the new-design box no longer looks like a required step
+
+Bob, on rocketsalsa.com: "The which design is what is confusing. How is rocketsalsa.com showing up in the
+builder if we can't edit it." He can edit it: the builder under that box changes the real site and Publish sends
+it over SFTP. The "Put a new design on this site" box sat on top and read like something to do first.
+
+- On a connected outside site the box is now one quiet line: "You can change rocketsalsa.com right here with the
+  builder below; Publish sends your changes to rocketsalsa.com. Want a whole new look instead?" Pressing that
+  opens the box, now titled "A whole new look for … (optional)", with a Close.
