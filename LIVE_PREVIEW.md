@@ -2086,3 +2086,5 @@ never sent it.
 - The password is never sent back to the browser. When one is saved the box reads "Saved. Leave empty to keep
   it", and saving with it empty tries and keeps the stored one (`cleanFtp(body, keepSaved)`); typing a new one
   replaces it.
+
+Later the same day (still r90): the password box reads "Saved. Only change it if your password changed" (Bob's wording).

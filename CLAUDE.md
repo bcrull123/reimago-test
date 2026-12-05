@@ -320,7 +320,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   visitors. Bob says "gas" and "fill up" for tokens; use his words in the portal. Edit FTP is on the sites list
   rows. Not yet seen with a real build; the $4.00 estimate is a guess until the first real run.
 - **r90:** Edit FTP opens with the saved server, port, username and folder; the password is never sent to the
-  browser ("Saved. Leave empty to keep it").
+  browser (the box reads "Saved. Only change it if your password changed", Bob's wording).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.
