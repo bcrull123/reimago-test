@@ -45,7 +45,7 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown; f
 function statusLabel(s: string) {
   if (s === "preview") return "Ready to review";
   if (s === "published") return "Published";
-  if (s === "discarded") return "Discarded";
+  if (s === "discarded") return "Not published";
   if (s === "failed") return "Could not apply";
   if (s === "received") return "Working…";
   return s;
@@ -667,7 +667,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             <button type="button" onClick={() => setView("home")} className="text-sm text-muted hover:text-fg">
               ← Back to your site
             </button>
-            <h1 className="mt-3 font-display text-3xl text-ink">Review this change</h1>
+            <h1 className="mt-3 font-display text-3xl text-ink">Review your changes</h1>
             <p className="mt-2 text-sm" data-portal-summary>
               <strong>You asked:</strong> {open.text}
             </p>
@@ -686,19 +686,27 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                 <iframe title="Change preview" src={previewUrl} className="h-[32rem] w-full" data-portal-preview-frame data-portal-preview-src={openPath} />
               </div>
             ) : null}
-            <div className="mt-5 flex flex-wrap gap-3">
+            {/* r76: the message box stays here, so more changes can be made before anything is published. Publish is
+                under it. */}
+            <BuilderBox
+              more
+              siteName={home?.site?.live_domain || home?.customer.live_domain || "your site"}
+              working={Boolean(working)}
+              steps={working?.steps ?? []}
+              disabled={busy}
+              onSend={sendChange}
+            />
+            <p className="mt-4 text-sm text-muted" data-portal-publish-note>Nothing is on your live site yet. When you are happy with what you see above, publish it.</p>
+            <div className="mt-3 flex flex-wrap gap-3">
               {home?.site?.preview_only ? (
                 <p className="text-sm text-muted" data-portal-preview-only>Preview only — publishing is off until hosting is added.</p>
               ) : (
-              <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy} data-portal-approve className="h-11 rounded-md bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
-                {busy ? "Publishing…" : "Approve and publish"}
+              <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy || Boolean(working)} data-portal-approve className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40">
+                {busy ? "Publishing…" : "Publish to my site"}
               </button>
               )}
-              <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
-                Discard
-              </button>
-              <button type="button" onClick={() => { setView("home"); }} className="h-11 px-3 text-sm underline">
-                Ask again
+              <button type="button" onClick={() => void act(open.id, "discard")} disabled={busy || Boolean(working)} data-portal-discard className="h-11 rounded-md border border-border px-5 text-sm font-medium">
+                Revert back
               </button>
             </div>
           </div>

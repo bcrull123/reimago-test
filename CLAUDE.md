@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r75)
+## How the product works today (r76)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -246,6 +246,10 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   email (after a first purchase, after making a login, or from the banner on "Your sites") and resets a
   forgotten password from the sign-in page. A confirmed email gets its built sites listed (`emailVerified`
   gates `syncBuiltSites`). Bob's own login (robert@crull.com) is not confirmed yet: the banner will show.
+- **r76:** the builder's review screen keeps the message box; changes stack until "Publish to my site";
+  "Revert back" drops the unpublished ones. **Deploy rule tightened (Claude restarted the server at 7:07 am on
+  5 Dec while Bob was using the builder): the deploy command must refuse to run when the log shows builder,
+  order or build activity in the last few minutes, not just print it.**
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

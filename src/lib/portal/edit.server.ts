@@ -7,7 +7,7 @@ import type { StoredSite } from "@/lib/preview/render";
 import { cleanRequest } from "@/lib/preview/owner-request";
 import { REQUEST_MAX_CHARS, type PortalFile } from "./types.ts";
 import { exportStaticSite } from "./export.ts";
-import { latestVersion, loadFiles, loadRequestImages, saveVersion, updateRequest, primarySite, assertSiteOwner } from "./db.server.ts";
+import { latestVersion, loadFiles, loadRequestImages, saveVersion, updateRequest, primarySite, assertSiteOwner, listRequests } from "./db.server.ts";
 import { readImage, readSite } from "@/lib/pages.server";
 import { applyFileChange } from "./change-html.ts";
 
@@ -103,8 +103,16 @@ export async function applyChange(customerId: string, requestId: string, text: s
   if (!rec || rec.customer_id !== customerId) return { ok: false, error: "That site is not on this account." };
   const base = await ensureBaseline(customerId, rec.id);
   if (!base.ok) return base;
-  const prevFiles = (await filesToEdit(customerId, rec.id)) ?? (await loadFiles(base.versionId));
+  // r76 (Bob: "Publish should be below the chat line so you don't have to publish until ready"): a new change is
+  // made on top of the changes still waiting to be published, so several can be made and then published together.
+  const waiting = (await listRequests(customerId, rec.id)).filter((r) => r.status === "preview" && r.preview_version_id && r.id !== requestId);
+  const stacked = waiting[0]?.preview_version_id ? await loadFiles(waiting[0].preview_version_id) : [];
+  const prevFiles = stacked.length ? stacked : ((await filesToEdit(customerId, rec.id)) ?? (await loadFiles(base.versionId)));
   if (!prevFiles.length) return { ok: false, error: "This site has no files to edit yet." };
+  /** The earlier waiting changes are now part of this one: they leave the list of things to review. */
+  const fold = async () => {
+    for (const w of waiting) await updateRequest(w.id, { status: "discarded", summary: `Included with your next change. ${w.summary}`.slice(0, 500) }).catch(() => undefined);
+  };
   const images = await loadRequestImages(requestId);
   // r74: the builder. With Claude available the change is planned and written by Claude (claude-edit.server.ts);
   // otherwise the older rule-based change is used.
@@ -130,6 +138,7 @@ export async function applyChange(customerId: string, requestId: string, text: s
     if (!built.ok) return built;
     const ver = await saveVersion(customerId, "preview", built.summary, built.files, undefined, rec.id);
     await updateRequest(requestId, { status: "preview", summary: built.summary, preview_version_id: ver.id, preview_path: built.previewPath });
+    await fold();
     return { ok: true, summary: built.summary, previewId: ver.id, previewPath: built.previewPath, changed: built.changed };
   }
   const result = applyFileChange({ files: prevFiles, wish, images });

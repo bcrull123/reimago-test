@@ -1783,3 +1783,18 @@ enter code. Make it 6 characters of numbers."
 Tested here with stand-ins for mail and the registrar: popup after a first purchase (wrong code refused, right
 code confirmed), forgot password (old password stops working, new one signs in), a login made in the control
 panel (popup closes, banner stays). Not yet tried on bob.me.
+
+### Round 76: keep changing before you publish
+
+Bob (5 Dec): "when you make a change… the publish button comes up and there isn't the chat displayed to make
+more changes. Publish should be below the chat line so you don't have to publish until ready… the discard button
+should say revert back."
+
+- The review screen keeps the message box under the preview. A new change is made **on top of the changes still
+  waiting** (`applyChange` starts from the newest unpublished preview), so several can be made one after another
+  and then published together with one press. The earlier waiting requests are folded into the newest one and
+  show as "Not published · Included with your next change".
+- Under the box: **Publish to my site** and **Revert back** (throws away everything not yet published). Both
+  wait while a change is being made.
+- Tested here: a heading change, then "add a menu page" from the review screen; nothing was live until one
+  Publish put both on the site.

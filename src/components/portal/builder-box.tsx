@@ -11,7 +11,7 @@ const OK_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/;
 const MAX_FILES = 8;
 const MAX_BYTES = 10_000_000;
 
-export function BuilderBox({ working, steps, onSend, disabled, siteName }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string }) {
+export function BuilderBox({ working, steps, onSend, disabled, siteName, more }: { working: boolean; steps: string[]; onSend: (text: string, files: File[]) => Promise<boolean>; disabled?: boolean; siteName: string; /** r76: shown under a change that is waiting to be published. */ more?: boolean }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -88,7 +88,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName }: { wor
           maxLength={800}
           rows={3}
           disabled={working || disabled}
-          placeholder={over ? "Drop your files here" : `What would you like to change on ${siteName}? For example: "Add a Menu page", "Put this photo at the top", "Our Saturday hours are now 11 to 9".`}
+          placeholder={over ? "Drop your files here" : more ? "Anything else? Keep going: every change adds to the one above. Publish when you are happy." : `What would you like to change on ${siteName}? For example: "Add a Menu page", "Put this photo at the top", "Our Saturday hours are now 11 to 9".`}
           className="block w-full resize-none border-0 bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-black/45 disabled:opacity-60"
           data-builder-text
         />
@@ -114,7 +114,7 @@ export function BuilderBox({ working, steps, onSend, disabled, siteName }: { wor
         </div>
         {note ? <p className="px-2 pt-2 text-xs text-red-700" role="status">{note}</p> : null}
       </form>
-      <p className="mt-2 px-1 text-xs text-muted">Nothing changes on your live site until you look at the result and press Publish.</p>
+      {more ? null : <p className="mt-2 px-1 text-xs text-muted">Nothing changes on your live site until you look at the result and press Publish.</p>}
     </div>
   );
 }
