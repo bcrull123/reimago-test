@@ -103,6 +103,11 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [forgot, setForgot] = useState(false);
   /** r78: the "Edit FTP" panel on a site hosted elsewhere, and the "add a site hosted elsewhere" box. */
   const [ftpOpen, setFtpOpen] = useState(false);
+  // r91 (Bob: "if I clicked on Edit FTP earlier the FTP stays open when I go to work on the site"): the form
+  // closes whenever the list of sites is shown again, so it only opens when Edit FTP is pressed.
+  useEffect(() => {
+    if (view === "picker") setFtpOpen(false);
+  }, [view]);
   const [addDomain, setAddDomain] = useState("");
   const [adding, setAdding] = useState(false);
   async function addElsewhere(event: FormEvent) {
@@ -1013,6 +1018,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             const target = sites.find((s) => s.id === id);
             setPage("sites");
             setError("");
+            setFtpOpen(false);
             void load(id);
             void target;
           }}

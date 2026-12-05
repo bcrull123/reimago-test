@@ -2088,3 +2088,10 @@ never sent it.
   replaces it.
 
 Later the same day (still r90): the password box reads "Saved. Only change it if your password changed" (Bob's wording).
+
+### Round 91 (5 Dec 2026, not released yet: Bob is testing): the Edit FTP form closes when you leave it
+
+Bob: "If I click work on rocketsalsa and I clicked on Edit FTP earlier, the FTP stays open when I go to work on
+the site. If I refresh it goes away." The form's open state was kept for the whole visit. It now closes whenever
+the list of sites is shown again or another site is picked from the side menu, so it only opens when Edit FTP is
+pressed. Carries the r90 wording change ("Saved. Only change it if your password changed").
