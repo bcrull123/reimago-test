@@ -131,7 +131,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r56)
+## How the product works today (r57)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -140,7 +140,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   and shows card 2 what card 1 chose). When a card is chosen, Claude writes the pages one level under it. Nothing
   deeper is built. Claude's cards and all new sites use an AI photo before any web photo (r55; Bob judged the
   Google Images photos "terrible"). Without Claude the three old looks show ("Your Site, Improved", "Dark Premium", a third).
-  A change typed in a card's own box changes only that card; on Claude's card it waits until the page is
+  The card names no AI (r57, Bob). A change typed in a card's own box changes only that card; on Claude's card it waits until the page is
   written, then goes to Claude as written (r51, r52). Claude can test real builds in Bob's Chrome on bob.me.
 - Measured on cafe501.com at r36: about $0.27 of Claude per run, about $0.76 more when Claude's card is chosen, and
   almost 4 minutes to three cards. r39 changed all three (cards 1 and 2 show first, Claude's card swaps in when

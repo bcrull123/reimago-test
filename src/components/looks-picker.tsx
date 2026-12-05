@@ -315,15 +315,9 @@ export function LooksPicker({
                     {look.pending}
                   </p>
                 ) : null}
-                {look.writtenBy || look.directedBy ? (
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted" data-written-by={look.writtenBy} data-directed-by={look.directedBy}>
-                    {look.directedBy && look.writtenBy === look.directedBy
-                      ? `Designed and written by ${look.directedBy}`
-                      : look.directedBy
-                        ? `Designed by ${look.directedBy}${look.writtenBy ? ` · written by ${look.writtenBy}` : ""}`
-                        : `Written by ${look.writtenBy}`}
-                  </p>
-                ) : null}
+                {/* r57 (Bob: "does it have to say designed and built by Claude"): no AI is named on the card. Who wrote a
+                    look is still recorded on it for the control panel. */}
+                <span hidden data-written-by={look.writtenBy} data-directed-by={look.directedBy} />
                 {look.mood ? <p className="text-sm leading-relaxed text-muted">{look.mood}</p> : null}
                 {/* Right under the description and colors, so it is visible without scrolling (Bob, round 8b).
                     Round 19a: stays in EVERY card after a look is chosen too (Bob: the request belongs to its own look,
@@ -435,7 +429,7 @@ export function LooksPicker({
                   <p className={`text-[11px] leading-snug ${look.custom.status === "fallback" ? "text-amber-800" : "text-muted"}`} data-look-custom={look.custom.status} data-look-custom-source={look.custom.source ?? ""}>
                     {look.custom.status === "fallback"
                       ? look.custom.note
-                      : `${look.directedBy === "Claude" ? "Designed and built from scratch by Claude" : look.custom.source === "imagine" ? "Designed by Grok Imagine, built by Grok" : "Designed from scratch by Grok"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
+                      : `${"Designed and built from scratch for this business"}: “${look.custom.concept}”${look.custom.status === "repaired" ? " (fixed after our checks)" : ""}${look.custom.autofixed ? ` · ${look.custom.autofixed} color${look.custom.autofixed === 1 ? "" : "s"} adjusted for readability` : ""}.${look.custom.imagineNote ? ` (${look.custom.imagineNote})` : ""}`}
                   </p>
                 ) : null}
                 {look.trace && (look.trace.request.note || look.trace.request.feedback.length) ? (

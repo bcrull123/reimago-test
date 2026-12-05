@@ -1508,3 +1508,7 @@ Bob (4 Dec), after r55 ("It was much better"): "During the build it would be coo
 - **Designer rule:** Claude's page may not size sections by screen height (no vh units), because a full-screen hero would fill the taller card picture.
 - **Build show while choosing.** After "Choose this look" the build screen shows that look's own pictures along the top and the pages being built along the bottom ("Study Guides page", "Video Training page", …).
 - Tests: main group 623 pass; `tsc` still 21 old errors. Card checked in a local browser with stand-in data; not yet with a real build.
+
+### Round 57: no AI named on the card
+
+Bob (4 Dec): "does it have to say designed and built by Claude". No. The line under the card's name is gone, and the note in Details says "Designed and built from scratch for this business". Which AI made a look is still stored with it. (A reseller's customers should not see a supplier's name.)
