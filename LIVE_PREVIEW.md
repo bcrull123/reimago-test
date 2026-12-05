@@ -1523,3 +1523,14 @@ Bob (4 Dec): "My goal is to not only sell white label but to sell an entire web 
 - Decisions recorded for the next rounds: each install hosts its own customers' sites (three levels: a customer's site, a reseller's storefront, a whole hosting business); until a card processor is connected, checkout accepts one known test card number (Bob: "a bogus card the system knows like 1234 5678 4321 8765") in test mode only; bob.me will get its own merchant account (Bob may have a bob.me PayPal), ONEsite's comes first.
 - Not done: the cart and order, registering the domain at Openprovider and setting its DNS there, doing all of it automatically after payment, and the customer editing a hosted site from the portal (the portal still publishes over SFTP).
 - Tests: `hosted.test.ts` (3). Main group 626 pass; `tsc` still 21 old errors. Checked in a local browser with stand-in data: a chosen look was put live on a test name, its files were written, and `/hosting/ask` answered 200 for it (and for `www.`) and 404 for another name.
+
+### Round 59: a simple mail screen in the control panel
+
+Bob (4 Dec): "if someone sends something to bob@bob.me will we get it?" (no: it arrived at Resend and nobody saw it) and "At my admin I need a simple email client. Most will be automated but for those rare ones."
+
+- **Control panel → Mail.** Inbox: everything sent to any address at the install's domain, newest first, unread in bold. Open one to read it; "Reply" starts an answer with the original quoted and the right address and subject filled in; "New message" writes a fresh one. "Sent" lists what went out (including the automatic "you chose a look" emails) with its delivery status.
+- **How.** No mailbox and no webhook: Resend keeps received mail, and the screen reads it with the key the engine already has (`GET /emails/receiving`, `/emails/receiving/{id}`) and sends through the same service from `RESEND_FROM`. A reply carries the original's message id so it threads in the customer's mail program. Which messages have been opened is our own small table (`admin_mail_seen`).
+- **Safety.** A message is shown as plain text only (HTML is turned into words, links written out), so nothing in an email can run in the control panel. Attachments are named, not opened.
+- Not done: filing a customer's reply under that customer, a count of new mail in the menu, attachments, more than the latest 50 messages, mail per reseller domain.
+- Also recorded: Bob decided domains are registered in the buyer's name.
+- Tests: `admin-mail.test.ts` (3). Main group 629 pass; `tsc` still 21 old errors. **Not tested against Resend from this machine** (no key here): the first look on bob.me is the test. The shape of the "Sent" list comes from Resend's list-emails call and was not checked against its documentation.

@@ -6,6 +6,7 @@ import { MIN_PASSWORD } from "@/lib/admin-constants";
 import { MirrorCard } from "@/components/admin/mirror-card";
 import { SitesPanel } from "@/components/admin/sites-panel";
 import { HostingPanel } from "@/components/admin/hosting-panel";
+import { MailPanel } from "@/components/admin/mail-panel";
 import { CustomersPanel } from "@/components/admin/customers-panel";
 import { MailingListPanel } from "@/components/admin/mailing-list-panel";
 import { assembleBackupFromParts, parseBackupIndex, parseBackupPart, type BackupIndex, type BackupPartFile } from "@/lib/backup";
@@ -194,6 +195,7 @@ const NAV: { id: string; label: string; ready: boolean }[] = [
   { id: "domains", label: "Live sites", ready: true },
   { id: "sites", label: "White-label", ready: true },
   { id: "customers", label: "Customers", ready: true },
+  { id: "mail", label: "Mail", ready: true },
   { id: "mailing", label: "Mailing list", ready: true },
   { id: "settings", label: "Settings", ready: true },
 ];
@@ -334,6 +336,8 @@ function Panel({ cp, onSignedOut }: { cp: string; onSignedOut: () => void }) {
           <SitesPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "domains" ? (
           <HostingPanel call={call} onSignedOut={onSignedOut} />
+        ) : section === "mail" ? (
+          <MailPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "customers" ? (
           <CustomersPanel call={call} onSignedOut={onSignedOut} />
         ) : section === "mailing" ? (

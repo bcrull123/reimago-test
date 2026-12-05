@@ -238,6 +238,32 @@ export async function handleAdminApi(request: Request, cp: string, splat: string
     }
   }
 
+  // r59: the control panel's Mail screen (what arrived at the install's address; answering it).
+  if (route === "mail" || route.startsWith("mail/")) {
+    try {
+      const mail = await import("@/lib/admin-mail.server");
+      const box = new URL(request.url).searchParams.get("box") === "sent" ? "sent" : "inbox";
+      if (route === "mail" && method === "GET") {
+        const result = await mail.listMail(box);
+        return result.ok ? json({ rows: result.rows, address: result.address }) : json({ error: result.error }, 502);
+      }
+      if (route === "mail/send" && method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as { to?: unknown; subject?: unknown; text?: unknown; in_reply_to?: unknown };
+        const result = await mail.sendAdminMail({ to: String(body.to ?? ""), subject: String(body.subject ?? ""), text: String(body.text ?? ""), inReplyTo: typeof body.in_reply_to === "string" ? body.in_reply_to : undefined });
+        return result.ok ? json({ ok: true, id: result.id }) : json({ error: result.error }, 400);
+      }
+      const one = route.match(/^mail\/([a-z0-9-]{8,80})$/i);
+      if (one && method === "GET") {
+        const result = await mail.readMail(box, one[1]!);
+        return result.ok ? json({ mail: result.mail }) : json({ error: result.error }, 404);
+      }
+    } catch (error) {
+      console.error(`[admin] ${route} failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}`);
+      return json({ error: "Mail did not answer. Try again." }, 500);
+    }
+    return notFound();
+  }
+
   // r58: sites hosted on this install's own server (put a chosen look live on a domain, take it down).
   if (route === "hosting" || route.startsWith("hosting/")) {
     try {

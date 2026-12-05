@@ -131,7 +131,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r58)
+## How the product works today (r59)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -155,6 +155,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   works once it is put live. First hosted site: https://nurses.bob.me (Bob put it live from the control panel;
   HTTPS certificate issued on first visit, `www.` forwards). Plan: every chosen site gets a subdomain; a bought
   domain then points at the same site.
+- **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
+  Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
+  filing replies under the customer, per-reseller mail.
 - rocketsalsa.com is a real site (built on this engine, hosted at WebHero, Bob's own). Everything else in the
   portal and leads is test data.
 - White-label: the engine serves any storefront that sends a valid site key, in that site's brand. The control
@@ -173,7 +176,7 @@ order with the domain and a hosting plan; (c) charge: no processor yet, so test 
 (Bob: 1234 5678 4321 8765) and nothing else; the gateway is a slot (ONEsite's merchant account first when Bob has
 it; bob.me gets its own, maybe his bob.me PayPal); (d) on payment: register the domain at Openprovider (real money
 from Bob's credit: confirm each test purchase with him), set its DNS to this server, put the site live, create the
-portal customer, email them. Assumed, Bob has not said otherwise: the buyer's own name and address go on the domain.
+portal customer, email them. Bob decided (4 Dec): domains are registered in the buyer's name.
 **PayPal for bob.me** (Bob, 4 Dec): he has a PayPal business account for bob.me (login email bob@bob.me, whose
 mail lands in Resend unseen until the inbound part or a forward exists). At developer.paypal.com (signed in as
 Robert Crull) the sandbox already had "Default Application" (2021); Claude switched on Expanded checkout and
