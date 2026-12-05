@@ -12,9 +12,13 @@ export type ShopPrices = {
   hostingYear: number;
   /** AI work is charged at its estimated cost times this. */
   aiMarkup: number;
+  /** r85: dollars of builder tokens a new login gets, once, when its email is confirmed. */
+  freeTokens: number;
+  /** r85: the deposit suggested when someone adds tokens, in dollars. */
+  deposit: number;
 };
 
-export const DEFAULT_PRICES: ShopPrices = { domainMarkup: 2, hostingYear: 99, aiMarkup: 3 };
+export const DEFAULT_PRICES: ShopPrices = { domainMarkup: 2, hostingYear: 99, aiMarkup: 3, freeTokens: 10, deposit: 20 };
 
 const num = (v: unknown): number | undefined => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -32,6 +36,8 @@ export function cleanPrices(input: unknown, base: ShopPrices = DEFAULT_PRICES): 
     domainMarkup: pick(o.domainMarkup ?? o.domain_markup, base.domainMarkup, 1, 20),
     hostingYear: pick(o.hostingYear ?? o.hosting_year, base.hostingYear, 0, 10_000),
     aiMarkup: pick(o.aiMarkup ?? o.ai_markup, base.aiMarkup, 1, 50),
+    freeTokens: pick(o.freeTokens ?? o.free_tokens, base.freeTokens, 0, 1000),
+    deposit: pick(o.deposit, base.deposit, 1, 10_000),
   };
 }
 

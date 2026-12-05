@@ -54,6 +54,19 @@ function sameSite(request: Request): boolean {
 }
 
 export async function handleOrderApi(request: Request, splat: string, me?: Shopper): Promise<Response> {
+  // r85: a signed-in tester Bob has named, with a confirmed email, orders against the real registrar.
+  if (me?.accountId) {
+    try {
+      const reg = await import("../registrar/register.server.ts");
+      if (reg.isLiveTester(me.email) && !reg.runningAsLive() && (await (await import("../portal/email-code.server.ts")).emailVerified(me.accountId))) return reg.runAsLive(() => handleOrderApiNow(request, splat, me, true));
+    } catch {
+      /* practice, like everyone else */
+    }
+  }
+  return handleOrderApiNow(request, splat, me, false);
+}
+
+async function handleOrderApiNow(request: Request, splat: string, me: Shopper | undefined, tester: boolean): Promise<Response> {
   const method = request.method.toUpperCase();
   const route = splat.replace(/^\/+|\/+$/g, "");
   const url = new URL(request.url);
@@ -82,7 +95,7 @@ export async function handleOrderApi(request: Request, splat: string, me?: Shopp
           site = { name: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw) ? "" : raw, address: hosted ? `https://${hosted.domain}/` : "" };
         }
       }
-      return json({ open: open.open, why: open.why, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined, me: me ? { email: me.email, name: me.name } : undefined });
+      return json({ open: open.open, why: open.why, tester, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined, me: me ? { email: me.email, name: me.name } : undefined });
     }
 
     // r73: does this email already have a login? Then checkout asks for its password instead of a new one.

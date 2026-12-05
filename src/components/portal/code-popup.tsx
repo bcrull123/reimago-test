@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 const post = (path: string, body: unknown) =>
   fetch(`/portal/api/${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-rmg-portal": "1" }, body: JSON.stringify(body) });
 
-export function CodePopup({ mode, email, onDone, onClose }: { mode: "verify" | "reset"; email: string; onDone: (info: { added?: number }) => void; onClose: () => void }) {
+export function CodePopup({ mode, email, onDone, onClose }: { mode: "verify" | "reset" | "signin"; email: string; onDone: (info: { added?: number }) => void; onClose: () => void }) {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -36,11 +36,11 @@ export function CodePopup({ mode, email, onDone, onClose }: { mode: "verify" | "
     setBusy(true);
     setError("");
     try {
-      const res = mode === "verify" ? await post("code/verify", { code }) : await post("reset", { email, code, password, confirm });
+      const res = mode === "verify" ? await post("code/verify", { code }) : mode === "signin" ? await post("start/verify", { email, code }) : await post("reset", { email, code, password, confirm });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; added?: number };
       if (res.ok && data.ok) return onDone({ added: data.added });
       setError(data.error ?? "That did not work. Try again.");
-      if (mode === "verify") setCode("");
+      if (mode !== "reset") setCode("");
     } catch {
       setError("We could not reach the server. Try again.");
     }
@@ -50,7 +50,7 @@ export function CodePopup({ mode, email, onDone, onClose }: { mode: "verify" | "
   async function again() {
     setNote("");
     setError("");
-    const res = mode === "verify" ? await post("code/send", {}) : await post("forgot", { email });
+    const res = mode === "verify" ? await post("code/send", {}) : mode === "signin" ? await post("start", { email }) : await post("forgot", { email });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (res.ok) setNote("A new code is on its way. Use the newest email.");
     else setError(data.error ?? "We could not send another code just now.");
@@ -63,7 +63,7 @@ export function CodePopup({ mode, email, onDone, onClose }: { mode: "verify" | "
         <button type="button" aria-label="Close" onClick={onClose} className="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-xl hover:bg-black/10" data-code-close>×</button>
         <h2 id="code-popup-title" className="text-2xl font-bold">Enter code</h2>
         <p className="mt-2 text-sm text-black/70">
-          We emailed a 6-digit code to <strong className="break-all text-black">{email}</strong>. {mode === "reset" ? "Type it here and choose a new password." : "Type it here to confirm the address is yours."}
+          We emailed a 6-digit code to <strong className="break-all text-black">{email}</strong>. {mode === "reset" ? "Type it here and choose a new password." : mode === "signin" ? "Type it here to open your control panel." : "Type it here to confirm the address is yours."}
         </p>
         <input
           ref={box}

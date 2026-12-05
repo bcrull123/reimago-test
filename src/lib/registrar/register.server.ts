@@ -10,6 +10,7 @@
  * The availability check elsewhere always asks the real system; only registering follows this switch.
  * Log lines are `[register] …`: the domain, the step and status codes. Never a login, a token or the buyer's details.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "../env.server.ts";
 import { buyerProblems, cleanZoneName, customerBody, domainBody, privacyRefused, reasonText, zoneBody, zoneChange, type Buyer } from "./register.ts";
 import { splitForOpenprovider } from "./split.ts";
@@ -20,7 +21,28 @@ export type RegisterStep = { step: "buyer" | "price" | "customer" | "domain" | "
 const LIVE = "https://api.openprovider.eu/v1beta";
 const SANDBOX = "https://api.sandbox.openprovider.nl/v1beta";
 
+/**
+ * r85 — real registrations for named testers while everyone else stays in practice (Bob, 5 Dec 2026: "make actual
+ * domain registrations free for now. It will only be me and the people I choose to test."). The server's own
+ * switch stays on sandbox; a request from a signed-in login whose confirmed email is listed in
+ * OPENPROVIDER_LIVE_EMAILS runs "as live": the real account registers the name and its balance pays. Payment
+ * stays practice, so nobody else may ever reach this: the test card's number is public.
+ */
+const asLive = new AsyncLocalStorage<{ live: true }>();
+export function liveTesters(): string[] {
+  return (env("OPENPROVIDER_LIVE_EMAILS") ?? "").toLowerCase().split(/[\s,;]+/).map((e) => e.trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)).slice(0, 50);
+}
+export function isLiveTester(email: string): boolean {
+  return Boolean(email) && liveTesters().includes(email.trim().toLowerCase()) && Boolean(account("live"));
+}
+/** Run this piece of work against the real registrar. Only ever called for a listed tester, or to finish their order. */
+export function runAsLive<T>(work: () => Promise<T>): Promise<T> {
+  return asLive.run({ live: true }, work);
+}
+export const runningAsLive = () => Boolean(asLive.getStore()?.live);
+
 export function registerMode(): RegisterMode {
+  if (runningAsLive()) return "live";
   const raw = (env("OPENPROVIDER_REGISTER") ?? "").trim().toLowerCase();
   return raw === "live" || raw === "sandbox" ? raw : "off";
 }

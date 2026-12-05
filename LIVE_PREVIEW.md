@@ -1973,3 +1973,39 @@ there."
 Checked here: the whole path against a stand-in server in tests (copy → design → go live with backup → second
 go live sends one file → put back → live again). **The screens were not seen in a browser** (the local test site
 cannot reach an outside server), and nothing has run against a real server. 0 real builds.
+
+### Round 85 (5 Dec 2026): a login from a code, Bob Builder Tokens, and real registrations for named testers
+
+Bob: "allow someone who builds or modifies a site to get a login to the portal instantly after they confirm
+their email. We can sell from there. Basically give them a few tokens and have them deposit money like Claude
+and all AI does it." "Let's give them $10. Don't call them Claude tokens." "Bob Builder Tokens are good for now."
+"Our value add is 3X." "Something like a fuel gauge in a car with a pump with Bob standing by it that says fill
+up. We can also set an autofill." "Make actual domain registrations free for now. It will only be me and the
+people I choose to test. You can still use sandbox for payments."
+
+- **A login from a code.** `POST /portal/api/start` emails a six-digit code to any address (making a login with
+  no usable password if there was none); `start/verify` signs them in, confirms the email, lists the sites they
+  built and gives the free tokens. The front page shows the "Enter code" popup as soon as a chosen look has been
+  sent, then takes them to their control panel. The sign-in page has "Email me a code instead". A password can
+  be chosen later with "Forgot your password?".
+- **Builder tokens** (`tokens.ts`, `tokens.server.ts`, table `portal_ledger`, append-only). A balance in dollars
+  per login. The name is the install's (`HOUSE_TOKEN_NAME`, bob.me: "Bob Builder Tokens") and may not name the
+  AI. Free once when the email is confirmed (control panel → Orders and prices: $10). Every builder change is
+  metered: the estimated cost of the AI calls made for it (`cost-meter.server.ts`, fed by the usage meter)
+  times the AI markup (3) comes off the balance, shown on the change as "Used $0.06". A change that fails costs
+  nothing. No balance, no change: "Fill up to keep building" (or "Confirm your email" for an unconfirmed login).
+  Customers set up by hand with no login of their own are not metered.
+- **The gauge.** A fuel gauge from E to F (full = what the tank held after the last fill-up), the house badge by
+  a pump, and "Fill up": $20 / $50 / $100 with the practice card (only its SHA-256 leaves the browser).
+  "Fill up automatically: add $20 when it drops below $5" (practice money now; a real processor charges the
+  card on file later, and until then it does nothing outside practice mode). Activity list.
+- **Real registrations for named testers.** `OPENPROVIDER_LIVE_EMAILS` lists emails. A signed-in login with a
+  confirmed email on that list orders against the real registrar (`runAsLive`): the name is really registered
+  and Bob's Openprovider balance pays; the payment is still the practice card. Everyone else stays in practice.
+  The order page tells a tester plainly that the registration is real. The server's own switch stays `sandbox`:
+  with payments in practice the test card is public knowledge, so real registration must never be open to all.
+
+Checked here with stand-ins (0 real builds, no real registration): code sign-in for a new email, the balance
+bar, a metered change ($0.06 with the stand-in), a refused real-looking card, a $20 practice deposit, the ledger
+and auto fill-up in tests. Not yet seen: the front-page popup after a real build, a tester's real registration.
+**Our cost numbers are list-price estimates** (`usage-meter.server.ts`); the provider's own console is the truth.

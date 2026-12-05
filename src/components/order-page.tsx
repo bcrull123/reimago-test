@@ -9,7 +9,7 @@ import { cardDigits, dollars, formatCard, formatExpiry, formatPhone, passwordMat
  * pay. In test mode the only card that works is the test card, and its number never leaves the browser (only its
  * SHA-256 is sent).
  */
-type Config = { open: boolean; why: string; me?: { email: string; name: string }; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
+type Config = { open: boolean; why: string; tester?: boolean; me?: { email: string; name: string }; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
 type Quote = { domain: string; available: boolean; reason?: string; domain_price?: number; hosting_price?: number; total?: number };
 type Done = { id: string; domain: string; status: string; total: number; practice: boolean; build_later?: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
 
@@ -208,6 +208,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
         ) : (
           <div className="mt-8 space-y-6">
             {config.practice ? <p className="rounded-md bg-amber-100 px-4 py-3 text-sm text-black" data-order-practice>Practice mode: names are not really registered and no money is taken.</p> : null}
+            {config.tester && !config.practice ? <p className="rounded-md border-2 border-black bg-white px-4 py-3 text-sm text-black" data-order-tester><strong>You are a tester: this registers the name for real.</strong> It is yours for a year and cannot be undone. The payment below is still practice (the test card), so you are not charged.</p> : null}
 
             <Card title="Find your name" n={1}>
               <form onSubmit={check} className="flex flex-col gap-3 sm:flex-row">

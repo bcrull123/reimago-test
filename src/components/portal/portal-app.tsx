@@ -8,6 +8,7 @@ import { insteadRequest, takeOutRequest } from "@/lib/portal/claude-edit";
 import { CodePopup } from "@/components/portal/code-popup";
 import { FtpPanel } from "@/components/portal/ftp-panel";
 import { CopyPanel, type CopyInfo } from "@/components/portal/copy-panel";
+import { TokensBar, type TokenInfo } from "@/components/portal/tokens-bar";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -24,11 +25,13 @@ type Home = {
   baseline?: { ok: boolean; versionId?: string; error?: string };
   latest?: { id: string; n: number; kind: string; summary: string; created_at: string };
   versions: { id: string; n: number; kind: string; summary: string; created_at: string; file_count: number }[];
-  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; preview_path?: string; options?: string[]; created_at: string; created_label?: string }[];
+  requests: { id: string; text: string; status: string; summary: string; preview_version_id: string; published_version_id: string; preview_path?: string; options?: string[]; charged?: number; created_at: string; created_label?: string }[];
   empty?: boolean;
   must_change_password?: boolean;
   account?: { name: string; email: string };
   /** r84: a working copy this site has or is, and the designs on the account that could go on it. */
+  /** r85: this login's token balance. */
+  tokens?: TokenInfo;
   copy?: CopyInfo | null;
   designs?: { look_id: string; label: string }[];
 };
@@ -94,7 +97,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [resetKey, setResetKey] = useState(0);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   /** r75: the "Enter code" popup, and whether this login's email has been confirmed yet. */
-  const [codePopup, setCodePopup] = useState<{ mode: "verify" | "reset"; email: string } | null>(null);
+  const [codePopup, setCodePopup] = useState<{ mode: "verify" | "reset" | "signin"; email: string } | null>(null);
   const [confirmed, setConfirmed] = useState<{ verified: boolean; email: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [forgot, setForgot] = useState(false);
@@ -507,7 +510,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               <span className="text-xs uppercase tracking-wide text-muted">{r.status === "preview" ? "Waiting to be published" : statusLabel(r.status)}</span>
             </div>
             {r.summary ? <p className="mt-1 text-sm text-muted">{r.summary}</p> : null}
-            <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}</p>
+            <p className="mt-1 text-xs text-muted">{r.created_label || r.created_at}{r.charged ? ` · Used $${(Math.round(r.charged / 10) / 100).toFixed(2)}` : ""}</p>
             {r.status !== "received" ? (
               <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-portal-request-links>
                 <button type="button" className="underline disabled:opacity-40" disabled={busy || Boolean(working)} onClick={() => editChange(r)} data-portal-edit-change>Edit this change</button>
@@ -580,6 +583,23 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     {busy ? "Signing in…" : "Sign in"}
                   </button>
                 </form>
+                {/* r85: no password needed. A six-digit code to the email signs them in (and makes the login the first time). */}
+                <button
+                  type="button"
+                  disabled={busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())}
+                  onClick={async () => {
+                    setError("");
+                    const address = email.trim().toLowerCase();
+                    const res = await call<{ error?: string }>("start", { method: "POST", body: { email: address } });
+                    if (!res.ok) return setError(res.data.error ?? "We could not send a code just now.");
+                    setCodePopup({ mode: "signin", email: address });
+                  }}
+                  className="mt-3 h-11 w-full rounded-md border-2 border-ink text-sm font-semibold text-ink disabled:opacity-40"
+                  data-portal-code-signin
+                >
+                  Email me a code instead
+                </button>
+                <p className="mt-2 text-xs text-muted">New here? Type your email and press this. No password needed.</p>
               </div>
               <div className="rounded-xl border border-border bg-surface p-6" data-portal-register>
                 <h2 className="font-display text-2xl text-ink">Create account</h2>
@@ -661,6 +681,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "empty" ? (
           <div className="mx-auto max-w-lg rounded-xl border border-border bg-surface p-6" data-portal-empty>
+            {home?.tokens ? <TokensBar logoUrl={brand.logoUrl} tokens={home.tokens} onChanged={() => void load()} /> : null}
             {confirmed && !confirmed.verified ? (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-4 py-3" data-portal-confirm-banner>
                 <p className="text-sm text-fg"><strong>Confirm your email.</strong> Then every site you have built with {confirmed.email} shows up here.</p>
@@ -714,6 +735,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               </div>
             ) : null}
             {notice ? <p className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
+            {home?.tokens ? <TokensBar logoUrl={brand.logoUrl} tokens={home.tokens} onChanged={() => void load()} /> : null}
             <h1 className="font-display text-3xl text-ink">Your sites</h1>
             <p className="mt-2 text-sm text-muted">{home?.account?.email || home?.customer?.email ? `Signed in as ${home?.account?.email || home?.customer?.email}. ` : ""}Open a site to change it, or start something new.</p>
             <ul className="mt-5 space-y-2">
@@ -753,6 +775,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "home" && home ? (
           <div data-portal-home>
+            {home.tokens ? <TokensBar logoUrl={brand.logoUrl} key={`${home.site?.id}-${home.tokens.balance <= 0}`} tokens={home.tokens} onChanged={() => void load(home.site?.id)} startOpen={home.tokens.verified && home.tokens.balance <= 0} /> : null}
             <div className="rounded-xl border border-border bg-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -956,7 +979,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             setCodePopup(null);
             setConfirmed((c) => (c ? { ...c, verified: true } : c));
             setPassword("");
-            setNotice(was === "reset" ? "Your new password is saved and you are signed in." : info.added ? `Your email is confirmed. ${info.added} site${info.added === 1 ? "" : "s"} you built ${info.added === 1 ? "was" : "were"} added below.` : "Your email is confirmed.");
+            setNotice(was === "reset" ? "Your new password is saved and you are signed in." : was === "signin" ? (info.added ? `You are in. ${info.added} site${info.added === 1 ? "" : "s"} you built ${info.added === 1 ? "is" : "are"} in your list.` : "You are in.") : info.added ? `Your email is confirmed. ${info.added} site${info.added === 1 ? "" : "s"} you built ${info.added === 1 ? "was" : "were"} added below.` : "Your email is confirmed.");
             void load().then(() => refreshConfirmed());
           }}
         />

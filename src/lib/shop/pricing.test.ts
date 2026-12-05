@@ -7,8 +7,8 @@ import { cleanZoneName, zoneChange } from "../registrar/register.ts";
 
 describe("shop prices", () => {
   it("starts at Bob's numbers and keeps typed ones sane", () => {
-    assert.deepEqual(DEFAULT_PRICES, { domainMarkup: 2, hostingYear: 99, aiMarkup: 3 });
-    assert.deepEqual(cleanPrices({ domainMarkup: "2.5", hostingYear: 120, aiMarkup: "x" }), { domainMarkup: 2.5, hostingYear: 120, aiMarkup: 3 });
+    assert.deepEqual(DEFAULT_PRICES, { domainMarkup: 2, hostingYear: 99, aiMarkup: 3, freeTokens: 10, deposit: 20 });
+    assert.deepEqual(cleanPrices({ domainMarkup: "2.5", hostingYear: 120, aiMarkup: "x" }), { domainMarkup: 2.5, hostingYear: 120, aiMarkup: 3, freeTokens: 10, deposit: 20 });
     assert.equal(cleanPrices({ domainMarkup: 0.5 }).domainMarkup, 1, "never below cost");
     assert.equal(cleanPrices({ hostingYear: -5 }).hostingYear, 0);
     assert.deepEqual(cleanPrices(null), DEFAULT_PRICES);

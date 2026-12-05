@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CodePopup } from "@/components/portal/code-popup";
 import { displayImagePath } from "@/lib/preview-display-url";
 import { Link } from "@tanstack/react-router";
 import { AppWindow, Bot, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Headset, Laptop, MousePointer2, Settings } from "lucide-react";
@@ -173,6 +174,14 @@ export function HomePage() {
   const [looks, setLooks] = useState<LookInfo[] | null>(null);
   const [focusedLook, setFocusedLook] = useState("");
   const [chosenLook, setChosenLook] = useState("");
+  /**
+   * r85 (Bob, 5 Dec 2026: "allow someone who builds or modifies a site to get a login to the portal instantly
+   * after they confirm their email"): once a look is chosen and sent, a six-digit code goes to their email and a
+   * popup asks for it. The code signs them in and takes them to their control panel, with the site in it.
+   */
+  const signedIn = useRef(false);
+  const codeAsked = useRef("");
+  const [codeFor, setCodeFor] = useState("");
   /** r71: this install sells a domain and hosting on their own (the middle choice above the form). */
   const [orderOpen, setOrderOpen] = useState(false);
   useEffect(() => {
@@ -184,6 +193,7 @@ export function HomePage() {
         setOrderOpen(c.open === true);
         // r73: a signed-in customer's builds go under their own email without retyping it.
         if (c.me?.email) setEmail((current) => current || c.me!.email!);
+        signedIn.current = Boolean(c.me?.email);
       })
       .catch(() => undefined);
     // r73: the control panel's "Reimagine My Site" / "Build a New Site" buttons open the form in that mode.
@@ -211,6 +221,14 @@ export function HomePage() {
   const [variation, setVariation] = useState(0);
   const [mailed, setMailed] = useState<string>("");
   const [leadSent, setLeadSent] = useState(false);
+  useEffect(() => {
+    const address = email.trim().toLowerCase();
+    if (!leadSent || !chosenLook || signedIn.current || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || codeAsked.current === address) return;
+    codeAsked.current = address;
+    fetch("/portal/api/start", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-rmg-portal": "1" }, body: JSON.stringify({ email: address }) })
+      .then((r) => (r.ok ? setCodeFor(address) : undefined))
+      .catch(() => undefined);
+  }, [leadSent, chosenLook, email]);
   /** Round 13: the Email Bot reply webhook answered 2xx for the latest pick (false = "We'll email you shortly"). */
   const [replyOk, setReplyOk] = useState(false);
   const [feedback, setFeedback] = useState<string[]>([]);
@@ -899,6 +917,16 @@ export function HomePage() {
 
   return (
     <SiteShell night>
+      {codeFor ? (
+        <CodePopup
+          mode="signin"
+          email={codeFor}
+          onClose={() => setCodeFor("")}
+          onDone={() => {
+            window.location.assign("/portal");
+          }}
+        />
+      ) : null}
       {working || retrying ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-bg/50 backdrop-blur-[3px]"

@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r84)
+## How the product works today (r85)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -287,13 +287,21 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   up into `_backup-<date>/` on their own server, then uploads what differs; "Put my old site back" restores it.
   Nothing on their server is deleted. `working-copy*.ts`, `copy-panel.tsx`, table `portal_copies`. Screens not
   yet seen in a browser; not yet run against a real server.
-- **Bob's direction (5 Dec, next to build):** anyone who builds or changes a site, from any of the three
-  choices, gets a portal login the moment they confirm their email with the code; "we can sell from there".
-  **A token balance like Claude's own billing: a few free tokens to start, then they deposit money** (card
-  processor still to choose; PayPal sandbox keys are on the server). "Since we are an engine on top I think that
-  is the best way to go." "Like I am hooked to Claude, they can be hooked to Claude too. We will have to have
-  more prompts and training." His login (robert@crull.com) should show all his test sites, to change or delete
-  (deleting a site from the list is not built).
+- **r85 (Bob, 5 Dec):** (1) **A login from a code**: after a chosen look is sent, the front page asks for the
+  six-digit code and opens the control panel; sign-in has "Email me a code instead" (`start`, `start/verify`;
+  logins made this way have no usable password until "Forgot your password?"). (2) **Bob Builder Tokens**
+  (`HOUSE_TOKEN_NAME`; never name the AI: Bob read the terms, the product must add value, not resell the API):
+  $10 free once the email is confirmed, every builder change costs its estimated AI cost × 3 ("our value add
+  is 3X"), fill-ups of $20/$50/$100 with the practice card, auto fill-up, a fuel gauge with the Bob badge by a
+  pump (`tokens*.ts`, `tokens-bar.tsx`, `cost-meter.server.ts`, table `portal_ledger`). First design stays
+  free; "we will ask them to put in a hosting charge and deposit of say $20". **Practice money until the end
+  of the year; "we won't go live with everything until end of year".** (3) **Real domain registration for
+  named testers only** (`OPENPROVIDER_LIVE_EMAILS`; Bob: "it will only be me and the people I choose to
+  test"): never switch `OPENPROVIDER_REGISTER` itself to live while payment is practice, the test card number
+  is public. Bob wants to see "the whole process from domain reg to hosting build to loading the site they
+  built". Not built: deleting a site from the list; asking for hosting + deposit after the free design;
+  reconciling our cost estimate with the provider's console (Bob: "You will need to figure out how to track our
+  cost"; the Anthropic console is open in his Chrome).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

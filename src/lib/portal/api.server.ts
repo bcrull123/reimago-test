@@ -59,6 +59,30 @@ function publicSite(s: SitePublic) {
   };
 }
 
+/** r85: the login's token balance, for every screen. The free amount is given here once the email is confirmed. */
+async function tokenInfo(accountId: string) {
+  if (!accountId) return {};
+  try {
+    const tokens = await import("./tokens.server.ts");
+    const { tokenName } = await import("./tokens.ts");
+    const verified = await (await import("./email-code.server.ts")).emailVerified(accountId);
+    if (verified) await tokens.grantWelcome(accountId);
+    const prices = await (await import("@/lib/shop/shop.server")).getPrices();
+    const { paymentModeOf } = await import("@/lib/shop/pricing");
+    return { tokens: { name: tokenName(), balance: await tokens.balanceOf(accountId), verified, free: prices.freeTokens, deposit: prices.deposit, practice: paymentModeOf(process.env.PAYMENT_MODE) === "test", full: await tokens.fullMark(accountId), autofill: await tokens.getAutoFill(accountId), recent: await tokens.recentLedger(accountId, 12) } };
+  } catch {
+    return {};
+  }
+}
+
+/** A site's page, with what each change cost this login. */
+async function homeFor(accountId: string, customer: CustomerPublic, site: SitePublic) {
+  const home = await siteHome(customer, site);
+  if (!accountId) return home;
+  const spent = await (await import("./tokens.server.ts")).chargesFor(accountId, home.requests.map((r) => r.id)).catch(() => ({}) as Record<string, number>);
+  return { ...home, requests: home.requests.map((r) => ({ ...r, charged: spent[r.id] ?? 0 })) };
+}
+
 async function withCopies(customerId: string, sites: SitePublic[]) {
   const of = await (await import("./working-copy.server.ts")).copiesOf(customerId).catch(() => ({}) as Record<string, string>);
   return sites.map((s) => ({ ...publicSite(s), copy_of: of[s.id] ?? "" }));
@@ -242,6 +266,52 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true }, 200, [auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), requestSecure(request))]);
   }
 
+  // r85 (Bob: "allow someone who builds or modifies a site to get a login to the portal instantly after they
+  // confirm their email"). An email asks for a code; the code signs them in, making the login if there was none.
+  // The answer to "start" is the same whether or not the email has a login.
+  if (route === "start" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const email = String(body.email ?? "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) return json({ error: "Type your email address." }, 400);
+    if (codeLimited(`start:${clientIp(request)}`, 8, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const owner = await (await import("./owner.server.ts")).portalOwner();
+    let account = await getAccountByEmail(email, owner);
+    if (!account) {
+      // No password yet: nobody can sign in with one until the owner of the email chooses it (Forgot password).
+      const { hashPassword } = await import("@/lib/admin-password");
+      const { randomBytes } = await import("node:crypto");
+      const { createAccount } = await import("./db.server.ts");
+      await createAccount({ name: String(body.name ?? "").trim().slice(0, 80) || email.split("@")[0]!, email, passwordHash: await hashPassword(randomBytes(32).toString("hex")), owner }).catch(() => undefined);
+      account = await getAccountByEmail(email, owner);
+    }
+    if (account && !account.disabled) await (await import("./email-code.server.ts")).sendCode({ accountId: account.id, email: account.email, purpose: "verify" }).catch(() => undefined);
+    return json({ ok: true });
+  }
+  if (route === "start/verify" && method === "POST") {
+    if (store) return json({ error: store }, 503);
+    if (sessionProblem) return json({ error: sessionProblem }, 503);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const email = String(body.email ?? "").trim().toLowerCase();
+    if (codeLimited(`startv:${clientIp(request)}`, 15, 15 * 60_000) || codeLimited(`startv:${email}`, 15, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const owner = await (await import("./owner.server.ts")).portalOwner();
+    const account = await getAccountByEmail(email, owner);
+    const codes = await import("./email-code.server.ts");
+    const checked = account && !account.disabled ? await codes.checkCode({ accountId: account.id, purpose: "verify", code: body.code }) : { ok: false as const, error: "That is not the code we sent. Check the newest email and try again." };
+    if (!checked.ok || !account) return json({ error: checked.ok ? "Try again." : checked.error }, 400);
+    await codes.markVerified(account.id);
+    await (await import("./tokens.server.ts")).grantWelcome(account.id).catch(() => false);
+    let added = 0;
+    try {
+      added = await (await import("@/lib/shop/shop.server")).syncBuiltSites(account.email, owner);
+    } catch {
+      /* the list is extended at their next visit */
+    }
+    const auth = await import("./auth.server.ts");
+    return json({ ok: true, added }, 200, [auth.sessionCookie(auth.issueSession(account.id, Date.now(), "account"), requestSecure(request))]);
+  }
+
   if (route === "logout" && method === "POST") {
     const session = sessionFromRequest(request);
     if (session.ok) await writeAudit(session.customerId || "", "customer", "logout", "").catch(() => undefined);
@@ -282,6 +352,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const checked = await codes.checkCode({ accountId: actor.accountId, purpose: "verify", code: body.code });
     if (!checked.ok) return json({ error: checked.error }, 400);
     await codes.markVerified(actor.accountId);
+    await (await import("./tokens.server.ts")).grantWelcome(actor.accountId).catch(() => false);
     let added = 0;
     try {
       added = await (await import("@/lib/shop/shop.server")).syncBuiltSites(actor.email, await (await import("./owner.server.ts")).portalOwner());
@@ -293,6 +364,29 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
 
   // r78: a site the customer hosts somewhere else. First its name is added to their list; then, on the site's
   // own page, its server details ("Edit FTP"). Only for a login whose email is confirmed.
+  // r85: add tokens. Practice money only for now: the one test card, sent as its SHA-256, never the number.
+  if (route === "tokens/deposit" && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    if (codeLimited(`deposit:${actor.accountId}`, 10, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const { cleanDeposit, tokenName } = await import("./tokens.ts");
+    const { paymentModeOf, testCardOk, TEST_CARD_DISPLAY } = await import("@/lib/shop/pricing");
+    if (paymentModeOf(process.env.PAYMENT_MODE) !== "test") return json({ error: "Adding tokens online is not open yet." }, 400);
+    const amount = cleanDeposit(body.amount);
+    if (!amount) return json({ error: "Choose an amount between $5 and $500." }, 400);
+    if (!testCardOk(body.card_digest)) return json({ error: `This is practice mode: only the test card ${TEST_CARD_DISPLAY} is accepted. No real card is charged.` }, 400);
+    const tokens = await import("./tokens.server.ts");
+    await tokens.addDeposit(actor.accountId, amount, "Deposit (practice card)");
+    await writeAudit(actor.customerId || "", "customer", "tokens.deposit", `$${amount} practice`).catch(() => undefined);
+    return json({ ok: true, balance: await tokens.balanceOf(actor.accountId), name: tokenName() });
+  }
+
+  if (route === "tokens/autofill" && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    return json({ ok: true, autofill: await (await import("./tokens.server.ts")).setAutoFill(actor.accountId, body) });
+  }
+
   // r84: the working copy of a site hosted elsewhere. Each answers at once; the work goes on in the background.
   const copyRoute = /^sites\/([a-z0-9]{8,32})\/(copy|golive|putback)$/.exec(route);
   if (copyRoute && method === "POST") {
@@ -403,6 +497,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       empty: true,
       must_change_password: actor.mustChange,
       account: { name: actor.name, email: actor.email },
+      ...(await tokenInfo(actor.accountId || "")),
       customer: { id: "", name: actor.name, email: actor.email, phone: "", live_domain: "", daily_limit: DEFAULT_DAILY_LIMIT, monthly_limit: DEFAULT_MONTHLY_LIMIT },
       sites: [],
       used_today: 0,
@@ -423,12 +518,13 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (qSite) {
       const site = await assertSiteOwner(qSite, customer.id);
       if (!site) return json({ error: "That site is not on this account." }, 404);
-      return json({ ...(await siteHome(customer, site)), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
+      return json({ ...(await homeFor(actor.accountId || "", customer, site)), ...(await tokenInfo(actor.accountId || "")), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
     }
-    if (sites.length === 1) return json({ ...(await siteHome(customer, sites[0]!)), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
+    if (sites.length === 1) return json({ ...(await homeFor(actor.accountId || "", customer, sites[0]!)), ...(await tokenInfo(actor.accountId || "")), sites: await withCopies(customer.id, sites), empty: false, must_change_password: actor.mustChange });
     return json({
       customer: homeCustomer(customer),
       sites: await withCopies(customer.id, sites),
+      ...(await tokenInfo(actor.accountId || "")),
       pick: sites.length > 1,
       empty: false,
       must_change_password: actor.mustChange,
@@ -444,7 +540,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   if (siteRoute && method === "GET") {
     const site = await assertSiteOwner(siteRoute[1]!, customer.id);
     if (!site) return json({ error: "That site is not on this account." }, 404);
-    return json({ ...(await siteHome(customer, site)), empty: false, must_change_password: actor.mustChange });
+    return json({ ...(await homeFor(actor.accountId || "", customer, site)), ...(await tokenInfo(actor.accountId || "")), empty: false, must_change_password: actor.mustChange });
   }
 
   async function readSiteId(request: Request, extra?: Record<string, unknown>): Promise<string> {
@@ -496,6 +592,22 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const used_month = await countRequestsSince(customer.id, chicagoStart(now, "month"), site.id);
     if (used_today >= (site.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: `You have made ${used_today} changes to this site today, which is the most we allow in one day. It opens up again tomorrow. Need more today? Reply to any email from us.` }, 429);
     if (used_month >= (site.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
+    // r85: a login builds against its token balance. (Customers set up by hand, with no login of their own, are not metered.)
+    const payer = actor.accountId || "";
+    if (payer) {
+      const tokens = await import("./tokens.server.ts");
+      const { canSpend, outOfTokens, tokenName } = await import("./tokens.ts");
+      const verified = await (await import("./email-code.server.ts")).emailVerified(payer);
+      if (verified) await tokens.grantWelcome(payer);
+      if (!canSpend(await tokens.balanceOf(payer))) return json({ error: outOfTokens(tokenName(), verified), tokens_needed: true, verified }, 402);
+    }
+    /** Run the change, and take what its AI calls cost (times the markup) off the balance when something came of it. */
+    const runMetered = async () => {
+      const { metered } = await import("@/lib/cost-meter.server");
+      const { result, millis } = await metered(() => applyChange(customer.id, rec.id, wish, site.id));
+      if (payer && millis > 0 && (result.ok || result.question)) await (await import("./tokens.server.ts")).chargeUse(payer, millis, wish.slice(0, 120), rec.id).catch(() => 0);
+      return result;
+    };
     const rec = await saveRequest(customer.id, wish, site.id);
     for (const f of extraFiles) await saveRequestImage(rec.id, f.name, f.type, f.bytes);
     await writeAudit(customer.id, "customer", "request", rec.id, "", site.id);
@@ -507,7 +619,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       // (The storefront this request came through stays attached to the work: Node carries it along.)
       void (async () => {
         try {
-          const done = await applyChange(customer.id, rec.id, wish, site.id);
+          const done = await runMetered();
           if (!done.ok && done.question) await updateRequest(rec.id, { status: "question", summary: done.question.ask, options: done.question.options });
           else if (!done.ok) await updateRequest(rec.id, { status: "failed", summary: done.error });
         } catch (error) {
@@ -517,7 +629,7 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
       })();
       return json({ ok: true, working: true, request: { ...rec, summary: "Starting" } });
     }
-    const result = await applyChange(customer.id, rec.id, wish, site.id);
+    const result = await runMetered();
     if (!result.ok && result.question) {
       await updateRequest(rec.id, { status: "question", summary: result.question.ask, options: result.question.options });
       return json({ ok: true, request: { ...rec, status: "question", summary: result.question.ask, options: result.question.options } });

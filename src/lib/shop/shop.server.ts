@@ -143,6 +143,8 @@ export async function shopOpen(): Promise<{ open: boolean; why: string; payment:
   const ready = reg.registerReady();
   if (!ready.ready) return { open: false, why: "Domain ordering is not switched on for this site yet.", payment, practice: false };
   if (payment === "off") return { open: false, why: "Online payment is not open yet. Reply to your email and we will set it up with you.", payment, practice: mode === "sandbox" };
+  // r85: a listed tester registers for real while paying with the practice card (Bob's Openprovider balance pays).
+  if (payment === "test" && mode === "live" && reg.runningAsLive()) return { open: true, why: "", payment, practice: false };
   if (payment === "test" && mode === "live") return { open: false, why: "Online payment is not open yet. Reply to your email and we will set it up with you.", payment, practice: false };
   return { open: true, why: "", payment, practice: mode === "sandbox" };
 }
@@ -242,6 +244,14 @@ const running = new Set<string>();
  * (control panel → "Try again") only does what is left. Stops at the first step that fails.
  */
 export async function fulfilOrder(id: string, origin: string): Promise<Order | undefined> {
+  // r85: an order a tester placed for real is finished for real, whoever presses "Try again" later.
+  const reg = await import("../registrar/register.server.ts");
+  const first = await getOrder(id);
+  if (first?.register_mode === "live" && reg.registerMode() !== "live" && reg.isLiveTester(first.buyer.email)) return reg.runAsLive(() => fulfilOrderNow(id, origin));
+  return fulfilOrderNow(id, origin);
+}
+
+async function fulfilOrderNow(id: string, origin: string): Promise<Order | undefined> {
   const order = await getOrder(id);
   if (!order) return undefined;
   if (running.has(id) || order.status === "done") return order;

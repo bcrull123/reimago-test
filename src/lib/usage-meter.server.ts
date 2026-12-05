@@ -9,6 +9,8 @@
  * Prices are list prices per million tokens, in dollars, for an estimate only: the providers' invoices are the
  * truth. Override or add models with AI_PRICES, e.g. {"grok-4.5":[2,6],"claude-haiku-5-5":[0.1,0.5]}.
  */
+import { addCost } from "./cost-meter.server.ts";
+
 export const HOUSE_SITE_ID = "house";
 
 /** [input, output] dollars per million tokens. Longest matching prefix wins. */
@@ -69,6 +71,8 @@ export function recordAiCall(provider: string, model: string, tokensIn: number |
   const i = Number.isFinite(tokensIn) ? Math.max(0, Math.round(tokensIn!)) : 0;
   const o = Number.isFinite(tokensOut) ? Math.max(0, Math.round(tokensOut!)) : 0;
   const cost = costMillis(model, i, o);
+  // r85: the piece of work this call belongs to (a customer's builder change) keeps its own running total.
+  if (cost) addCost(cost);
   const p = provider === "claude" ? "claude" : provider === "openai" ? "openai" : "xai";
   void add({ ai_calls: 1, [`${p}_tokens_in`]: i, [`${p}_tokens_out`]: o, ...(cost === undefined ? { ai_unpriced_calls: 1 } : { [`${p}_cost_millis`]: cost, ai_cost_millis: cost }) });
 }

@@ -7,7 +7,7 @@ import { chicagoShort } from "@/lib/leads";
  * only the steps that are still to do are run.
  */
 type Call = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; status: number; data: T }>;
-type Prices = { domainMarkup: number; hostingYear: number; aiMarkup: number };
+type Prices = { domainMarkup: number; hostingYear: number; aiMarkup: number; freeTokens: number; deposit: number };
 type Step = { step: string; ok: boolean; note: string; at: string };
 type Order = { id: string; domain: string; email: string; status: string; payment: string; register_mode: string; money: { domainCost: number; domainPrice: number; hostingPrice: number; total: number }; steps: Step[]; created_at: string; buyer: { firstName?: string; lastName?: string } };
 type Open = { open: boolean; why: string; payment: string; practice: boolean };
@@ -18,7 +18,7 @@ const STATUS: Record<string, string> = { done: "Done", paid: "Paid, not started"
 
 export function ShopPanel({ call, onSignedOut }: { call: Call; onSignedOut: () => void }) {
   const [prices, setPrices] = useState<Prices | null>(null);
-  const [form, setForm] = useState({ domainMarkup: "", hostingYear: "", aiMarkup: "" });
+  const [form, setForm] = useState({ domainMarkup: "", hostingYear: "", aiMarkup: "", freeTokens: "", deposit: "" });
   const [orders, setOrders] = useState<Order[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const [saved, setSaved] = useState("");
@@ -31,7 +31,7 @@ export function ShopPanel({ call, onSignedOut }: { call: Call; onSignedOut: () =
     if (res.status === 401) return onSignedOut();
     if (!res.ok) return setError(res.data.error ?? "Could not load orders and prices.");
     setPrices(res.data.prices);
-    setForm({ domainMarkup: String(res.data.prices.domainMarkup), hostingYear: String(res.data.prices.hostingYear), aiMarkup: String(res.data.prices.aiMarkup) });
+    setForm({ domainMarkup: String(res.data.prices.domainMarkup), hostingYear: String(res.data.prices.hostingYear), aiMarkup: String(res.data.prices.aiMarkup), freeTokens: String(res.data.prices.freeTokens ?? 10), deposit: String(res.data.prices.deposit ?? 20) });
     setOrders(res.data.orders);
     setOpen(res.data.open);
   }, [call, onSignedOut]);
@@ -44,11 +44,11 @@ export function ShopPanel({ call, onSignedOut }: { call: Call; onSignedOut: () =
     event.preventDefault();
     setSaved("");
     setError("");
-    const res = await call<{ prices?: Prices; error?: string }>("shop/prices", { method: "POST", body: { domainMarkup: Number(form.domainMarkup), hostingYear: Number(form.hostingYear), aiMarkup: Number(form.aiMarkup) } });
+    const res = await call<{ prices?: Prices; error?: string }>("shop/prices", { method: "POST", body: { domainMarkup: Number(form.domainMarkup), hostingYear: Number(form.hostingYear), aiMarkup: Number(form.aiMarkup), freeTokens: Number(form.freeTokens), deposit: Number(form.deposit) } });
     if (res.status === 401) return onSignedOut();
     if (!res.ok || !res.data.prices) return setError(res.data.error ?? "The prices were not saved.");
     setPrices(res.data.prices);
-    setForm({ domainMarkup: String(res.data.prices.domainMarkup), hostingYear: String(res.data.prices.hostingYear), aiMarkup: String(res.data.prices.aiMarkup) });
+    setForm({ domainMarkup: String(res.data.prices.domainMarkup), hostingYear: String(res.data.prices.hostingYear), aiMarkup: String(res.data.prices.aiMarkup), freeTokens: String(res.data.prices.freeTokens ?? 10), deposit: String(res.data.prices.deposit ?? 20) });
     setSaved("Saved. New orders use these prices from now on.");
   }
 
@@ -95,7 +95,17 @@ export function ShopPanel({ call, onSignedOut }: { call: Call; onSignedOut: () =
           <label className="block text-sm text-fg">
             AI markup (times estimated cost)
             <input className={input} inputMode="decimal" value={form.aiMarkup} onChange={(e) => setForm((f) => ({ ...f, aiMarkup: e.target.value }))} data-price-ai />
-            <span className="mt-1 block text-xs text-muted">3 means $0.10 of AI use takes $0.30 off the credit.</span>
+            <span className="mt-1 block text-xs text-muted">3 means $0.10 of AI use takes $0.30 off the balance.</span>
+          </label>
+          <label className="block text-sm text-fg">
+            Free builder tokens for a new login ($)
+            <input className={input} inputMode="decimal" value={form.freeTokens} onChange={(e) => setForm((f) => ({ ...f, freeTokens: e.target.value }))} data-price-free />
+            <span className="mt-1 block text-xs text-muted">Given once, when they confirm their email. 0 gives none.</span>
+          </label>
+          <label className="block text-sm text-fg">
+            Suggested deposit ($)
+            <input className={input} inputMode="decimal" value={form.deposit} onChange={(e) => setForm((f) => ({ ...f, deposit: e.target.value }))} data-price-deposit />
+            <span className="mt-1 block text-xs text-muted">The first amount offered when they add tokens.</span>
           </label>
         </div>
         <div className="mt-4 flex items-center gap-4">
