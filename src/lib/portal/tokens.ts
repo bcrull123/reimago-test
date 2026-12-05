@@ -65,3 +65,21 @@ export function cleanAutoFill(input: unknown, base: AutoFill = DEFAULT_AUTOFILL)
 export function shouldAutoFill(auto: AutoFill, balanceMillis: number): boolean {
   return auto.on && balanceMillis < dollarsToMillis(auto.below);
 }
+
+/**
+ * r89 — the gas pass. Bob (5 Dec 2026): "See other designs should work inside the portal and use gas at this
+ * point." The design builder runs through the same server calls as the free front page; a signed-in login that
+ * starts it from the portal gets a short-lived pass, sends it with each of those calls, and the cost of the AI
+ * work done for the call comes off that login's balance. The pass is `account.expiry.nonce.signature`; it names
+ * no secret and is useless without the server's key.
+ */
+export const GAS_HEADER = "x-rmg-gas";
+export const GAS_PASS_MS = 3 * 60 * 60_000;
+export function gasPayload(accountId: string, expiresAt: number, nonce: string): string {
+  return `${accountId}.${Math.floor(expiresAt)}.${nonce}`;
+}
+export function readGasPass(pass: string): { accountId: string; expiresAt: number; nonce: string; signature: string; payload: string } | undefined {
+  const m = /^([a-z0-9_-]{6,64})\.(\d{10,16})\.([a-f0-9]{8,32})\.([a-f0-9]{64})$/i.exec(String(pass ?? "").trim());
+  if (!m) return undefined;
+  return { accountId: m[1]!, expiresAt: Number(m[2]), nonce: m[3]!, signature: m[4]!.toLowerCase(), payload: `${m[1]}.${m[2]}.${m[3]}` };
+}

@@ -2047,3 +2047,30 @@ designs if they use the automatic design builder, not other sites they have. It 
   a design carries the words and pictures of the business it was built for.
 - With none yet: "Build designs for rocketsalsa.com", which opens the front page with the site already typed in
   (`/?mode=reimagine&site=…`). With some: the list, "Make a working copy", and "Build more designs".
+
+### Round 89 (5 Dec 2026): Reimagine inside the portal, on gas; Edit FTP in the sites list
+
+Bob: "Edit FTP should be on the bar when you click on sites. See other designs should work inside the portal and
+use gas at this point." "It shouldn't be a sentence. It should be called Reimagine RocketSalsa in a button. It
+should say this costs about … in gas. Show the estimated cost."
+
+- **A button, not a sentence.** On a connected outside site: **Reimagine rocketsalsa.com**, "This costs about
+  $4.00 in gas.", and, when designs made from that site exist, "See other designs (2)". (The button carries the
+  address; we do not know how the owner capitalises the name.)
+- **The design builder opens inside the portal** (a frame under the site's name, `?inportal=1`: no site header or
+  footer, the address and the login's email filled in, the button no longer says "Free"). When a look is chosen
+  the frame closes and the new design is listed, ready for "Make a working copy".
+- **It runs on gas.** The portal gives the frame a gas pass (`tokens/pass`: login, expiry, nonce, HMAC signature;
+  three hours). The frame sends it with every server call the builder makes; a new request middleware
+  (`src/start.ts`) checks it, refuses when the tank is empty (402), measures the AI calls made for that request
+  (`metered`) and charges the login at the markup. One run shows as one line of activity ("New designs for
+  rocketsalsa.com"). No pass, no change: the front page stays free for visitors.
+- **The estimate** is the average of real runs on this install, rounded up to 50 cents; until there has been one
+  it is a guess of $4.00 (about $1.20 of AI at the r36 measurement × 3; the AI calls of other providers are in
+  it only as far as their prices are known).
+- **Edit FTP** is on each outside site's row in "Your sites".
+
+Checked here with stand-ins (0 real builds): the frame opens with the address and email filled in and no header
+or footer, its calls carry the pass, a forged pass is refused, calls without a pass are untouched; pass and
+ledger in tests. **Not seen: a real build inside the frame, or what it really costs.** Work the builder finishes
+after a call has answered is not charged.

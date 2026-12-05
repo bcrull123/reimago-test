@@ -69,7 +69,7 @@ async function tokenInfo(accountId: string) {
     if (verified) await tokens.grantWelcome(accountId);
     const prices = await (await import("@/lib/shop/shop.server")).getPrices();
     const { paymentModeOf } = await import("@/lib/shop/pricing");
-    return { tokens: { name: tokenName(), balance: await tokens.balanceOf(accountId), verified, free: prices.freeTokens, deposit: prices.deposit, practice: paymentModeOf(process.env.PAYMENT_MODE) === "test", full: await tokens.fullMark(accountId), autofill: await tokens.getAutoFill(accountId), recent: await tokens.recentLedger(accountId, 12) } };
+    return { tokens: { name: tokenName(), balance: await tokens.balanceOf(accountId), verified, free: prices.freeTokens, deposit: prices.deposit, practice: paymentModeOf(process.env.PAYMENT_MODE) === "test", full: await tokens.fullMark(accountId), design_estimate: await tokens.designEstimate(), autofill: await tokens.getAutoFill(accountId), recent: await tokens.recentLedger(accountId, 12) } };
   } catch {
     return {};
   }
@@ -388,6 +388,20 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     await tokens.addDeposit(actor.accountId, amount, "Deposit (practice card)");
     await writeAudit(actor.customerId || "", "customer", "tokens.deposit", `$${amount} practice`).catch(() => undefined);
     return json({ ok: true, balance: await tokens.balanceOf(actor.accountId), name: tokenName() });
+  }
+
+  // r89: a pass to run the design builder inside the portal against this login's balance.
+  if (route === "tokens/pass" && method === "POST") {
+    if (!actor.accountId) return json({ error: "This is for registered accounts." }, 400);
+    const tokens = await import("./tokens.server.ts");
+    const { canSpend, outOfTokens, tokenName } = await import("./tokens.ts");
+    const verified = await (await import("./email-code.server.ts")).emailVerified(actor.accountId);
+    if (verified) await tokens.grantWelcome(actor.accountId);
+    const balance = await tokens.balanceOf(actor.accountId);
+    if (!canSpend(balance)) return json({ error: outOfTokens(tokenName(), verified), tokens_needed: true }, 402);
+    const pass = tokens.issueGasPass(actor.accountId);
+    if (!pass) return json({ error: "The design builder cannot be opened from here just now." }, 503);
+    return json({ ok: true, pass, balance, name: tokenName() });
   }
 
   if (route === "tokens/autofill" && method === "POST") {

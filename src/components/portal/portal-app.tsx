@@ -757,7 +757,11 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                         {!s.host && !s.made_site_id ? (
                           <button type="button" onClick={() => { setFtpOpen(true); void load(s.id); }} data-portal-pick={s.id} data-portal-connect className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Connect this site</button>
                         ) : s.made_site_id || s.copy_of || (s.host && s.host !== "this-server") ? (
-                          <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
+                          <>
+                            {/* r89 (Bob: "Edit FTP should be on the bar when you click on sites"). */}
+                            {s.host && s.host !== "this-server" && !s.copy_of ? <button type="button" onClick={() => { setFtpOpen(true); void load(s.id); }} data-portal-row-ftp className="rounded-md border border-ink px-3 py-2 text-sm font-semibold text-ink">Edit FTP</button> : null}
+                            <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
+                          </>
                         ) : (
                           <>
                             {s.host === "this-server" ? <a href="/" className="rounded-md border border-border px-3 py-2 text-sm">Build a full site</a> : null}
@@ -825,6 +829,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                   domain={home.site.live_domain}
                   copy={home.copy ?? null}
                   designs={home.designs ?? []}
+                  gas={home.tokens ? { estimate: home.tokens.design_estimate ?? 4000, empty: home.tokens.balance <= 0 } : undefined}
                   onOpen={(id) => void load(id)}
                   onChanged={() => void load(home.site!.id)}
                 />

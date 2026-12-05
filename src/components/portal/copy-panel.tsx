@@ -23,7 +23,7 @@ export type CopyInfo = {
 type Design = { look_id: string; label: string };
 type Call = <T>(route: string, init?: { method?: string; body?: unknown }) => Promise<{ ok: boolean; data: T }>;
 
-export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, onChanged }: { call: Call; siteId: string; domain: string; copy: CopyInfo | null; designs: Design[]; onOpen: (siteId: string) => void; onChanged: () => void }) {
+export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, onChanged, gas }: { call: Call; siteId: string; domain: string; copy: CopyInfo | null; designs: Design[]; onOpen: (siteId: string) => void; onChanged: () => void; /** r89: what a design run costs, and whether the tank has anything in it. */ gas?: { estimate: number; empty: boolean } }) {
   const [copy, setCopy] = useState<CopyInfo | null>(first);
   const [look, setLook] = useState(designs[0]?.look_id ?? "");
   const [busy, setBusy] = useState(false);
@@ -33,6 +33,32 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
   // can't edit it"): the box looked like a step he had to take before editing. It is an extra, so it starts as
   // one quiet line under the site and opens only when asked for.
   const [wanted, setWanted] = useState(false);
+  // r89 (Bob: "It should be called Reimagine RocketSalsa in a button. It should say this costs about … in gas."
+  // "See other designs should work inside the portal and use gas"): the design builder opens right here.
+  const [building, setBuilding] = useState(false);
+  const [builderNote, setBuilderNote] = useState("");
+  useEffect(() => {
+    if (!building) return;
+    const hear = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const type = (event.data as { type?: string } | null)?.type;
+      if (type === "rmg-design-chosen") {
+        setBuilding(false);
+        setWanted(true);
+        setBuilderNote(`Your new design for ${domain} is saved. Pick it below to put it on a working copy.`);
+        onChanged();
+      }
+      if (type === "rmg-out-of-gas") {
+        setBuilding(false);
+        setBuilderNote("Your tank is empty. Fill up above, then press Reimagine again.");
+        onChanged();
+      }
+    };
+    window.addEventListener("message", hear);
+    return () => window.removeEventListener("message", hear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [building, domain]);
+  const dollars = (millis: number) => `$${(Math.round(millis / 10) / 100).toFixed(2)}`;
   useEffect(() => setCopy(first), [first]);
   const moving = copy?.status === "copying" || copy?.status === "pushing";
 
@@ -133,21 +159,39 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
   }
 
   // The outside site: nothing yet (or the last try failed).
+  if (building) {
+    return (
+      <div className="mt-4 overflow-hidden rounded-xl border-2 border-ink bg-bg" data-copy-panel="builder">
+        <p className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-sm">
+          <span className="font-semibold text-ink">Reimagine {domain}</span>
+          <span className="text-muted">Uses gas as it works. {domain} is not touched.</span>
+          <button type="button" className="underline" onClick={() => { setBuilding(false); onChanged(); }} data-copy-builder-close>Close</button>
+        </p>
+        <iframe title={`Reimagine ${domain}`} src={`/?mode=reimagine&site=${encodeURIComponent(domain)}&inportal=1#start`} className="block h-[85vh] min-h-[640px] w-full border-0 bg-white" data-copy-builder-frame />
+      </div>
+    );
+  }
   if (!wanted && copy?.status !== "failed") {
     return (
-      <p className="mt-3 text-sm text-muted" data-copy-panel="offer">
-        You can change {domain} right here with the builder below; Publish sends your changes to {domain}.{" "}
-        <button type="button" className="font-medium text-ink underline" onClick={() => setWanted(true)} data-copy-want>See other designs</button>
-      </p>
+      <div className="mt-4" data-copy-panel="offer">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" className={primary} disabled={gas?.empty} onClick={() => { setBuilderNote(""); setBuilding(true); }} data-copy-reimagine>Reimagine {domain}</button>
+          <span className="text-sm text-fg" data-copy-estimate>{gas ? `This costs about ${dollars(gas.estimate)} in gas.` : null}</span>
+          {designs.length ? <button type="button" className={plain} onClick={() => setWanted(true)} data-copy-want>See other designs ({designs.length})</button> : null}
+        </div>
+        {gas?.empty ? <p className="mt-2 text-sm text-muted">Your tank is empty. Fill up above first.</p> : null}
+        {builderNote ? <p className="mt-2 text-sm text-fg" role="status" data-copy-builder-note>{builderNote}</p> : null}
+      </div>
     );
   }
   return (
     <div className={box} data-copy-panel="start">
+      {builderNote ? <p className="mb-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900" role="status" data-copy-builder-note>{builderNote}</p> : null}
       <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-ink">
         <span>Other designs for {domain}</span>
         <button type="button" className="text-xs font-normal underline" onClick={() => setWanted(false)}>Close</button>
       </p>
-      <p className="mt-1 text-sm text-fg">{designs.length ? `Pick one and we copy all of ${domain} to a working copy here with that design on it, at a temporary address. You change it until you are happy, then put it live. ${domain} is not touched until then, and your old site is backed up first.` : `Our design builder reads ${domain} and makes new designs of it for you to choose from. It is free, and ${domain} is not touched.`}</p>
+      <p className="mt-1 text-sm text-fg">{designs.length ? `Pick one and we copy all of ${domain} to a working copy here with that design on it, at a temporary address. You change it until you are happy, then put it live. ${domain} is not touched until then, and your old site is backed up first.` : `No other design has been made for ${domain} yet. Reimagine reads ${domain} and makes new designs of it for you to choose from. ${domain} is not touched.`}</p>
       {copy?.status === "failed" ? <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-copy-failed>{copy.note}</p> : null}
       {designs.length ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -160,14 +204,10 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
           <button type="button" className={primary} disabled={busy || !look} onClick={() => void start("copy")} data-copy-start>{busy ? "Starting…" : "Make a working copy"}</button>
         </div>
       ) : null}
-      {designs.length ? (
-        <p className="mt-3 text-sm text-muted">Want more to choose from? <a className="underline" href={`/?mode=reimagine&site=${encodeURIComponent(domain)}`} data-copy-build>Build more designs for {domain}</a>.</p>
-      ) : (
-        <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-fg" data-copy-none-for-site>
-          <a className="inline-flex h-10 items-center rounded-md bg-ink px-4 text-sm font-semibold text-bg" href={`/?mode=reimagine&site=${encodeURIComponent(domain)}`} data-copy-build>Build designs for {domain}</a>
-          <span className="text-muted">Choose the one you like, then come back here and it will be listed.</span>
-        </p>
-      )}
+      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <button type="button" className={designs.length ? plain : primary} disabled={gas?.empty} onClick={() => { setBuilderNote(""); setBuilding(true); }} data-copy-reimagine>Reimagine {domain}</button>
+        <span className="text-fg">{gas ? `This costs about ${dollars(gas.estimate)} in gas.` : null}</span>
+      </p>
       {error ? <p className="mt-2 text-sm text-red-700" role="alert">{error}</p> : null}
     </div>
   );

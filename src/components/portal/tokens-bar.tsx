@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
  * deposit money like Claude and all AI does it"). Practice money for now: the one test card, whose number never
  * leaves the browser (only its SHA-256 is sent).
  */
-export type TokenInfo = { name: string; balance: number; verified: boolean; free: number; deposit: number; practice: boolean; full?: number; autofill?: { on: boolean; below: number; add: number }; recent?: { kind: string; millis: number; note: string; at: string }[] };
+export type TokenInfo = { name: string; balance: number; verified: boolean; free: number; deposit: number; practice: boolean; full?: number; design_estimate?: number; autofill?: { on: boolean; below: number; add: number }; recent?: { kind: string; millis: number; note: string; at: string }[] };
 
 const money = (millis: number) => {
   const cents = Math.round(millis / 10);

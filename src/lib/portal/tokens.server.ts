@@ -3,7 +3,8 @@
  * changed or removed, the balance is the sum.
  */
 import { portalSql } from "./db.server.ts";
-import { chargeFor, cleanAutoFill, DEFAULT_AUTOFILL, dollarsToMillis, shouldAutoFill, type AutoFill, type LedgerKind } from "./tokens.ts";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { chargeFor, GAS_PASS_MS, gasPayload, readGasPass, cleanAutoFill, DEFAULT_AUTOFILL, dollarsToMillis, shouldAutoFill, type AutoFill, type LedgerKind } from "./tokens.ts";
 
 let ready: Promise<void> | null = null;
 async function table() {
@@ -96,7 +97,14 @@ export async function chargesFor(accountId: string, requestIds: string[]): Promi
 export async function recentLedger(accountId: string, limit = 30): Promise<{ kind: LedgerKind; millis: number; note: string; at: string }[]> {
   if (!accountId) return [];
   const sql = await table();
-  const rows = (await sql.query(`select kind, millis, note, created_at from portal_ledger where account_id = $1 order by created_at desc limit $2`, [accountId, limit])) as Record<string, unknown>[];
+  // r89: the many small charges of one design-builder run (they share a request id) show as one line.
+  const rows = (await sql.query(
+    `select min(kind) as kind, sum(millis)::bigint as millis, max(note) as note, max(created_at) as created_at
+       from portal_ledger where account_id = $1
+      group by case when kind = 'use' and request_id like 'design:%' then request_id else id end
+      order by max(created_at) desc limit $2`,
+    [accountId, limit],
+  )) as Record<string, unknown>[];
   return rows.map((r) => ({ kind: r.kind as LedgerKind, millis: Number(r.millis), note: String(r.note ?? ""), at: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at) }));
 }
 
@@ -139,4 +147,48 @@ async function autoFillIfLow(accountId: string): Promise<void> {
   const { paymentModeOf } = await import("@/lib/shop/pricing");
   if (paymentModeOf(process.env.PAYMENT_MODE) !== "test") return;
   await add(accountId, "deposit", dollarsToMillis(auto.add), "Auto fill-up (practice)");
+}
+
+function gasKey(): string | undefined {
+  const key = (process.env.PORTAL_SESSION_SECRET ?? "").trim();
+  return key.length >= 16 ? key : undefined;
+}
+const sign = (payload: string, key: string) => createHmac("sha256", `gas-pass:${key}`).update(payload).digest("hex");
+
+/** A pass for this login to run the design builder against its balance. Undefined when the server has no key. */
+export function issueGasPass(accountId: string, now = Date.now()): string | undefined {
+  const key = gasKey();
+  if (!key || !accountId) return undefined;
+  const payload = gasPayload(accountId, now + GAS_PASS_MS, randomBytes(8).toString("hex"));
+  return `${payload}.${sign(payload, key)}`;
+}
+
+/** Whose balance this pass draws on, when it is genuine and not expired. */
+export function checkGasPass(pass: string, now = Date.now()): { accountId: string; run: string } | undefined {
+  const key = gasKey();
+  const got = readGasPass(pass);
+  if (!key || !got || got.expiresAt < now) return undefined;
+  const want = Buffer.from(sign(got.payload, key), "hex");
+  const have = Buffer.from(got.signature, "hex");
+  if (want.length !== have.length || !timingSafeEqual(want, have)) return undefined;
+  return { accountId: got.accountId, run: `design:${got.nonce}` };
+}
+
+/**
+ * What one run of the design builder costs a customer, in millis: the average of the runs so far on this install,
+ * or a first guess until there has been one. (Guess: about $1.20 of AI at the r36 measurement, times 3, rounded.)
+ */
+export const DESIGN_GUESS_MILLIS = 4000;
+export async function designEstimate(): Promise<number> {
+  try {
+    const sql = await table();
+    const rows = (await sql.query(
+      `select avg(spent)::bigint as average, count(*)::int as runs from (select sum(-millis) as spent from portal_ledger where kind = 'use' and request_id like 'design:%' group by request_id having sum(-millis) >= 500) t`,
+    )) as { average: unknown; runs: unknown }[];
+    const runs = Number(rows[0]?.runs ?? 0);
+    const average = Number(rows[0]?.average ?? 0);
+    return runs >= 1 && average > 0 ? Math.ceil(average / 500) * 500 : DESIGN_GUESS_MILLIS;
+  } catch {
+    return DESIGN_GUESS_MILLIS;
+  }
 }

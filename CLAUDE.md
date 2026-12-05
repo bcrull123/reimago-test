@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r88)
+## How the product works today (r89)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -313,6 +313,12 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - **r88:** "See other designs" on a connected outside site lists only designs the design builder made from that
   same site (`designFits`); another site's look is never offered (Bob: "not other sites they have"). None yet →
   "Build designs for <site>" opens the front page with the site typed in (`?mode=reimagine&site=`).
+- **r89 (gas for the design builder; Bob 5 Dec):** a connected outside site shows the button "Reimagine
+  <site>" with "This costs about $X in gas"; the design builder opens in a frame inside the portal
+  (`?inportal=1`) and every server call it makes carries a gas pass (`tokens/pass`, `checkGasPass`), which the
+  `gas` request middleware in `src/start.ts` meters and charges at the markup. The front page stays free for
+  visitors. Bob says "gas" and "fill up" for tokens; use his words in the portal. Edit FTP is on the sites list
+  rows. Not yet seen with a real build; the $4.00 estimate is a guess until the first real run.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

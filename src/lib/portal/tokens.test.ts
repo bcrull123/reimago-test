@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canSpend, chargeFor, cleanAutoFill, cleanDeposit, dollarsToMillis, money, outOfTokens, shouldAutoFill, tankLevel, tokenName } from "./tokens.ts";
+import { gasPayload, readGasPass, canSpend, chargeFor, cleanAutoFill, cleanDeposit, dollarsToMillis, money, outOfTokens, shouldAutoFill, tankLevel, tokenName } from "./tokens.ts";
 
 test("r85: the tokens carry the install's own name and never the AI's", () => {
   assert.equal(tokenName({ HOUSE_TOKEN_NAME: "Bob Builder Tokens" }), "Bob Builder Tokens");
@@ -48,4 +48,12 @@ test("r85: the gauge reads against the last fill-up, and auto fill-up tops it up
   assert.equal(shouldAutoFill({ on: true, below: 5, add: 20 }, 4990), true);
   assert.equal(shouldAutoFill({ on: true, below: 5, add: 20 }, 5000), false);
   assert.equal(shouldAutoFill({ on: false, below: 5, add: 20 }, 0), false);
+});
+
+test("r89: a gas pass is account, expiry, nonce and signature, and nothing else parses", () => {
+  const payload = gasPayload("acct_1234abcd", 1796500000000, "0a1b2c3d4e5f6071");
+  assert.equal(payload, "acct_1234abcd.1796500000000.0a1b2c3d4e5f6071");
+  const sig = "a".repeat(64);
+  assert.deepEqual(readGasPass(`${payload}.${sig}`), { accountId: "acct_1234abcd", expiresAt: 1796500000000, nonce: "0a1b2c3d4e5f6071", signature: sig, payload });
+  for (const bad of ["", "x", `${payload}`, `${payload}.short`, `a.b.c.${sig}`, `${payload}.${sig}.extra`]) assert.equal(readGasPass(bad), undefined, bad);
 });

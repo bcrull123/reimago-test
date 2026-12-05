@@ -180,6 +180,8 @@ export function HomePage() {
    * popup asks for it. The code signs them in and takes them to their control panel, with the site in it.
    */
   const signedIn = useRef(false);
+  const inPortal = useRef(false);
+  const [embedded, setEmbedded] = useState(false);
   const codeAsked = useRef("");
   const [codeFor, setCodeFor] = useState("");
   /** r71: this install sells a domain and hosting on their own (the middle choice above the form). */
@@ -202,6 +204,35 @@ export function HomePage() {
     // r88: the control panel's "Build designs for <site>" opens the form with that site already typed in.
     const wanted = new URLSearchParams(window.location.search).get("site") ?? "";
     if (mode === "reimagine" && /^[a-z0-9.-]{3,80}\.[a-z]{2,24}$/i.test(wanted)) setUrl(wanted.toLowerCase());
+    // r89 (Bob: "See other designs should work inside the portal and use gas at this point"): opened inside the
+    // control panel, the design builder shows without the site's header and footer, and every server call it
+    // makes carries the login's gas pass, so the AI work is paid from their balance.
+    if (new URLSearchParams(window.location.search).get("inportal") === "1" && window.parent !== window) {
+      inPortal.current = true;
+      setEmbedded(true);
+      document.documentElement.classList.add("rmg-inportal");
+      const tell = (type: string) => window.parent.postMessage({ type }, window.location.origin);
+      fetch("/portal/api/tokens/pass", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-rmg-portal": "1" }, body: "{}" })
+        .then(async (r) => ({ ok: r.ok, data: (await r.json().catch(() => ({}))) as { pass?: string } }))
+        .then(({ ok, data }) => {
+          if (!ok || !data.pass) return tell("rmg-out-of-gas");
+          const pass = data.pass;
+          const real = window.fetch.bind(window);
+          window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+            const address = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            if (!address.includes("/_engine/fn")) return real(input, init);
+            const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+            headers.set("x-rmg-gas", pass);
+            if (wanted) headers.set("x-rmg-gas-for", `New designs for ${wanted.toLowerCase()}`);
+            return real(input, { ...init, headers }).then((res) => {
+              if (res.status === 402) tell("rmg-out-of-gas");
+              return res;
+            });
+          };
+          tell("rmg-builder-ready");
+        })
+        .catch(() => tell("rmg-out-of-gas"));
+    }
     return () => {
       live = false;
     };
@@ -226,6 +257,11 @@ export function HomePage() {
   const [leadSent, setLeadSent] = useState(false);
   useEffect(() => {
     const address = email.trim().toLowerCase();
+    // r89: inside the control panel there is nothing to sign in to; tell the panel a design was chosen.
+    if (leadSent && chosenLook && inPortal.current) {
+      window.parent.postMessage({ type: "rmg-design-chosen", look: chosenLook }, window.location.origin);
+      return;
+    }
     if (!leadSent || !chosenLook || signedIn.current || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || codeAsked.current === address) return;
     codeAsked.current = address;
     fetch("/portal/api/start", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-rmg-portal": "1" }, body: JSON.stringify({ email: address }) })
@@ -1164,7 +1200,7 @@ export function HomePage() {
                           data-reimagine-submit
                           className="cta-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold transition-transform duration-150 ease-out active:scale-[0.98] disabled:opacity-40"
                         >
-                          {working ? "Building the site…" : "Reimagine & Build — Free"}
+                          {working ? "Building the site…" : embedded ? "Reimagine & Build" : "Reimagine & Build — Free"}
                         </button>
                       </div>
                     </div>

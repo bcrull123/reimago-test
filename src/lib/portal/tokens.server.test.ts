@@ -51,3 +51,32 @@ test("r85: AI calls made inside a piece of work are added up for it, and only fo
   assert.deepEqual([a.result, a.millis, a.calls], ["a", 42, 2]);
   assert.deepEqual([b.result, b.millis, b.calls], ["b", 7, 1]);
 });
+
+test("r89: a gas pass names its login, expires, and cannot be forged or altered", async () => {
+  const tokens = await import("./tokens.server.ts");
+  const now = 1796500000000;
+  const pass = tokens.issueGasPass("acct_1234abcd", now)!;
+  assert.deepEqual(Object.keys(tokens.checkGasPass(pass, now + 1000)!), ["accountId", "run"]);
+  assert.equal(tokens.checkGasPass(pass, now + 1000)!.accountId, "acct_1234abcd");
+  assert.match(tokens.checkGasPass(pass, now + 1000)!.run, /^design:[a-f0-9]{16}$/);
+  assert.equal(tokens.checkGasPass(pass, now + 4 * 60 * 60_000), undefined, "expired");
+  assert.equal(tokens.checkGasPass(pass.replace("acct_1234abcd", "acct_someoneel"), now + 1000), undefined, "another login's name");
+  assert.equal(tokens.checkGasPass(`${pass.slice(0, -1)}${pass.endsWith("0") ? "1" : "0"}`, now + 1000), undefined, "altered signature");
+  assert.equal(tokens.checkGasPass("nonsense", now), undefined);
+});
+
+test("r89: one design-builder run shows as one line of activity", async () => {
+  const db = await import("./db.server.ts");
+  const tokens = await import("./tokens.server.ts");
+  const acct = await db.createAccount({ name: "Dee", email: `gas-${Date.now()}@example.com`, passwordHash: "x", owner: "house" });
+  await tokens.grantWelcome(acct.id);
+  for (const cost of [100, 40, 260]) await tokens.chargeUse(acct.id, cost, "New designs for rocketsalsa.com", "design:0a1b2c3d4e5f6071");
+  await tokens.chargeUse(acct.id, 20, "Change the heading", "req00009");
+  const recent = await tokens.recentLedger(acct.id);
+  assert.equal(recent.length, 3);
+  const run = recent.find((r) => r.note === "New designs for rocketsalsa.com")!;
+  assert.equal(run.millis, -(300 + 120 + 780));
+  assert.equal(await tokens.balanceOf(acct.id), 10_000 - 1200 - 60);
+  // The estimate shown before a run is the average of real runs, to the next 50 cents.
+  assert.equal(await tokens.designEstimate(), 1500);
+});

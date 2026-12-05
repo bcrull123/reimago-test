@@ -680,3 +680,9 @@
   border-width: 3px 17px 8px 0;
   border-color: transparent #fff transparent transparent;
 }
+
+/* r89: the design builder shown inside the control panel has no site header or footer of its own. */
+html.rmg-inportal header,
+html.rmg-inportal footer {
+  display: none !important;
+}
