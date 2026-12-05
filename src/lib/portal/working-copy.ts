@@ -69,3 +69,16 @@ export function copyHeadline(status: CopyStatus, target: string): string {
   if (status === "live") return `This working copy is live on ${target}.`;
   return `The working copy of ${target} could not be finished.`;
 }
+
+/**
+ * r88 (Bob, 5 Dec 2026: "it should only show designs if they use the automatic design builder, not other sites
+ * they have"): a design may go on a site only when the design builder made it from that same site. A look built
+ * for another business carries that business's words and pictures.
+ */
+const bare = (host: string) => host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "").replace(/\.$/, "");
+export function designFits(design: { mode?: string; sourceUrl?: string; host?: string }, domain: string): boolean {
+  if (design.mode !== "reimagine") return false;
+  const want = bare(domain);
+  if (!want) return false;
+  return bare(design.sourceUrl ?? "") === want || bare(design.host ?? "") === want;
+}

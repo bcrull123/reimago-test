@@ -15,7 +15,7 @@ import { fileSha256 } from "./crypto.ts";
 import { isForbiddenPath, type RemoteFs } from "./sftp.ts";
 import type { PortalFile } from "./types.ts";
 import {
-  backupFolderName, COPY_MAX_BYTES, COPY_MAX_FILES, COPY_MAX_ONE_FILE, EDIT_MAX_BYTES, EDIT_MAX_FILES, EDIT_MAX_ONE_FILE, isEditablePath, keptPages, needsItsServer,
+  backupFolderName, designFits, COPY_MAX_BYTES, COPY_MAX_FILES, COPY_MAX_ONE_FILE, EDIT_MAX_BYTES, EDIT_MAX_FILES, EDIT_MAX_ONE_FILE, isEditablePath, keptPages, needsItsServer,
   skipRemote, toUpload, workingLabel, type CopyStatus,
 } from "./working-copy.ts";
 
@@ -150,6 +150,11 @@ export async function startCopy(input: { customerId: string; targetSiteId: strin
   if (!target || target.customer_id !== input.customerId) return { ok: false, error: "That site is not on this account." };
   if (!target.host || target.host === OWN_HOST) return { ok: false, error: "A working copy is for a site hosted somewhere else. Connect the site first." };
   if (!/^[a-f0-9]{16}$/.test(input.lookId) || !(await listSites(input.customerId)).some((s) => s.made_site_id === input.lookId)) return { ok: false, error: "Pick one of the designs on your account." };
+  // r88: and only a design the builder made from this same site.
+  if (!deps.lookFiles) {
+    const made = await (await import("@/lib/pages.server")).readSite(input.lookId).catch(() => undefined);
+    if (!made || !designFits(made, target.live_domain)) return { ok: false, error: `That design was not made from ${target.live_domain}. Build designs for ${target.live_domain} first.` };
+  }
   const before = await copyForSite(target.id, input.customerId);
   if (before && before.status !== "failed") return { ok: false, error: before.status === "copying" ? "A working copy of this site is being made right now." : "This site already has a working copy. Open it from Your sites." };
   const sql = await table();

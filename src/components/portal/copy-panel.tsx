@@ -137,40 +137,37 @@ export function CopyPanel({ call, siteId, domain, copy: first, designs, onOpen, 
     return (
       <p className="mt-3 text-sm text-muted" data-copy-panel="offer">
         You can change {domain} right here with the builder below; Publish sends your changes to {domain}.{" "}
-        <button type="button" className="underline" onClick={() => setWanted(true)} data-copy-want>Want a whole new look instead?</button>
+        <button type="button" className="font-medium text-ink underline" onClick={() => setWanted(true)} data-copy-want>See other designs</button>
       </p>
     );
   }
   return (
     <div className={box} data-copy-panel="start">
       <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-ink">
-        <span>A whole new look for {domain} (optional)</span>
+        <span>Other designs for {domain}</span>
         <button type="button" className="text-xs font-normal underline" onClick={() => setWanted(false)}>Close</button>
       </p>
-      <p className="mt-1 text-sm text-fg">This is only for replacing the site's design. We copy all of {domain} to a working copy here, put a design you built on it, and give it a temporary address. You change it until you are happy, then put it live. {domain} is not touched until then, and your old site is backed up first.</p>
+      <p className="mt-1 text-sm text-fg">{designs.length ? `Pick one and we copy all of ${domain} to a working copy here with that design on it, at a temporary address. You change it until you are happy, then put it live. ${domain} is not touched until then, and your old site is backed up first.` : `Our design builder reads ${domain} and makes new designs of it for you to choose from. It is free, and ${domain} is not touched.`}</p>
       {copy?.status === "failed" ? <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-copy-failed>{copy.note}</p> : null}
       {designs.length ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="block text-sm font-medium text-ink">
-            Which design should go on it?
+            Which design?
             <select value={look} onChange={(e) => setLook(e.target.value)} className="mt-1 block h-10 rounded-md border border-border bg-bg px-3 text-sm" data-copy-look>
-              {designs.map((d) => <option key={d.look_id} value={d.look_id}>The design made for {d.label}</option>)}
+              {designs.map((d) => <option key={d.look_id} value={d.look_id}>{d.label}</option>)}
             </select>
           </label>
           <button type="button" className={primary} disabled={busy || !look} onClick={() => void start("copy")} data-copy-start>{busy ? "Starting…" : "Make a working copy"}</button>
         </div>
       ) : null}
-      {/* r86 (Bob saw only "rocketflier.com" in the list while working on rocketsalsa.com): say what the list is. */}
-      {designs.length && !designs.some((d) => d.label.split(".")[0] === domain.split(".")[0]) ? (
-        <p className="mt-3 text-sm text-muted" data-copy-none-for-site>
-          These are the designs already on your account. None was made from {domain}. To get one, <a className="underline" href="/?mode=reimagine" data-copy-build>run Reimagine My Site on {domain}</a> with this email, choose the look you like, then come back here and it will be in this list.
+      {designs.length ? (
+        <p className="mt-3 text-sm text-muted">Want more to choose from? <a className="underline" href={`/?mode=reimagine&site=${encodeURIComponent(domain)}`} data-copy-build>Build more designs for {domain}</a>.</p>
+      ) : (
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-fg" data-copy-none-for-site>
+          <a className="inline-flex h-10 items-center rounded-md bg-ink px-4 text-sm font-semibold text-bg" href={`/?mode=reimagine&site=${encodeURIComponent(domain)}`} data-copy-build>Build designs for {domain}</a>
+          <span className="text-muted">Choose the one you like, then come back here and it will be listed.</span>
         </p>
-      ) : null}
-      {!designs.length ? (
-        <p className="mt-3 text-sm text-fg">
-          You have no design on this account yet. <a className="font-semibold underline" href={`/?mode=reimagine`} data-copy-build>Build one for {domain}</a>, choose the look you like, then come back here.
-        </p>
-      ) : null}
+      )}
       {error ? <p className="mt-2 text-sm text-red-700" role="alert">{error}</p> : null}
     </div>
   );

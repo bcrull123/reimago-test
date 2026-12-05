@@ -199,6 +199,9 @@ export function HomePage() {
     // r73: the control panel's "Reimagine My Site" / "Build a New Site" buttons open the form in that mode.
     const mode = new URLSearchParams(window.location.search).get("mode");
     if (mode === "reimagine" || mode === "newsite") setIntent(mode);
+    // r88: the control panel's "Build designs for <site>" opens the form with that site already typed in.
+    const wanted = new URLSearchParams(window.location.search).get("site") ?? "";
+    if (mode === "reimagine" && /^[a-z0-9.-]{3,80}\.[a-z]{2,24}$/i.test(wanted)) setUrl(wanted.toLowerCase());
     return () => {
       live = false;
     };

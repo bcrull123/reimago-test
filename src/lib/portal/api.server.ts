@@ -95,9 +95,18 @@ async function copyInfo(customer: CustomerPublic, site: SitePublic) {
     const copy = await (await import("./working-copy.server.ts")).copyForSite(site.id, customer.id);
     const { copyHeadline } = await import("./working-copy.ts");
     const outside = Boolean(site.host) && site.host !== OWN_HOST;
-    const designs = outside
-      ? (await listSites(customer.id)).filter((s) => s.made_site_id).map((s) => ({ look_id: s.made_site_id, label: s.live_domain || `Design ${s.made_site_id.slice(0, 6)}` }))
-      : [];
+    // r88: only designs the design builder made from this same site (never the look of another site they have).
+    const designs: { look_id: string; label: string }[] = [];
+    if (outside) {
+      const { designFits } = await import("./working-copy.ts");
+      const { readSite } = await import("@/lib/pages.server");
+      for (const s of (await listSites(customer.id)).filter((x) => x.made_site_id).slice(0, 40)) {
+        const made = await readSite(s.made_site_id).catch(() => undefined);
+        if (!made || !designFits(made, site.live_domain)) continue;
+        const when = made.createdAt ? new Date(made.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) : "";
+        designs.push({ look_id: s.made_site_id, label: `${made.name || site.live_domain}${when ? `, made ${when}` : ""}` });
+      }
+    }
     return {
       designs,
       copy: copy

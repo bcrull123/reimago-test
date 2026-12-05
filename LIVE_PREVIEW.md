@@ -2035,3 +2035,15 @@ it over SFTP. The "Put a new design on this site" box sat on top and read like s
 - On a connected outside site the box is now one quiet line: "You can change rocketsalsa.com right here with the
   builder below; Publish sends your changes to rocketsalsa.com. Want a whole new look instead?" Pressing that
   opens the box, now titled "A whole new look for … (optional)", with a Close.
+
+### Round 88 (5 Dec 2026): "See other designs" offers only designs built from that same site
+
+Bob: "so your intent is to let the site owner use the look of one of his other sites?" No. "It should only show
+designs if they use the automatic design builder, not other sites they have. It should say see other designs."
+
+- The line under a connected outside site ends with **See other designs**.
+- The list holds only designs the design builder made from that same site (`designFits`: mode "reimagine" and
+  the same address). The look of another site on the account is never offered, and the server refuses it too:
+  a design carries the words and pictures of the business it was built for.
+- With none yet: "Build designs for rocketsalsa.com", which opens the front page with the site already typed in
+  (`/?mode=reimagine&site=…`). With some: the list, "Make a working copy", and "Build more designs".

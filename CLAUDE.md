@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r87)
+## How the product works today (r88)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -310,6 +310,9 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   Bob took the open box for a required step and thought the site could not be edited. Two ways to work on an
   outside site, keep them distinct when explaining: **direct** (builder on the site itself, Publish goes straight
   to the live server) and **working copy** (temporary address, "Put this live" later).
+- **r88:** "See other designs" on a connected outside site lists only designs the design builder made from that
+  same site (`designFits`); another site's look is never offered (Bob: "not other sites they have"). None yet →
+  "Build designs for <site>" opens the front page with the site typed in (`?mode=reimagine&site=`).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

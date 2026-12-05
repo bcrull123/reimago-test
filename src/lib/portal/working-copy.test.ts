@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backupFolderName, copyHeadline, isEditablePath, keptPages, needsItsServer, skipRemote, toUpload, workingLabel } from "./working-copy.ts";
+import { backupFolderName, copyHeadline, designFits, isEditablePath, keptPages, needsItsServer, skipRemote, toUpload, workingLabel } from "./working-copy.ts";
 
 test("r84: the temporary address is the site's name with -new", () => {
   assert.equal(workingLabel("rocketsalsa.com"), "rocketsalsa-new");
@@ -33,4 +33,13 @@ test("r84: the backup folder is dated, and only changed files are uploaded", () 
 test("r84: one plain sentence per state", () => {
   assert.match(copyHeadline("ready", "rocketsalsa.com"), /has not been touched/);
   assert.match(copyHeadline("live", "rocketsalsa.com"), /is live on rocketsalsa.com/);
+});
+
+test("r88: only a design the builder made from this same site may go on it", () => {
+  assert.equal(designFits({ mode: "reimagine", sourceUrl: "https://www.rocketsalsa.com/about/", host: "rocketsalsa.com" }, "rocketsalsa.com"), true);
+  assert.equal(designFits({ mode: "reimagine", sourceUrl: "http://RocketSalsa.com" }, "www.rocketsalsa.com"), true);
+  assert.equal(designFits({ mode: "reimagine", sourceUrl: "https://cafe501.com/", host: "cafe501.com" }, "rocketsalsa.com"), false, "another business's look");
+  assert.equal(designFits({ mode: "create", sourceUrl: "", host: "rocketsalsa.com" }, "rocketsalsa.com"), false, "a brand-new site was not made from this one");
+  assert.equal(designFits({ mode: "reimagine", sourceUrl: "https://notrocketsalsa.com" }, "rocketsalsa.com"), false);
+  assert.equal(designFits({ mode: "reimagine", sourceUrl: "https://rocketsalsa.com" }, ""), false);
 });
