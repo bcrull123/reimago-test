@@ -180,6 +180,9 @@ export function HomePage() {
   const [looksNote, setLooksNote] = useState("");
   const [retryingId, setRetryingId] = useState("");
   const [facts, setFacts] = useState<SiteFacts | null>(null);
+  // r51: what the build screen shows drifting past. Set the moment the site is read (the looks' own `facts` is
+  // only set once they are built, which left the first build with nothing to show).
+  const [showFacts, setShowFacts] = useState<SiteFacts | null>(null);
   const [variation, setVariation] = useState(0);
   const [mailed, setMailed] = useState<string>("");
   const [leadSent, setLeadSent] = useState(false);
@@ -609,6 +612,7 @@ export function HomePage() {
         else if (read.canBuildFromNote) setRecovery({ kind: "unreadable" });
         return;
       }
+      setShowFacts(read.facts);
       const made = await makeLooks(read.facts, 0, signal);
       ok = true;
       setFacts(read.facts);
@@ -705,6 +709,7 @@ export function HomePage() {
       if (signal.aborted) return;
       const start = await previewFromBrief({ data: { brief: briefForFacts(brief, logoUrl, photosStored) }, signal });
       if (!start.ok) throw new Error(start.error);
+      setShowFacts(start.facts);
       const made = await makeLooks(start.facts, 0, signal);
       ok = true;
       setFacts(start.facts);
@@ -856,7 +861,7 @@ export function HomePage() {
           data-build-overlay
         >
           {/* r48: the site's own photos and words drift past while its looks are made (not while sending a choice). */}
-          {!choosingSend && stage !== "finish" ? <BuildShow facts={facts} /> : null}
+          {!choosingSend && stage !== "finish" ? <BuildShow facts={showFacts ?? facts} /> : null}
           <div className="relative flex flex-col items-center rounded-3xl px-8 py-6" data-build-panel>
             {/* Round 10: a segmented ring that fills by elapsed / the server's average for this kind of render. */}
             <ProgressRing start={run?.start ?? Date.now()} averageMs={run?.avg ?? (choosingSend || stage === "finish" ? 60_000 : 95_000)} />

@@ -128,7 +128,7 @@ function Thumb({ look, mini = false }: { look: LookInfo; mini?: boolean }) {
  * "What would you change?": a box in EACH card. What's typed there edits only that card (its id, index and
  * style name go to the server explicitly, so no name matching); the other cards stay exactly as they are.
  */
-export function CardEditBox({ look, disabled, working, onSubmit, where = "card" }: { look: LookInfo; disabled: boolean; working: boolean; onSubmit: (text: string) => void; where?: "card" | "preview" }) {
+export function CardEditBox({ look, disabled, working, onSubmit, where = "card", waiting = false }: { look: LookInfo; disabled: boolean; working: boolean; onSubmit: (text: string) => void; where?: "card" | "preview"; /** r51: the page is still being designed; a change now would land on the draft behind it. */ waiting?: boolean }) {
   const [text, setText] = useState("");
   useEffect(() => setText(""), [look.id]);
   const inputId = `${where}-edit-${look.id}`;
@@ -149,7 +149,7 @@ export function CardEditBox({ look, disabled, working, onSubmit, where = "card" 
     >
       <label htmlFor={inputId} className="block text-base font-bold text-ink">
         What would you change?
-        <span className="ml-1 text-xs font-normal text-muted">({look.name} only)</span>
+        <span className="ml-1 text-xs font-normal text-muted">({waiting ? "ready as soon as this design is finished" : `${look.name} only`})</span>
       </label>
       <div className="mt-2 flex flex-col gap-2 min-[420px]:flex-row">
         <input
@@ -334,7 +334,7 @@ export function LooksPicker({
                     Round 19a: stays in EVERY card after a look is chosen too (Bob: the request belongs to its own look,
                     not one shared box under all three). A change made after sending is saved with the next pick. */}
                 {onEditCard ? (
-                  <CardEditBox look={look} disabled={refining || busy || roundsLeft <= 0} working={editingId === look.id} onSubmit={(text) => onEditCard(look, text)} />
+                  <CardEditBox look={look} disabled={refining || busy || roundsLeft <= 0 || Boolean(look.pending)} waiting={Boolean(look.pending)} working={editingId === look.id} onSubmit={(text) => onEditCard(look, text)} />
                 ) : null}
                 <p className="text-xs text-muted">
                   {look.fonts.heading} / {look.fonts.body}

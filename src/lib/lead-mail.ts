@@ -15,6 +15,8 @@ export type LeadMailInput = {
   lookName: string;
   previewUrl: string;
   pictureUrl?: string;
+  /** r51: the picture travels inside the message under this id (mail programs block pictures loaded from a link). */
+  pictureCid?: string;
   changeRequests?: string[];
 };
 
@@ -74,10 +76,12 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
   const picture = httpsOnly(input.pictureUrl);
   const sign = [input.brandName, input.tagline ?? ""].filter(Boolean);
   const next = "Want something changed, or ready to make it live? Just reply to this email and tell us. A person reads every reply.";
+  const shown = preview.replace(/^https:\/\//, "");
   const text = [
+    preview ? `See your new site at:\n${preview}` : "",
+    "",
     greeting,
     "",
-    preview ? `See your new site:\n${preview}` : "",
     picture ? `\nA picture of the homepage:\n${picture}` : "",
     "",
     next,
@@ -90,9 +94,12 @@ export function buildLeadMail(input: LeadMailInput, greeting: string): { subject
   const paras = greeting.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   const html = [
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#111111;max-width:560px">`,
+    // r51 (Bob: "it didn't show the site or an obvious link"): the address in plain sight first, then the words,
+    // then the picture of the homepage inside the message itself.
+    preview ? `<p style="margin:0 0 16px;font-size:17px">See your new site at:<br><a href="${esc(preview)}" style="color:#0b57d0;font-weight:bold">${esc(shown)}</a></p>` : "",
     paras,
     preview ? `<p style="margin:22px 0"><a href="${esc(preview)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">See your new site</a></p>` : "",
-    picture && preview ? `<p style="margin:0 0 18px"><a href="${esc(preview)}"><img src="${esc(picture)}" alt="Your new homepage" width="560" style="max-width:100%;height:auto;border:1px solid #dddddd;border-radius:8px"></a></p>` : "",
+    preview && (input.pictureCid || picture) ? `<p style="margin:0 0 18px"><a href="${esc(preview)}"><img src="${input.pictureCid ? `cid:${esc(input.pictureCid)}` : esc(picture)}" alt="Your new homepage" width="560" style="display:block;max-width:100%;height:auto;border:1px solid #dddddd;border-radius:8px"></a></p>` : "",
     `<p style="margin:0 0 14px">${esc(next)}</p>`,
     `<p style="margin:18px 0 0"><strong>${esc(input.brandName)}</strong>${input.tagline ? `<br><span style="color:#555555">${esc(input.tagline)}</span>` : ""}</p>`,
     `</div>`,

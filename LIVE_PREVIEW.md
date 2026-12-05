@@ -1448,3 +1448,13 @@ Bob (4 Dec) asked whether bob.me's database is backed up to Neon like ONEsite's.
 - **`engine-secrets`** asks an eighth question: the off-site backup database address. Setting it also switches on the control panel's existing "Mirror to backup database" button (BACKUP.md).
 - **`engine-deploy`** installs the backup script and its cron entry.
 - No change to the app.
+
+### Round 51: what Bob's first full test on bob.me showed
+
+Bob (4 Dec) ran cafe501.com on r50, asked for a change on Claude's card, chose it, and sent screenshots: no photos drifting in the first build; the change "didn't change anything"; the email "didn't show the site or an obvious link"; and the site behind the link was "much worse than the card". The server log explains all four.
+
+- **Why the chosen site was worse.** He typed the change 62 seconds into the build, while Claude's card was still showing its stand-in draft (Claude's page took 84 s). The change was applied to the draft, the edited draft replaced the card, Claude's real page finished a few seconds later for a card that was no longer on screen, and "Choose this look" then built the draft (library layout, tinted photo, Grok copy that used the look's name: "Crispy coyote sandwiches"). Fixes: a card's "What would you change?" box is switched off until its design is finished, and the server refuses a change to a Claude look whose page is not written yet, with a plain message. Once the page exists, a change goes to Claude, which edits its own page in place (that path was already there).
+- **Build show in the first build.** The browser kept the site's facts only after the looks were made, so the first build had nothing to show. They are kept the moment the site is read.
+- **Email.** The address of the new site is now the first line, written out as a link, above the words and the button. The homepage picture travels inside the message (Resend inline attachment, `cid:homepage`), so Outlook shows it without "images are blocked"; if Resend refuses a message with a picture inside, the same email is sent once more with the picture as a link.
+- Known and not fixed here: the stand-in draft's copy can use the look's name as if it were about the business. It is only reachable if Claude's page fails and the card falls back.
+- Tests: lead-mail test extended. Main group 619 pass; `tsc` still 21 old errors. Not tested with a real send or a real build from this machine.

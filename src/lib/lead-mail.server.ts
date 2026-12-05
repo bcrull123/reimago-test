@@ -44,7 +44,7 @@ async function greeting(input: LeadMailInput): Promise<{ text: string; by: "ai" 
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function sendOwnLeadMail(args: { to: string; fields: Record<string, string>; mode: "reimagine" | "new_site"; lookName: string; previewUrl: string; pictureUrl: string; changeRequests: string[] }): Promise<{ customer: string; owner: string; ok: boolean }> {
+export async function sendOwnLeadMail(args: { to: string; lookId?: string; fields: Record<string, string>; mode: "reimagine" | "new_site"; lookName: string; previewUrl: string; pictureUrl: string; changeRequests: string[] }): Promise<{ customer: string; owner: string; ok: boolean }> {
   const { siteBrand } = await import("./site-brand.server.ts");
   const brand = await siteBrand();
   const { resendProvider, resendFrom } = await import("./portal/mail.ts");
@@ -60,10 +60,30 @@ export async function sendOwnLeadMail(args: { to: string; fields: Record<string,
     changeRequests: args.changeRequests,
   };
   const hello = await greeting(input);
-  const mail = buildLeadMail(input, hello.text);
-  const sent = await resendProvider.send({ to: args.to, subject: mail.subject, text: mail.text, html: mail.html, fromName: brand.name, replyTo });
+  // r51: the homepage picture goes inside the message, so it shows without "images are blocked". If the mail
+  // service refuses a message with a picture inside, the same email is sent once more with the picture as a link.
+  let picture: { type: string; bytes: Buffer } | undefined;
+  if (args.lookId) picture = await (await import("./pages.server.ts")).readImage(args.lookId, "capture").catch(() => undefined);
+  const fits = picture && picture.bytes.length > 2000 && picture.bytes.length < 6_000_000 && /^image\/(png|jpeg|webp)$/.test(picture.type);
+  const ext = picture?.type === "image/jpeg" ? "jpg" : picture?.type === "image/webp" ? "webp" : "png";
+  let mail = buildLeadMail(fits ? { ...input, pictureCid: "homepage" } : input, hello.text);
+  let sent = await resendProvider.send({
+    to: args.to,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    fromName: brand.name,
+    replyTo,
+    ...(fits ? { inline: [{ filename: `your-new-homepage.${ext}`, contentBase64: picture!.bytes.toString("base64"), contentId: "homepage" }] } : {}),
+  });
+  let pictureHow = fits ? "inside the message" : input.pictureUrl ? "as a link" : "none";
+  if (!sent.ok && fits) {
+    mail = buildLeadMail(input, hello.text);
+    sent = await resendProvider.send({ to: args.to, subject: mail.subject, text: mail.text, html: mail.html, fromName: brand.name, replyTo });
+    pictureHow = "as a link (the first try with the picture inside was refused)";
+  }
   const customer = sent.ok ? `sent (own mail, ${hello.by} greeting)` : "failed (own mail)";
-  console.info(`[lead-mail] customer email: ${sent.ok ? "sent" : "FAILED"} · greeting by ${hello.by} · picture ${input.pictureUrl ? "yes" : "no"}`);
+  console.info(`[lead-mail] customer email: ${sent.ok ? "sent" : "FAILED"} · greeting by ${hello.by} · picture ${pictureHow}`);
 
   let owner = "not set";
   let ownerTo = "";

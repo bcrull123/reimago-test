@@ -457,6 +457,12 @@ export const previewRefine = createServerFn({ method: "POST" })
       const target = sites.find((s) => s.id === edit.targetId)!;
       const lender = edit.borrow ? sites.find((s) => s.id === edit.borrow!.fromId) : undefined;
       const name = nameOf(edit.targetId)!;
+      // r51: Claude's card shows a stand-in draft until its from-scratch page is written. A change asked for in
+      // that minute used to be applied to the draft, which then replaced the card and could be chosen. Wait instead.
+      if (target.design?.directedBy === "Claude" && !target.custom && !target.design.custom?.failed) {
+        console.info(`[refine] “${name}” is still being designed from scratch; the change was not applied`);
+        return { ok: false, error: `${name} is still being designed. Give it a minute, then ask for the change again.` };
+      }
       // Round 14: a free-form note ("scarry", "show eyeballs") must never become a dead-end error.
       // If we can't read a concrete tweak, apply the text as a direction for all three looks.
       const { hasEditWork } = await import("./preview/look-edit");

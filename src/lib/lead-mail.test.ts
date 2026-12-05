@@ -8,7 +8,10 @@ describe("r48: the email a visitor gets for choosing a look", () => {
   it("carries the links in the fixed part, as text and as HTML", () => {
     const mail = buildLeadMail(base, plainGreeting(base));
     assert.equal(mail.subject, "Your new look for cafe501.com is ready");
-    assert.ok(mail.text.includes("See your new site:\nhttps://bob.me/made/abc123"));
+    assert.ok(mail.text.startsWith("See your new site at:\nhttps://bob.me/made/abc123"), "the address is the first thing in the email");
+    assert.ok(mail.html.includes(">bob.me/made/abc123</a>"), "and it is written out, not only behind a button");
+    const inside = buildLeadMail({ ...base, pictureCid: "homepage" }, plainGreeting(base));
+    assert.ok(inside.html.includes('<img src="cid:homepage"') && !inside.html.includes("img/capture"));
     assert.ok(mail.text.includes("https://bob.me/made/abc123/img/capture"));
     assert.ok(mail.text.includes("Just reply to this email"));
     assert.ok(mail.text.trimEnd().endsWith("bob.me\nYour web guy."));

@@ -5,7 +5,7 @@
  */
 import { env } from "@/lib/env.server";
 
-export type MailMessage = { to: string; subject: string; text: string; html?: string; /** Sent on behalf of a reseller: its name replaces ours as the sender's display name. */ fromName?: string; /** Where a reply should go (r48). */ replyTo?: string };
+export type MailMessage = { to: string; subject: string; text: string; html?: string; /** Sent on behalf of a reseller: its name replaces ours as the sender's display name. */ fromName?: string; /** Where a reply should go (r48). */ replyTo?: string; /** Pictures shown inside the message (r51): the HTML refers to one as cid:<contentId>. */ inline?: { filename: string; contentBase64: string; contentId: string }[] };
 export type MailResult = { ok: true; id?: string } | { ok: false; error: string; configured: boolean };
 
 export type MailProvider = { name: string; configured: boolean; send(msg: MailMessage): Promise<MailResult> };
@@ -43,7 +43,7 @@ export const resendProvider: MailProvider = {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: fromLine(msg.fromName), to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html, ...(msg.replyTo ? { reply_to: msg.replyTo } : {}) }),
+        body: JSON.stringify({ from: fromLine(msg.fromName), to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html, ...(msg.replyTo ? { reply_to: msg.replyTo } : {}), ...(msg.inline?.length ? { attachments: msg.inline.map((a) => ({ filename: a.filename, content: a.contentBase64, content_id: a.contentId })) } : {}) }),
       });
       if (!res.ok) return { ok: false, configured: true, error: "The sign-in email could not be sent. Try again shortly." };
       const body = (await res.json().catch(() => ({}))) as { id?: string };

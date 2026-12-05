@@ -108,7 +108,7 @@ export const submitLeadDelivery = createServerFn({ method: "POST" })
     // Reimago's Formcarry form nor FormSubmit. See lead-mail.server.ts.
     const ownMail = await import("./lead-mail.server");
     if (await ownMail.ownLeadMail()) {
-      const sent = await ownMail.sendOwnLeadMail({ to: data.email, fields, mode: data.mode, lookName: data.chosenLook, previewUrl, pictureUrl, changeRequests: data.changeRequests });
+      const sent = await ownMail.sendOwnLeadMail({ to: data.email, lookId: data.id, fields, mode: data.mode, lookName: data.chosenLook, previewUrl, pictureUrl, changeRequests: data.changeRequests });
       if (data.leadId) {
         try {
           const leads = await import("./leads.server");
