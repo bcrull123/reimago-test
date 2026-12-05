@@ -1,0 +1,161 @@
+/**
+ * Round 74 — the site builder in the customer portal, the half that talks to Claude (see claude-edit.ts).
+ * One planning call, then one call per page that changes (at most three), or one call for a whole new page.
+ * `say` reports each step in plain words so the customer watches it work.
+ */
+import { fileSha256 } from "./crypto.ts";
+import { acceptNewPage, applyEdits, editPrompt, MAX_PAGE_CHARS, MAX_PAGES_PER_REQUEST, newPagePath, newPagePrompt, pageIndex, pageLabel, planPrompt, relHref, type Edit, type Upload } from "./claude-edit.ts";
+import type { PortalFile } from "./types.ts";
+
+export type BuilderResult = { ok: true; files: PortalFile[]; summary: string; changed: string[]; previewPath: string } | { ok: false; error: string };
+
+const htmlFile = (path: string, html: string): PortalFile => {
+  const bytes = Buffer.from(html, "utf8");
+  return { path, type: "text/html; charset=utf-8", bytes, sha256: fileSha256(bytes) };
+};
+
+export async function builderAvailable(): Promise<boolean> {
+  try {
+    return (await import("@/lib/ai-provider.server")).claudeAvailable();
+  } catch {
+    return false;
+  }
+}
+
+export async function claudeEdit(opts: { files: PortalFile[]; wish: string; uploads: Upload[]; say: (text: string) => Promise<void> }): Promise<BuilderResult> {
+  const ai = await import("@/lib/ai-provider.server");
+  const ask = async <T>(prompt: { system: string; user: string }, maxTokens: number, timeoutMs: number): Promise<T> =>
+    ai.chatJson<T>({ provider: "claude", model: ai.claudeModel(), messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }], maxTokens, temperature: 0.2, timeoutMs, retry: false });
+
+  const files = new Map(opts.files.map((f) => [f.path, f]));
+  const text = (path: string) => files.get(path)?.bytes.toString("utf8") ?? "";
+  const pages = pageIndex(opts.files);
+  if (!pages.length) return { ok: false, error: "This site has no pages to change yet." };
+
+  await opts.say(`Reading your site (${pages.length} page${pages.length === 1 ? "" : "s"})`);
+  let plan: { summary?: string; pages?: unknown; new_page?: { name?: unknown; like?: unknown } | null; cannot?: unknown };
+  try {
+    plan = await ask(planPrompt(opts.wish, pages, opts.uploads), 700, 40_000);
+  } catch (error) {
+    console.info(`[builder] plan failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+    return { ok: false, error: "I could not start on that just now. Please try again in a minute." };
+  }
+  if (typeof plan.cannot === "string" && plan.cannot.trim() && !(Array.isArray(plan.pages) && plan.pages.length) && !plan.new_page) {
+    return { ok: false, error: plan.cannot.trim().slice(0, 300) };
+  }
+  const known = new Set(pages.map((p) => p.path));
+  const targets = (Array.isArray(plan.pages) ? plan.pages : []).map(String).filter((p) => known.has(p)).slice(0, MAX_PAGES_PER_REQUEST);
+  const summary = String(plan.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
+  if (summary) await opts.say(summary);
+
+  const changed = new Set<string>();
+  const notes: string[] = [];
+  let previewPath = "";
+
+  // A whole new page, modelled on an existing one, with a link added to every page's menu bar.
+  const wanted = plan.new_page && typeof plan.new_page === "object" ? plan.new_page : null;
+  if (wanted) {
+    const name = String(wanted.name ?? "").trim().slice(0, 40);
+    const path = newPagePath(name, [...known]);
+    const like = known.has(String(wanted.like)) ? String(wanted.like) : "index.html";
+    if (path && text(like)) {
+      await opts.say(`Writing a new page: ${name}`);
+      try {
+        const made = await ask<{ html?: string; nav_label?: string; note?: string }>(newPagePrompt(opts.wish, name, path, { path: like, html: text(like).slice(0, MAX_PAGE_CHARS) }, opts.uploads), 12_000, 150_000);
+        const ok = acceptNewPage(String(made.html ?? ""), text(like));
+        if (ok.ok) {
+          files.set(path, htmlFile(path, ok.html));
+          changed.add(path);
+          previewPath = path;
+          if (made.note) notes.push(String(made.note).slice(0, 200));
+          if (!targets.length) targets.push("index.html");
+        } else {
+          console.info(`[builder] new page refused: ${ok.why}`);
+          notes.push(`I could not add the ${name} page (${ok.why}).`);
+        }
+      } catch (error) {
+        console.info(`[builder] new page failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+        notes.push(`I could not write the ${name} page this time.`);
+      }
+    }
+  }
+
+  const newPage = [...changed][0];
+  for (const path of targets) {
+    const before = text(path);
+    if (!before) continue;
+    if (before.length > MAX_PAGE_CHARS) {
+      notes.push(`The ${pageLabel(path)} page is too large for me to change safely.`);
+      continue;
+    }
+    await opts.say(`Changing the ${pageLabel(path)} page`);
+    const extra = newPage ? `A new page was just added at ${newPage}. From this page its address is "${relHref(path, newPage.replace(/index\.html$/, ""))}". Add a link to it in the menu bar with an all_pages edit, next to the other links and in the same style.` : undefined;
+    let answer: { edits?: Edit[]; note?: string };
+    try {
+      answer = await ask(editPrompt(opts.wish, { path, html: before }, opts.uploads, extra), 6000, 120_000);
+    } catch (error) {
+      console.info(`[builder] edit of ${path} failed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+      notes.push(`I could not change the ${pageLabel(path)} page this time.`);
+      continue;
+    }
+    let edits = Array.isArray(answer.edits) ? answer.edits.slice(0, 40) : [];
+    let result = applyEdits(before, edits);
+    // One more try for pieces Claude did not copy exactly: it is told which ones and shown the page again.
+    if (!result.refused && result.failed.length) {
+      await opts.say(`Checking the ${pageLabel(path)} page`);
+      try {
+        const again = await ask<{ edits?: Edit[] }>(
+          editPrompt(opts.wish, { path, html: result.html }, opts.uploads, `Some of your earlier edits were applied. These were NOT, because their "find" text is not in the page exactly once. Copy the text exactly from the page below and return only the edits still needed:\n${result.failed.map((f) => `- ${f.find.slice(0, 160)}`).join("\n")}`),
+          6000,
+          120_000,
+        );
+        const retry = applyEdits(result.html, Array.isArray(again.edits) ? again.edits.slice(0, 40) : []);
+        if (!retry.refused && retry.applied) {
+          edits = [...edits, ...(again.edits ?? [])];
+          result = { html: retry.html, applied: result.applied + retry.applied, failed: retry.failed };
+        }
+      } catch {
+        /* keep what was applied */
+      }
+    }
+    if (result.refused) {
+      console.info(`[builder] ${path}: refused, it tried to add ${result.refused}`);
+      notes.push(`I left the ${pageLabel(path)} page alone: the change would have added ${result.refused}, which is not allowed on your site.`);
+      continue;
+    }
+    if (!result.applied) continue;
+    files.set(path, htmlFile(path, result.html));
+    changed.add(path);
+    if (!previewPath) previewPath = path;
+    if (answer.note) notes.push(String(answer.note).replace(/\s+/g, " ").slice(0, 200));
+    // Menu bar and footer edits are repeated on every other page where the same piece appears.
+    const shared = edits.filter((e) => e?.all_pages === true && typeof e.find === "string" && e.find);
+    if (shared.length) {
+      for (const other of pages.map((p) => p.path).concat(newPage ? [newPage] : [])) {
+        if (other === path) continue;
+        const html = text(other);
+        const depth = (p: string) => p.split("/").length - 1;
+        if (!html || depth(other) !== depth(path)) continue;
+        const r = applyEdits(html, shared);
+        if (r.applied && !r.refused) {
+          files.set(other, htmlFile(other, r.html));
+          changed.add(other);
+        }
+      }
+    }
+  }
+
+  // Uploaded files are part of the result only when a page now uses them.
+  const all = [...files.values()];
+  const used = opts.uploads.filter((u) => all.some((f) => /\.html?$/i.test(f.path) && f.bytes.toString("utf8").includes(u.path)));
+  const kept = all.filter((f) => !opts.uploads.some((u) => u.path === f.path) || used.some((u) => u.path === f.path));
+  for (const u of used) changed.add(u.path);
+
+  if (![...changed].some((p) => /\.html?$/i.test(p))) {
+    return { ok: false, error: notes[0] || "I could not find a safe way to make that change. Try saying it another way, or name the page it is on." };
+  }
+  await opts.say("Checking the result");
+  const done = [summary, ...notes.filter((n) => n && n !== summary)].filter(Boolean).join(" ").slice(0, 500) || "Your change is ready to review.";
+  console.info(`[builder] done: ${changed.size} file${changed.size === 1 ? "" : "s"} changed, ${used.length} upload${used.length === 1 ? "" : "s"} used`);
+  return { ok: true, files: kept, summary: done, changed: [...changed], previewPath: previewPath || "index.html" };
+}

@@ -49,7 +49,7 @@ await page.locator("[data-portal-nav-aside] [data-portal-nav-account]").click();
 await page.locator("[data-portal-account]").waitFor({ timeout: 15_000 });
 await shotPair("portal-account");
 
-await page.locator("[data-portal-nav-aside] [data-portal-nav-dns]").click();
+await page.locator("[data-portal-nav-aside] [data-portal-nav-account]").click();
 await page.locator("[data-portal-dns-modal]").waitFor({ timeout: 15_000 });
 await shotPair("portal-dns-modal");
 

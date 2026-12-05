@@ -359,6 +359,21 @@ export async function syncBuiltSites(emailInput: string, owner = "house"): Promi
   if (portal.portalStoreProblem()) return 0;
   const account = await portal.getAccountByEmail(email, owner);
   if (!account) return 0;
+  // Sites listed before r73 had no host; one that is live on this server becomes a site the portal can publish to.
+  try {
+    const mine = await portal.getCustomerByEmail(email, owner);
+    const hostingNow = await import("../hosting/hosted.server.ts");
+    for (const s of mine?.sites ?? []) {
+      if (!s.host && s.live_domain && (await hostingNow.isHosted(s.live_domain))) await portal.updateSite(s.id, ownSite(s.made_site_id, s.live_domain), OWN_CIPHER);
+    }
+  } catch {
+    /* left as it was */
+  }
+  // SAFETY (r74): nothing more is attached by email alone. A login can be made for any address without proving
+  // the inbox is theirs (the portal's own "create account", or a checkout), so listing every site built under an
+  // email would hand those sites to whoever registered that email first. Until an email is confirmed by a link
+  // sent to it, a site reaches a control panel only through its own order. PORTAL_ATTACH_BY_EMAIL=1 is for tests.
+  if (process.env.PORTAL_ATTACH_BY_EMAIL !== "1") return 0;
   const sql = await db();
   const leads = (await sql.query("select picks from leads where lower(email) = $1 order by created_at desc limit 50", [email]).catch(() => [])) as { picks: unknown }[];
   const looks = [...new Set(leads.flatMap((l) => parse<{ look_id?: string }[]>(l.picks, []).map((p) => String(p.look_id ?? ""))).filter((id) => /^[a-f0-9]{16}$/.test(id)))];

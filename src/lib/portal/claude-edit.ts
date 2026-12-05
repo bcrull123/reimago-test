@@ -1,0 +1,144 @@
+/**
+ * Round 74 — the site builder in the customer portal, the pure half (no network).
+ *
+ * Bob (5 Dec 2026): "When they pick a site make the site builder much better. Use the Claude API calls."
+ * The customer says what they want in plain words, optionally with files. Claude answers with small, exact
+ * find-and-replace edits per page (cheap, and nothing it was not asked to touch can change), or with one whole
+ * new page. Everything Claude returns passes the checks here before a file is changed.
+ */
+import type { PortalFile } from "./types.ts";
+
+export type Edit = { find: string; replace: string; all_pages?: boolean };
+export type PageInfo = { path: string; title: string; chars: number };
+export type Upload = { path: string; name: string; kind: "image" | "pdf" };
+
+export const MAX_PAGES_PER_REQUEST = 3;
+export const MAX_PAGE_CHARS = 90_000;
+
+const isHtml = (p: string) => /\.html?$/i.test(p);
+
+export function pageIndex(files: PortalFile[]): PageInfo[] {
+  return files
+    .filter((f) => isHtml(f.path))
+    .map((f) => {
+      const html = f.bytes.toString("utf8");
+      const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 90);
+      return { path: f.path, title, chars: html.length };
+    })
+    .sort((a, b) => (a.path === "index.html" ? -1 : b.path === "index.html" ? 1 : a.path.localeCompare(b.path)));
+}
+
+/** The address of a site file as written inside `fromPage` ("about/index.html" → "../media/uploads/a.jpg"). */
+export function relHref(fromPage: string, target: string): string {
+  const depth = fromPage.split("/").length - 1;
+  return `${"../".repeat(depth)}${target}`;
+}
+
+/** A page's own name for people: "Home", "About", "Menu / Lunch". */
+export function pageLabel(path: string): string {
+  if (path === "index.html") return "Home";
+  const parts = path.replace(/\/?index\.html?$/i, "").replace(/\.html?$/i, "").split("/").filter(Boolean);
+  return parts.map((p) => p.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())).join(" / ") || "Home";
+}
+
+/** A safe file name for something a customer uploaded. */
+export function uploadName(name: string, ext: string): string {
+  const base = name.replace(/\.[a-z0-9]{1,5}$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "file";
+  return `${base}.${ext}`;
+}
+
+/**
+ * Is anything in `after` that was not in `before` something we never let a request add: a script, an inline
+ * event handler, a frame, a form posting elsewhere, a javascript: link, or a file loaded from another site
+ * (pictures the customer uploaded are local, so nothing new needs to come from elsewhere).
+ */
+export function unsafeAddition(before: string, after: string): string | undefined {
+  const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
+  const checks: [RegExp, string][] = [
+    [/<script\b/gi, "a script"],
+    [/\son[a-z]+\s*=/gi, "an inline event handler"],
+    [/<i?frame\b|<object\b|<embed\b/gi, "an embedded frame"],
+    [/javascript:/gi, "a javascript: link"],
+    [/<form\b[^>]*\baction\s*=\s*["']?https?:/gi, "a form that posts to another site"],
+    [/<meta\b[^>]*http-equiv\s*=\s*["']?refresh/gi, "a redirect"],
+    [/<base\b/gi, "a base address"],
+  ];
+  for (const [re, what] of checks) if (count(after, re) > count(before, re)) return what;
+  const outside = (s: string) => new Set((s.match(/\b(?:src|srcset|poster)\s*=\s*["']\s*(?:https?:)?\/\/[^"'\s>]+/gi) ?? []).map((m) => m.replace(/^[^"']*["']\s*/, "").toLowerCase()));
+  const had = outside(before);
+  for (const url of outside(after)) if (!had.has(url)) return "a file loaded from another website";
+  return undefined;
+}
+
+export type ApplyResult = { html: string; applied: number; failed: Edit[]; refused?: string };
+
+/** Apply exact find-and-replace edits to one page. An edit whose text is not found exactly once is reported, not guessed at. */
+export function applyEdits(html: string, edits: Edit[]): ApplyResult {
+  let out = html;
+  let applied = 0;
+  const failed: Edit[] = [];
+  for (const e of edits) {
+    const find = typeof e?.find === "string" ? e.find : "";
+    const replace = typeof e?.replace === "string" ? e.replace : "";
+    if (!find || find === replace) continue;
+    const first = out.indexOf(find);
+    if (first < 0 || out.indexOf(find, first + find.length) >= 0) {
+      failed.push({ find, replace, all_pages: e.all_pages === true });
+      continue;
+    }
+    out = out.slice(0, first) + replace + out.slice(first + find.length);
+    applied += 1;
+  }
+  const refused = applied ? unsafeAddition(html, out) : undefined;
+  if (refused) return { html, applied: 0, failed, refused };
+  return { html: out, applied, failed };
+}
+
+/** A whole new page from Claude is kept only if it is a complete page and adds nothing unsafe compared with the page it was modelled on. */
+export function acceptNewPage(html: string, model: string): { ok: true; html: string } | { ok: false; why: string } {
+  const text = String(html ?? "").trim();
+  if (!/^<!doctype html/i.test(text) || !/<\/html>\s*$/i.test(text)) return { ok: false, why: "it was not a complete page" };
+  if (text.length < 400 || text.length > 200_000) return { ok: false, why: "it was the wrong size for a page" };
+  const bad = unsafeAddition(model, text);
+  if (bad) return { ok: false, why: `it tried to add ${bad}` };
+  return { ok: true, html: text };
+}
+
+/** Where a new page goes: "Lunch Menu" → "lunch-menu/index.html". Undefined when the name gives nothing usable or the page exists. */
+export function newPagePath(name: string, existing: string[]): string | undefined {
+  const slug = String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  if (!slug || ["index", "media", "img", "assets"].includes(slug)) return undefined;
+  const path = `${slug}/index.html`;
+  return existing.includes(path) ? undefined : path;
+}
+
+export const EDIT_RULES = [
+  "You change a small business's live website for its owner. The owner writes in plain words; you make exactly that change and nothing else.",
+  "Keep the site's design: reuse the classes, structure and tone already in the page. Do not restyle things you were not asked to change.",
+  "Never invent facts: no made-up prices, hours, addresses, phone numbers, reviews, awards or claims. If the owner did not give a fact, leave a neutral line or keep what is there.",
+  "Never add scripts, inline event handlers, frames, tracking, or anything loaded from another website. Pictures come only from the uploaded files you are told about, or pictures already in the page.",
+  "Write the way the site already writes. No emoji unless the site uses them.",
+].join("\n");
+
+export function planPrompt(wish: string, pages: PageInfo[], uploads: Upload[]): { system: string; user: string } {
+  return {
+    system: `${EDIT_RULES}\n\nFirst decide where the change goes. Answer ONLY with JSON: {"summary": "one short sentence, to the owner, of what you will do", "pages": ["path", ...] (the existing pages to edit, at most ${MAX_PAGES_PER_REQUEST}, most important first), "new_page": {"name": "Menu", "like": "path of the existing page to model it on"} or null, "cannot": "one sentence, only if the request cannot be done on a website like this, else omit"}. A change to the menu bar or footer is made on one page with all_pages edits, so list just the home page for it. If the request is unclear, pick the most likely meaning.`,
+    user: [`The owner's request:\n${wish}`, "", "Pages on the site:", ...pages.map((p) => `- ${p.path} — ${pageLabel(p.path)}${p.title ? ` ("${p.title}")` : ""}`), uploads.length ? `\nFiles the owner uploaded with this request:\n${uploads.map((u) => `- ${u.name} (${u.kind})`).join("\n")}` : ""].join("\n"),
+  };
+}
+
+export function editPrompt(wish: string, page: { path: string; html: string }, uploads: Upload[], extra?: string): { system: string; user: string } {
+  const files = uploads.map((u) => `- ${u.name} (${u.kind}): use the address "${relHref(page.path, u.path)}"`).join("\n");
+  return {
+    system: `${EDIT_RULES}\n\nYou are given one page's full HTML. Answer ONLY with JSON: {"edits": [{"find": "an exact piece of the page's HTML, copied character for character, long enough to appear only once", "replace": "what goes in its place", "all_pages": true only when the same piece (menu bar, footer) should change on every page}], "note": "one short sentence to the owner about what changed on this page"}. Keep each find as small as it can be while still unique. To add something, find the element next to it and replace it with itself plus the new HTML. If nothing on this page needs to change, return {"edits": [], "note": ""}.`,
+    user: [`The owner's request:\n${wish}`, files ? `\nUploaded files you may use on this page:\n${files}` : "", extra ? `\n${extra}` : "", `\nThe page (${page.path}):\n${page.html}`].join("\n"),
+  };
+}
+
+export function newPagePrompt(wish: string, name: string, path: string, model: { path: string; html: string }, uploads: Upload[]): { system: string; user: string } {
+  const files = uploads.map((u) => `- ${u.name} (${u.kind}): use the address "${relHref(path, u.path)}"`).join("\n");
+  return {
+    system: `${EDIT_RULES}\n\nYou write one new page for the site, modelled on an existing page: the same head, styles, menu bar and footer, with new main content for the new page. The new page will live at ${path}, one folder deep, so every link and file address must be written for that depth (the model page is at ${model.path}). Answer ONLY with JSON: {"html": "the complete page, starting with <!doctype html>", "nav_label": "the short word for the menu bar", "note": "one short sentence to the owner"}.`,
+    user: [`The owner's request:\n${wish}`, `\nThe new page is called: ${name}`, files ? `\nUploaded files you may use:\n${files}` : "", `\nThe page to model it on (${model.path}):\n${model.html}`].join("\n"),
+  };
+}

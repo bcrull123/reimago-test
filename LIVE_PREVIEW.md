@@ -1725,3 +1725,38 @@ under it and "a simple page for now".
 Known gaps: no "forgot my password" yet (the page says to reply to an email); a build-later customer's new site
 does not yet land on the name they bought; "in business in 5 minutes" is Bob's line, and today the first
 resellers are set up by hand.
+
+### Round 74: the site builder in the control panel, and several sites side by side
+
+Bob (5 Dec, before bed): "In the customer portal build a multi site navigation system if they buy more than one.
+Build a register a domain and hosting. When they pick a site make the site builder much better. Use the Claude
+API calls. Put in a box like this and get some feedback like you give me that you are working. Add drag files and
+a + that lets them upload files."
+
+- **The builder** (`portal/claude-edit.ts`, `claude-edit.server.ts`): the owner says what they want; Claude plans
+  where it goes (one call), then answers per page with exact find-and-replace edits (at most three pages), or
+  writes one whole new page modelled on an existing one and links it from every page's menu bar. Every answer is
+  checked before a file changes: an edit must match the page exactly once; nothing may add a script, an inline
+  handler, a frame, a redirect or a file loaded from another website; a new page must be a complete page. A page
+  Claude did not copy exactly gets one more try. Without Claude the old rule-based change is still used.
+- **The box** (`builder-box.tsx`): one message box. Type, press Enter or "Make this change". Drop files on it,
+  paste them, or press +: pictures (JPG, PNG, WebP, GIF) and PDFs, 8 at a time, 10 MB each. Pictures are
+  re-encoded and shrunk; files go to `media/uploads/` and are only kept when a page uses them.
+- **It says what it is doing.** The request is answered at once and worked on in the background (on our own
+  servers); each step is written to the request ("Reading your site", Claude's own one-line plan, "Changing the
+  Home page", "Writing a new page: Menu", "Checking the result") and the page shows them as they arrive, then
+  opens the result. Nothing is live until the owner presses Publish.
+- **Several sites**: the side menu lists every site on the account, so any of them is one click away from
+  anywhere, with "+ Register a domain and hosting" under the list. "Manage DNS" is off the menu (Bob got stuck in
+  it; the page had no way out).
+- A name bought with no site ("build later") can be worked on from its holding page: its files are read from
+  the server as the starting point.
+- **Safety fix (the r73 behaviour was live for about 25 minutes):** r73 listed every site built under an email in
+  that email's control panel. A login can be made for any address without proving the inbox is theirs, so that
+  would hand a person's sites to whoever registered their email first. It is switched off: a site reaches a
+  control panel only through its own order. Needed before it comes back: confirming an email by a link sent to it.
+- Older portal sites that are live on this server (made before r73) become sites the portal can publish to.
+
+Tested here against a stand-in for Claude and the registrar: two sites bought, one opened from the side menu, a
+change with a picture (steps shown, published, file on disk), then a new page (on disk, linked). Not yet run with
+the real Claude on bob.me.

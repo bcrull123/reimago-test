@@ -3,6 +3,7 @@ import { isReimagoLook } from "@/lib/site-brand";
 import { MarketingConsent, useConsentLabel } from "@/components/marketing-consent";
 import { AccountPage } from "@/components/portal-shell/account-page";
 import { DnsPage } from "@/components/portal-shell/dns-page";
+import { BuilderBox } from "@/components/portal/builder-box";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -76,6 +77,9 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
   const [regConfirm, setRegConfirm] = useState("");
   const [regConsent, setRegConsent] = useState(false);
   const [page, setPage] = useState<ShellPage>("sites");
+  /** r74: the change being made right now, with the steps reported so far; and the steps of the one just finished. */
+  const [working, setWorking] = useState<{ id: string; steps: string[] } | null>(null);
+  const [lastSteps, setLastSteps] = useState<string[]>([]);
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
   const [nextConfirm, setNextConfirm] = useState("");
@@ -233,25 +237,69 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     await load();
   }
 
-  async function submitChange(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
+  /**
+   * r74: send a change to the builder. The server answers at once and does the work in the background; this
+   * watches the request every two seconds and shows each step it reports, then opens the result to review.
+   */
+  async function sendChange(wish: string, files: File[]): Promise<boolean> {
     setError("");
+    setLastSteps([]);
     const form = new FormData();
-    form.set("text", text);
+    form.set("text", wish);
     if (siteId) form.set("site", siteId);
-    if (image) form.set("image", image);
-    const res = await call<{ error?: string; request?: Home["requests"][number]; summary?: string; previewId?: string }>("request", { method: "POST", form });
-    setBusy(false);
-    if (!res.ok) return setError(res.data.error ?? "Could not apply that change.");
-    setText("");
-    setImage(null);
-    await load();
-    if (res.data.request?.id) {
-      setOpenId(res.data.request.id);
-      setPreviewPage(res.data.request.preview_path || (res.data as { previewPath?: string }).previewPath || "index.html");
-      setView("preview");
+    for (const f of files) form.append("files", f);
+    setWorking({ id: "", steps: [files.length ? `Sending your request and ${files.length} file${files.length === 1 ? "" : "s"}` : "Sending your request"] });
+    const res = await call<{ error?: string; working?: boolean; request?: Home["requests"][number]; previewPath?: string }>("request", { method: "POST", form });
+    if (!res.ok || !res.data.request?.id) {
+      setWorking(null);
+      setError(res.data.error ?? "Could not start that change.");
+      return false;
     }
+    const id = res.data.request.id;
+    const open = async (path?: string) => {
+      await load();
+      setOpenId(id);
+      setPreviewPage(path || "index.html");
+      setView("preview");
+    };
+    if (!res.data.working) {
+      setWorking(null);
+      await open(res.data.request.preview_path || res.data.previewPath);
+      return true;
+    }
+    let steps = ["Sending your request", "Starting"];
+    setWorking({ id, steps });
+    const started = Date.now();
+    const tick = async () => {
+      const now = await call<Home>(siteId ? `me?site=${encodeURIComponent(siteId)}` : "me");
+      const req = now.ok ? (now.data.requests ?? []).find((r) => r.id === id) : undefined;
+      if (req?.status === "received" && req.summary && req.summary !== steps[steps.length - 1]) {
+        steps = [...steps, req.summary];
+        setWorking({ id, steps });
+      }
+      if (req && req.status === "preview") {
+        setLastSteps([...steps, "Ready for you to look at"]);
+        setWorking(null);
+        await open(req.preview_path);
+        return;
+      }
+      if (req && req.status === "failed") {
+        setLastSteps(steps);
+        setWorking(null);
+        setError(req.summary || "That change could not be made. Nothing on your site was changed.");
+        await load();
+        return;
+      }
+      if (Date.now() - started > 8 * 60_000) {
+        setLastSteps(steps);
+        setWorking(null);
+        setError("This is taking longer than it should. Check your requests below in a minute, or try again.");
+        return;
+      }
+      window.setTimeout(() => void tick(), 2000);
+    };
+    window.setTimeout(() => void tick(), 1500);
+    return true;
   }
 
   async function act(id: string, what: "approve" | "discard") {
@@ -442,7 +490,10 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                         {s.made_site_id ? (
                           <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
                         ) : (
-                          <a href="/" className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Build its site</a>
+                          <>
+                            <a href="/" className="rounded-md border border-border px-3 py-2 text-sm">Build a full site</a>
+                            <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this page</button>
+                          </>
                         )}
                       </span>
                     </div>
@@ -474,7 +525,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                 </p>
               ) : null}
               {(home.site?.live_domain || home.customer.live_domain) ? (
-                <a href={`https://${home.site?.live_domain || home.customer.live_domain}`} target="_blank" rel="noreferrer" data-portal-live className="mt-1 inline-block text-sm font-medium text-brand-hover underline">
+                <a href={`https://${home.site?.live_domain || home.customer.live_domain}`} target="_blank" rel="noreferrer" data-portal-live className="mt-1 inline-block text-sm font-medium text-ink underline">
                   https://{home.site?.live_domain || home.customer.live_domain}
                 </a>
               ) : null}
@@ -492,17 +543,13 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               ) : null}
             </div>
 
-            <form onSubmit={(e) => void submitChange(e)} className="mt-6 rounded-xl border border-border bg-surface p-5" data-portal-change>
-              <h2 className="font-display text-2xl text-ink">What would you like to change?</h2>
-              <textarea required maxLength={800} value={text} onChange={(e) => setText(e.target.value)} data-portal-change-text rows={4} className="mt-3 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm" placeholder="For example: change the hours on Saturday to 11–9, or swap the hero photo." />
-              <label className="mt-3 block text-sm text-muted">
-                Optional image
-                <input type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] ?? null)} data-portal-change-image className="mt-1 block w-full text-sm" />
-              </label>
-              <button type="submit" disabled={busy || !text.trim()} data-portal-change-submit className="mt-4 h-11 rounded-md bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-40">
-                {busy ? "Preparing a preview…" : "Preview this change"}
-              </button>
-            </form>
+            <BuilderBox
+              siteName={home.site?.live_domain || home.customer.live_domain || "your site"}
+              working={Boolean(working)}
+              steps={working?.steps ?? lastSteps}
+              disabled={busy}
+              onSend={sendChange}
+            />
 
             <section className="mt-8" data-portal-history>
               <h2 className="font-display text-2xl text-ink">Request history</h2>
@@ -611,11 +658,22 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           onPage={(next) => {
             setPage(next);
             setError("");
+            // "Your sites" in the menu always goes back to the list.
+            if (next === "sites" && sites.length && view !== "password") setView("picker");
             if (next !== "sites" && view === "password" && !home?.must_change_password) setView("home");
           }}
           onChangePassword={() => { setPage("sites"); setView("password"); setError(""); }}
           onSignOut={() => void signOut()}
           hideNav={Boolean(home?.must_change_password)}
+          sites={sites.map((s) => ({ id: s.id, label: s.live_domain || "Untitled site", built: Boolean(s.made_site_id) }))}
+          activeSite={view === "home" || view === "preview" ? siteId : ""}
+          onSite={(id) => {
+            const target = sites.find((s) => s.id === id);
+            setPage("sites");
+            setError("");
+            void load(id);
+            void target;
+          }}
         >
           {page === "account" && !forceSites ? <AccountPage call={call} onUnauthorized={() => void signOut()} /> : null}
           {page === "dns" && !forceSites ? <DnsPage call={call} onUnauthorized={() => void signOut()} /> : null}

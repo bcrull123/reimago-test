@@ -281,20 +281,26 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     const ctype = request.headers.get("content-type") || "";
     let text = "";
     let posted: Record<string, unknown> = {};
-    let image: { name: string; type: string; bytes: Buffer } | undefined;
+    const extraFiles: { name: string; type: string; bytes: Buffer }[] = [];
     if (ctype.includes("multipart/form-data")) {
       const form = await request.formData();
       text = String(form.get("text") ?? "");
       posted = { site: String(form.get("site") ?? form.get("site_id") ?? "") };
-      const file = form.get("image");
-      if (file && typeof file === "object" && "arrayBuffer" in file) {
-        const buf = Buffer.from(await (file as File).arrayBuffer());
-        if (buf.length > REQUEST_MAX_IMAGE_BYTES) return json({ error: "That image is too large (3.5 MB max)." }, 400);
-        if (buf.length) {
-          const prepared = prepareUploadedImage({ name: (file as File).name || "upload", type: (file as File).type || "", bytes: buf });
-          if (isPrepareFail(prepared)) return json({ error: prepared.error }, 400);
-          image = { name: prepared.name, type: prepared.type, bytes: prepared.bytes };
+      // r74: several files with one request (the + button and drag-and-drop): pictures and PDFs, 10 MB each.
+      // A picture is re-encoded and shrunk before it is kept; a PDF is kept as it is. Nothing else is accepted.
+      const picked = [...form.getAll("files"), form.get("image")].filter((f): f is File => Boolean(f) && typeof f === "object" && "arrayBuffer" in (f as object));
+      if (picked.length > 8) return json({ error: "Up to 8 files at a time, please." }, 400);
+      for (const file of picked) {
+        const buf = Buffer.from(await file.arrayBuffer());
+        if (!buf.length) continue;
+        if (buf.length > 10_000_000) return json({ error: `${file.name || "That file"} is too large (10 MB max).` }, 400);
+        if (buf.subarray(0, 5).toString("latin1") === "%PDF-") {
+          extraFiles.push({ name: (file.name || "document.pdf").slice(0, 80), type: "application/pdf", bytes: buf });
+          continue;
         }
+        const prepared = prepareUploadedImage({ name: file.name || "upload", type: file.type || "", bytes: buf });
+        if (isPrepareFail(prepared)) return json({ error: `${file.name || "That file"}: ${prepared.error}` }, 400);
+        extraFiles.push({ name: prepared.name, type: prepared.type, bytes: prepared.bytes });
       }
     } else {
       posted = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -311,8 +317,25 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     if (used_today >= (site.daily_limit || DEFAULT_DAILY_LIMIT)) return json({ error: "You have reached today's change limit. Try again tomorrow." }, 429);
     if (used_month >= (site.monthly_limit || DEFAULT_MONTHLY_LIMIT)) return json({ error: "You have reached this month's change limit." }, 429);
     const rec = await saveRequest(customer.id, wish, site.id);
-    if (image) await saveRequestImage(rec.id, image.name, image.type, image.bytes);
+    for (const f of extraFiles) await saveRequestImage(rec.id, f.name, f.type, f.bytes);
     await writeAudit(customer.id, "customer", "request", rec.id, "", site.id);
+    // r74: with the builder the work takes a minute or two, so the answer comes back at once and the page watches
+    // the request: each step is written to it as it happens. (On a host that stops work when the answer is sent,
+    // or without Claude, the work is done before answering, as before.)
+    const background = !process.env.VERCEL && !process.env.GROK_PROJECT_ID && (await (await import("./claude-edit.server.ts")).builderAvailable());
+    if (background) {
+      // (The storefront this request came through stays attached to the work: Node carries it along.)
+      void (async () => {
+        try {
+          const done = await applyChange(customer.id, rec.id, wish, site.id);
+          if (!done.ok) await updateRequest(rec.id, { status: "failed", summary: done.error });
+        } catch (error) {
+          console.error(`[builder] request ${rec.id} broke: ${error instanceof Error ? error.message.slice(0, 200) : "error"}`);
+          await updateRequest(rec.id, { status: "failed", summary: "Something went wrong on our side. Nothing on your site was changed. Please try again." }).catch(() => undefined);
+        }
+      })();
+      return json({ ok: true, working: true, request: { ...rec, summary: "Starting" } });
+    }
     const result = await applyChange(customer.id, rec.id, wish, site.id);
     if (!result.ok) {
       await updateRequest(rec.id, { status: "failed", summary: result.error });

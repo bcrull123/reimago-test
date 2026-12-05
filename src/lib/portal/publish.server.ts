@@ -140,6 +140,10 @@ export async function rollbackTo(opts: { customerId: string; versionId: string; 
   return publishVersion({ ...opts, onlyChanged: false });
 }
 
+/** r74: an imported file's type from its name, so a preview of it shows as a page and not as a download. */
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", ico: "image/x-icon", txt: "text/plain; charset=utf-8", xml: "application/xml", pdf: "application/pdf", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf" };
+const typeOf = (path: string) => TYPES[(/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase()] ?? "application/octet-stream";
+
 const IMPORT_MAX_FILES = 80;
 const IMPORT_MAX_BYTES = 8_000_000;
 const IMPORT_OK = /\.(html?|css|js|jpe?g|png|webp|gif|svg|ico|txt|xml|woff2?|ttf)$/i;
@@ -176,7 +180,7 @@ export async function importFromHost(customerId: string, fs?: RemoteFs, siteId?:
         if (!bytes) continue;
         if (total + bytes.length > IMPORT_MAX_BYTES) return;
         total += bytes.length;
-        files.push({ path, type: "application/octet-stream", bytes, sha256: (await import("./crypto.ts")).fileSha256(bytes) });
+        files.push({ path, type: typeOf(path), bytes, sha256: (await import("./crypto.ts")).fileSha256(bytes) });
         if (files.length >= IMPORT_MAX_FILES) return;
       }
     };

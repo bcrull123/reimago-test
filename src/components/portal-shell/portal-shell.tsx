@@ -2,11 +2,14 @@ import { useState, type ReactNode } from "react";
 
 export type ShellPage = "account" | "sites" | "dns";
 
+// r74 (Bob: "I clicked on manage DNS and got stuck. We don't need that yet"): the DNS page stays in the code but
+// is off the menu until it is finished.
 const ITEMS: { id: ShellPage; label: string; testId: string }[] = [
+  { id: "sites", label: "Your sites", testId: "data-portal-nav-sites" },
   { id: "account", label: "Account", testId: "data-portal-nav-account" },
-  { id: "sites", label: "Manage sites", testId: "data-portal-nav-sites" },
-  { id: "dns", label: "Manage DNS", testId: "data-portal-nav-dns" },
 ];
+
+export type ShellSite = { id: string; label: string; built: boolean };
 
 /**
  * Left navigation for the signed-in portal. On small screens it becomes a
@@ -20,8 +23,15 @@ export function PortalShell({
   onChangePassword,
   onSignOut,
   hideNav,
+  sites,
+  activeSite,
+  onSite,
   children,
 }: {
+  /** r74: every site on the account, so a customer with more than one can jump between them from anywhere. */
+  sites?: ShellSite[];
+  activeSite?: string;
+  onSite?: (id: string) => void;
   product: string;
   logoUrl?: string;
   page: ShellPage;
@@ -53,6 +63,29 @@ export function PortalShell({
           {item.label}
         </button>
       ))}
+      {sites?.length && !hideNav ? (
+        <div className="mt-3 border-t border-border pt-3" data-portal-nav-sitelist>
+          {sites.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              data-portal-nav-site={s.id}
+              aria-current={activeSite === s.id ? "page" : undefined}
+              onClick={() => {
+                onSite?.(s.id);
+                setOpen(false);
+              }}
+              className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${activeSite === s.id ? "bg-brand-wash font-semibold text-ink" : "text-fg hover:bg-surface"}`}
+              title={s.label}
+            >
+              {s.label}
+            </button>
+          ))}
+          <a href="/order" className="mt-2 block rounded-md border border-dashed border-border px-3 py-2 text-sm text-fg hover:bg-surface" data-portal-nav-register>
+            + Register a domain and hosting
+          </a>
+        </div>
+      ) : null}
     </nav>
   );
 

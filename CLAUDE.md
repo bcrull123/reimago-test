@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r73)
+## How the product works today (r74)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -228,6 +228,14 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   that purchases and AI work draw against, topped up like Claude's own billing, through Stripe or Authorize.net
   ("when we get there"); hosting $99 per site or per customer is undecided (Claude suggested per site).
   Tip given to Bob for test emails: plus-addresses (name+1@…) if his mail provider supports them.
+- **r74 (the portal's site builder):** in `/portal` a customer opens a site and tells the builder what to change
+  in a message box (text, drag-in or + files: pictures and PDFs). Claude plans, then edits pages by exact
+  find-and-replace or writes one new page (`src/lib/portal/claude-edit*.ts`); the box shows each step; nothing is
+  live until Publish. Side menu lists all the account's sites plus "Register a domain and hosting". Manage DNS is
+  hidden. **Rule learned:** never attach sites to a login by email alone; a login's email is not proven
+  (`syncBuiltSites` only upgrades hosts now). Next for accounts: confirm email by link, forgot-password.
+  Bob (5 Dec) allowed up to $5 of real Claude calls for Claude's own tests that night, and is signed in to
+  bob.me/portal in his Chrome for testing. Uploads: SVG is refused on purpose (it can carry scripts).
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

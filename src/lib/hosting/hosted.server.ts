@@ -26,7 +26,9 @@ export function useSqlForTests(sql: SqlLike | null): void {
   ready = null;
 }
 async function table() {
-  const sql = (testSql ?? (await (await import("../db.ts")).getSql())) as Awaited<ReturnType<typeof import("../db.ts").getSql>>;
+  // Under node's test runner (the portal's test store) the app's own database module cannot load; use that store.
+  const testStore = process.env.PORTAL_TEST_STORE === "pglite" && !process.env.DATABASE_URL && !process.env.GROK_PROJECT_ID && !process.env.VERCEL;
+  const sql = (testSql ?? (testStore ? await (await import("../portal/db.server.ts")).portalSql() : await (await import("../db.ts")).getSql())) as Awaited<ReturnType<typeof import("../db.ts").getSql>>;
   ready ??= (async () => {
     await sql.query(`create table if not exists hosted_sites (
       domain text primary key,

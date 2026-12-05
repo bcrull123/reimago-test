@@ -63,7 +63,16 @@ export async function ensureBaseline(customerId: string, siteId?: string): Promi
   if (!rec || rec.customer_id !== customerId) return { ok: false, error: "That site is not on this account." };
   const existing = await latestVersion(customerId, undefined, rec.id);
   if (existing) return { ok: true, versionId: existing.id };
-  if (!rec.made_site_id) return { ok: false, error: "This site has no made site to export yet. Link a made site id, or import files in a later round." };
+  if (!rec.made_site_id) {
+    // r74: a name bought with hosting and no site yet ("build later"). What is on it now (the holding page) is
+    // the starting point, so the owner can tell the builder what to make of it.
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    if (rec.host === OWN_HOST) {
+      const got = await (await import("./publish.server.ts")).importFromHost(customerId, undefined, rec.id);
+      if (got.ok) return { ok: true, versionId: got.versionId };
+    }
+    return { ok: false, error: "This site has no pages yet. Build a site for it first." };
+  }
   const site = await readSite(rec.made_site_id);
   if (!site) return { ok: false, error: "The linked made site could not be found. Check the id." };
   const files = await exportStaticSite(site, (name) => readImage(site.id, name));
@@ -97,6 +106,32 @@ export async function applyChange(customerId: string, requestId: string, text: s
   const prevFiles = (await filesToEdit(customerId, rec.id)) ?? (await loadFiles(base.versionId));
   if (!prevFiles.length) return { ok: false, error: "This site has no files to edit yet." };
   const images = await loadRequestImages(requestId);
+  // r74: the builder. With Claude available the change is planned and written by Claude (claude-edit.server.ts);
+  // otherwise the older rule-based change is used.
+  const builder = await import("./claude-edit.server.ts");
+  if (await builder.builderAvailable()) {
+    const { uploadName } = await import("./claude-edit.ts");
+    const taken = new Set(prevFiles.map((f) => f.path));
+    const uploads: { path: string; name: string; kind: "image" | "pdf" }[] = [];
+    const withUploads = [...prevFiles];
+    for (const img of images) {
+      const pdf = img.type === "application/pdf";
+      const ext = pdf ? "pdf" : img.type === "image/png" ? "png" : img.type === "image/webp" ? "webp" : img.type === "image/gif" ? "gif" : "jpg";
+      let path = `media/uploads/${uploadName(img.name, ext)}`;
+      for (let n = 2; taken.has(path) && n < 50; n += 1) path = `media/uploads/${uploadName(`${img.name.replace(/\.[a-z0-9]{1,5}$/i, "")}-${n}`, ext)}`;
+      taken.add(path);
+      withUploads.push({ path, type: img.type, bytes: img.bytes, sha256: (await import("./crypto.ts")).fileSha256(img.bytes) });
+      uploads.push({ path, name: img.name, kind: pdf ? "pdf" : "image" });
+    }
+    const say = async (text: string) => {
+      await updateRequest(requestId, { summary: text.slice(0, 300) }).catch(() => undefined);
+    };
+    const built = await builder.claudeEdit({ files: withUploads, wish, uploads, say });
+    if (!built.ok) return built;
+    const ver = await saveVersion(customerId, "preview", built.summary, built.files, undefined, rec.id);
+    await updateRequest(requestId, { status: "preview", summary: built.summary, preview_version_id: ver.id, preview_path: built.previewPath });
+    return { ok: true, summary: built.summary, previewId: ver.id, previewPath: built.previewPath, changed: built.changed };
+  }
   const result = applyFileChange({ files: prevFiles, wish, images });
   const ver = await saveVersion(customerId, "preview", result.summary, result.files, undefined, rec.id);
   await updateRequest(requestId, { status: "preview", summary: result.summary, preview_version_id: ver.id, preview_path: result.previewPath });
