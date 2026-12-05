@@ -323,6 +323,8 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   browser (the box reads "Saved. Only change it if your password changed", Bob's wording).
 - **r91 (pushed, NOT on bob.me: Bob said 5 Dec 5 pm "don't build until I test some more"; wait for his go):**
   the Edit FTP form closes when the sites list is shown again; carries the r90 password-box wording.
+  Also: the portal's Reimagine makes ONE design (`cards: 1`; Bob: "it would fit in the window better and cost
+  less"); the front page still makes two. Estimate guess $3.50 until a real run.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

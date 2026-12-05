@@ -363,7 +363,7 @@ export function HomePage() {
     stop();
     setStage("dream");
     // Earlier rounds' looks (the server reads them itself) so a new round comes back visibly different.
-    const planned = await previewDirections({ data: { facts: nextFacts, variation: nextVariation, previous: nextVariation ? seenIds.current.slice(-12) : [], current: nextVariation ? (looks ?? []).map((l) => l.id) : [] }, signal });
+    const planned = await previewDirections({ data: { cards: inPortal.current ? 1 : undefined, facts: nextFacts, variation: nextVariation, previous: nextVariation ? seenIds.current.slice(-12) : [], current: nextVariation ? (looks ?? []).map((l) => l.id) : [] }, signal });
     stop();
     if (!planned.ok) throw new Error(planned.error);
     planPages.current = planned.plan.pages.map((p) => String(p.title ?? "").trim()).filter(Boolean).slice(0, 8);

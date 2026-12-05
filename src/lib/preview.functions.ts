@@ -112,9 +112,11 @@ export const previewFromBrief = createServerFn({ method: "POST" })
 
 /** Step 2 — plan the pages and dream up three design directions (two AI calls in parallel). */
 export const previewDirections = createServerFn({ method: "POST" })
-  .validator((input: { facts?: unknown; variation?: number; previous?: unknown; current?: unknown }) => ({
+  .validator((input: { facts?: unknown; variation?: number; previous?: unknown; current?: unknown; cards?: unknown }) => ({
     facts: clampFacts(input?.facts),
     variation: variationOf(input?.variation),
+    // r92: the control panel's Reimagine asks for one design, not two.
+    cards: input?.cards === 1 ? (1 as const) : undefined,
     // Ids of the looks shown in earlier rounds of this session (oldest first); the server reads them itself.
     previous: (Array.isArray(input?.previous) ? input.previous : []).filter((x): x is string => typeof x === "string" && /^[a-f0-9]{16}$/.test(x)).slice(-12),
     // The looks on screen now (the round being replaced).
@@ -137,7 +139,7 @@ export const previewDirections = createServerFn({ method: "POST" })
         if (previous?.photoKeys.length || previous?.photoHashes.length) p.plan.avoidPhotos = { keys: previous.photoKeys, hashes: previous.photoHashes };
         return p;
       });
-      const looksP = directionsFor(data.facts, data.variation, { seed, previous });
+      const looksP = directionsFor(data.facts, data.variation, { seed, previous, cards: data.cards });
       // Round 16: Custom Design is off by default and, even when PREVIEW_CUSTOM_LOOK=1, is not assigned as a look.
       // Proactive photo search (Serper) starts as soon as the plan's imageQueries exist, alongside the looks.
       // It also waits for the looks' archetypes, so each look's photo can suit its mood (dark premium: night, …).

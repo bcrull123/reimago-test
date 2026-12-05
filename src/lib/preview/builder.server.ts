@@ -319,7 +319,7 @@ const ARCHETYPE_GUIDE = `Archetypes (each look must use a different one):
 export async function directionsFor(
   facts: SiteFacts,
   variation = 0,
-  opts: { seed?: number; previous?: PreviousRound } = {},
+  opts: { seed?: number; previous?: PreviousRound; /** r92: 1 = one design only (the control panel's Reimagine). */ cards?: 1 | 2 } = {},
 ): Promise<{ directions: DesignDirection[]; note?: string; mock: boolean }> {
   // Claude art-directs its own card (r34); asked alongside the main art director so the step takes no longer.
   // r54 (Bob, 4 Dec: "cut it down to two sites and make them better. Have Claude design them both."): Claude
@@ -327,7 +327,9 @@ export async function directionsFor(
   const claudePair: Promise<[DesignDirection | undefined, DesignDirection | undefined]> = claudeAvailable()
     ? (async () => {
         const first = await claudeDirection(facts, variation, opts.previous, { card: 1 }).catch(() => undefined);
-        const second = await claudeDirection(facts, variation, opts.previous, { card: 2, other: first }).catch(() => undefined);
+        // r92 (Bob, 5 Dec: "if we only did 1 reimagine when in the control panel it would fit in the window
+        // better and cost less"): the second designer is not asked when one design is wanted.
+        const second = opts.cards === 1 ? undefined : await claudeDirection(facts, variation, opts.previous, { card: 2, other: first }).catch(() => undefined);
         return [first, second] as [DesignDirection | undefined, DesignDirection | undefined];
       })()
     : Promise.resolve([undefined, undefined]);
@@ -359,6 +361,8 @@ export async function directionsFor(
     });
     for (const [i, d] of directions.entries()) if (d.directedBy === "Claude") console.info(`[looks] Claude directed card ${i + 1}: “${d.name}” ${d.archetype}/${d.heroStyle} ${d.palette.primary} on ${d.palette.background} · ${d.fonts.heading} / ${d.fonts.body}`);
   }
+  // r92: one design only: Claude's own when it came back, else the first of the template looks.
+  if (opts.cards === 1) directions = [directions.find((d) => d.directedBy === "Claude") ?? directions[0]!].filter(Boolean).map((d) => ({ ...d, id: "look-1" }));
   for (const line of diverse.log) console.info(`[diversity] ${line}`);
   console.info(`[looks] round${prev?.names.length ? " (regenerated)" : ""}: ${directions.map((d) => `“${d.name}” ${d.archetype}/${d.heroStyle}`).join(" · ")}${prev?.names.length ? ` · previous round: ${prev.names.map((n, i) => `“${n}” ${prev.archetypes[i] ?? ""}/${prev.heroStyles[i] ?? ""}`).join(" · ")}` : ""}`);
   console.info(`[stage] art-direction ${directions.length} looks: ${directions.map((d, i) => `“${d.name}” ${d.archetype}/${d.heroStyle ?? d.hero}${d.era ? ` era=${d.era}` : ""}`).join(" · ")}`);

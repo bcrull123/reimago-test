@@ -2095,3 +2095,9 @@ Bob: "If I click work on rocketsalsa and I clicked on Edit FTP earlier, the FTP 
 the site. If I refresh it goes away." The form's open state was kept for the whole visit. It now closes whenever
 the list of sites is shown again or another site is picked from the side menu, so it only opens when Edit FTP is
 pressed. Carries the r90 wording change ("Saved. Only change it if your password changed").
+
+Also in r91 (not released yet): **one design in the control panel.** Bob: "If we only did 1 reimagine when in the
+control panel it would fit in the window better and cost less." The portal's Reimagine asks the design builder
+for one design (`cards: 1`): the second designer is not called and one card is built. The front page still makes
+two. The first-guess estimate drops to $3.50 (about $1.05 of AI at the r36 measurement × 3); it becomes the real
+average after the first run.

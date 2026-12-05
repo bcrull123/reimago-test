@@ -176,9 +176,10 @@ export function checkGasPass(pass: string, now = Date.now()): { accountId: strin
 
 /**
  * What one run of the design builder costs a customer, in millis: the average of the runs so far on this install,
- * or a first guess until there has been one. (Guess: about $1.20 of AI at the r36 measurement, times 3, rounded.)
+ * or a first guess until there has been one. (Guess: about $1.05 of AI for one design at the r36 measurement
+ * ($0.27 to design, $0.76 to write the chosen pages), times 3, rounded up.)
  */
-export const DESIGN_GUESS_MILLIS = 4000;
+export const DESIGN_GUESS_MILLIS = 3500; // r92: one design, not two
 export async function designEstimate(): Promise<number> {
   try {
     const sql = await table();
