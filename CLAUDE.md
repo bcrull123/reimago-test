@@ -350,6 +350,11 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   practice card). Not enforced: nothing is switched off for not paying; renewals not built. Claude chose, Bob may
   overrule: domain-only as the fourth choice, and a downloaded site publishing straight to its server ("Publish to
   <site>"). `site-extras.tsx`, `hosting-plan*.ts`.
+  Also r94: the gas meter is a small gauge with **Fill Up** at the top of the side menu (above "Your sites");
+  the form, automatic fill-up and activity are in a popup (`tokens-bar.tsx`, shell prop `top`).
+- **First REAL registration worked (Bob, 5 Dec about 6:25 pm, r93): skyburstvideo.com**, from his tester login
+  ("It is already working. Worked perfect"). So real registration, DNS and go-live have now been seen to pass
+  once. It is a real name on his Openprovider account, registered for a year.
 - **DNS, as told to Bob (5 Dec):** pointing a bought name is automatic (Openprovider zone with A records for the
   name and www to this server; Caddy serves `/srv/sites/<domain>/`). We do not run name servers: Openprovider's
   are used. Our own (ns1.bob.me) would be a separate project.

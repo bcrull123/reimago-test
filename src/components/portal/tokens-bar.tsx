@@ -25,7 +25,7 @@ function Gauge({ level, low }: { level: number; low: boolean }) {
   const cx = 60, cy = 58, r = 44;
   const at = (a: number, len: number) => `${(cx + Math.cos(a) * len).toFixed(1)} ${(cy - Math.sin(a) * len).toFixed(1)}`;
   return (
-    <svg viewBox="0 0 120 70" className="h-[4.4rem] w-[7.5rem] shrink-0" role="img" aria-label={`Tank ${Math.round(level * 100)} percent full`} data-tokens-gauge={Math.round(level * 100)}>
+    <svg viewBox="0 0 120 70" className="h-[3.3rem] w-[5.6rem] shrink-0" role="img" aria-label={`Tank ${Math.round(level * 100)} percent full`} data-tokens-gauge={Math.round(level * 100)}>
       <path d={`M ${at(Math.PI, r)} A ${r} ${r} 0 0 1 ${at(0, r)}`} fill="none" stroke="#141414" strokeWidth="9" strokeLinecap="round" />
       <path d={`M ${at(Math.PI, r)} A ${r} ${r} 0 0 1 ${at(Math.PI * 0.82, r)}`} fill="none" stroke="#d92d20" strokeWidth="9" strokeLinecap="round" />
       {[0.25, 0.5, 0.75].map((t) => <line key={t} x1={at(Math.PI * (1 - t), r - 7).split(" ")[0]} y1={at(Math.PI * (1 - t), r - 7).split(" ")[1]} x2={at(Math.PI * (1 - t), r + 4).split(" ")[0]} y2={at(Math.PI * (1 - t), r + 4).split(" ")[1]} stroke="#fff" strokeWidth="2" />)}
@@ -89,28 +89,34 @@ export function TokensBar({ tokens, onChanged, startOpen, logoUrl }: { tokens: T
     setBusy(false);
   }
 
+  const status = !tokens.verified ? `Confirm your email to get $${tokens.free} free.` : tokens.balance <= 0 ? "Empty. Fill up to keep building." : low ? "Running low." : auto.on ? `Fills up by $${auto.add} when under $${auto.below}.` : "Each change uses a little.";
+  // r94 (Bob: "put the gas meter above Your sites. Then a button that says Fill Up. That will do a pop up form and
+  // all the other things like auto top off can be there"): a small meter in the menu, everything else in a popup.
   return (
-    <div className={`mb-5 rounded-xl border px-4 py-3 ${low ? "border-2 border-ink bg-surface" : "border-border bg-surface"}`} data-tokens-bar>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Gauge level={level} low={low} />
-          <p className="text-sm text-fg">
-            <span className="block font-semibold text-ink">{tokens.name}</span>
-            <span className="block text-2xl font-bold leading-tight text-ink" data-tokens-balance>{money(tokens.balance)}</span>
-            <span className="block text-muted">
-              {!tokens.verified ? `Confirm your email to get $${tokens.free} free.` : tokens.balance <= 0 ? "Empty. Fill up to keep building." : low ? "Running low." : auto.on ? `Fills up by $${auto.add} when under $${auto.below}.` : "Each change you make uses a little."}
-              {done ? <span className="text-emerald-800"> {done}</span> : null}
-            </span>
-          </p>
-        </div>
-        <span className="flex items-center gap-4">
-          {tokens.recent?.length ? <button type="button" className="text-sm underline" onClick={() => setShowRecent((v) => !v)} data-tokens-history>{showRecent ? "Hide activity" : "Activity"}</button> : null}
-          <Pump logoUrl={logoUrl} />
-          <button type="button" className="h-11 rounded-full bg-[#141414] px-5 text-sm font-bold text-white" onClick={() => { setOpen((v) => !v); setError(""); }} data-tokens-add>Fill up</button>
+    <div className={`mb-3 rounded-xl border px-3 py-3 ${low ? "border-2 border-ink bg-surface" : "border-border bg-surface"}`} data-tokens-bar>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tokens.name}</p>
+      <div className="mt-1 flex items-center gap-2">
+        <Gauge level={level} low={low} />
+        <span className="min-w-0">
+          <span className="block text-xl font-bold leading-tight text-ink" data-tokens-balance>{money(tokens.balance)}</span>
         </span>
       </div>
+      <p className="mt-1 text-xs text-muted" data-tokens-status>{status}{done ? <span className="text-emerald-800"> {done}</span> : null}</p>
+      <button type="button" className="mt-2 h-10 w-full rounded-full bg-[#141414] text-sm font-bold" style={{ color: "#fff" }} onClick={() => { setOpen(true); setError(""); }} data-tokens-add>Fill Up</button>
       {open ? (
-        <form onSubmit={(e) => void add(e)} className="mt-3 border-t border-border pt-3" data-tokens-form>
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Fill up" data-tokens-popup onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <div className="w-full max-w-lg rounded-2xl border-2 border-ink bg-surface p-5 text-fg shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Pump logoUrl={logoUrl} />
+                <div>
+                  <h2 className="text-xl font-bold text-ink">Fill up</h2>
+                  <p className="text-sm text-muted">{tokens.name}: <strong className="text-ink">{money(tokens.balance)}</strong> in the tank. {status}</p>
+                </div>
+              </div>
+              <button type="button" className="text-sm underline" onClick={() => setOpen(false)} data-tokens-close>Close</button>
+            </div>
+        <form onSubmit={(e) => void add(e)} className="mt-4" data-tokens-form>
           {tokens.practice ? <p className="mb-3 rounded-md bg-amber-100 px-3 py-2 text-sm text-black">Practice mode: no money is taken. Use the test card.</p> : null}
           <div className="flex flex-wrap items-end gap-3">
             <label className="block text-sm font-medium text-ink">
@@ -126,7 +132,6 @@ export function TokensBar({ tokens, onChanged, startOpen, logoUrl }: { tokens: T
               <input value={card} onChange={(e) => setCard(e.target.value.replace(/\D+/g, "").slice(0, 16).replace(/(.{4})(?=.)/g, "$1 "))} inputMode="numeric" autoComplete="off" placeholder="1234 5678 4321 8765" required className="mt-1 h-10 w-full rounded-md border border-border bg-bg px-3 text-sm" data-tokens-card />
             </label>
             <button type="submit" disabled={busy || card.replace(/\D+/g, "").length < 12} className="h-10 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40" data-tokens-pay>{busy ? "Filling…" : `Fill up $${Number(amount) || 0}`}</button>
-            <button type="button" className="h-10 text-sm underline" onClick={() => setOpen(false)}>Cancel</button>
           </div>
           {error ? <p className="mt-2 text-sm text-red-700" role="alert" data-tokens-error>{error}</p> : null}
           <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-fg" data-tokens-autofill>
@@ -138,16 +143,23 @@ export function TokensBar({ tokens, onChanged, startOpen, logoUrl }: { tokens: T
             {tokens.practice ? <span className="text-xs text-muted">(practice money for now)</span> : null}
           </label>
         </form>
-      ) : null}
-      {showRecent && tokens.recent?.length ? (
-        <ul className="mt-3 space-y-1 border-t border-border pt-3 text-sm" data-tokens-recent>
-          {tokens.recent.map((r, i) => (
-            <li key={i} className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 truncate text-fg">{r.kind === "welcome" ? "Free to start" : r.kind === "deposit" ? r.note || "Deposit" : r.note || "Site change"}</span>
-              <span className={`shrink-0 font-medium ${r.millis < 0 ? "text-fg" : "text-emerald-800"}`}>{r.millis > 0 ? "+" : ""}{money(r.millis)}</span>
-            </li>
-          ))}
-        </ul>
+            {tokens.recent?.length ? (
+              <div className="mt-4 border-t border-border pt-3">
+                <button type="button" className="text-sm underline" onClick={() => setShowRecent((v) => !v)} data-tokens-history>{showRecent ? "Hide activity" : "Activity"}</button>
+                {showRecent ? (
+                  <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto text-sm" data-tokens-recent>
+                    {tokens.recent.map((r, i) => (
+                      <li key={i} className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-fg">{r.kind === "welcome" ? "Free to start" : r.kind === "deposit" ? r.note || "Deposit" : r.note || "Site change"}</span>
+                        <span className={`shrink-0 font-medium ${r.millis < 0 ? "text-fg" : "text-emerald-800"}`}>{r.millis > 0 ? "+" : ""}{money(r.millis)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </div>
   );

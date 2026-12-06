@@ -689,7 +689,6 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "empty" ? (
           <div className="mx-auto max-w-lg rounded-xl border border-border bg-surface p-6" data-portal-empty>
-            {home?.tokens ? <TokensBar logoUrl={brand.logoUrl} tokens={home.tokens} onChanged={() => void load()} /> : null}
             {confirmed && !confirmed.verified ? (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-ink bg-surface px-4 py-3" data-portal-confirm-banner>
                 <p className="text-sm text-fg"><strong>Confirm your email.</strong> Then every site you have built with {confirmed.email} shows up here.</p>
@@ -742,7 +741,6 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               </div>
             ) : null}
             {notice ? <p className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
-            {home?.tokens ? <TokensBar logoUrl={brand.logoUrl} tokens={home.tokens} onChanged={() => void load()} /> : null}
             <h1 className="font-display text-3xl text-ink">Your sites</h1>
             <p className="mt-2 text-sm text-muted">{home?.account?.email || home?.customer?.email ? `Signed in as ${home?.account?.email || home?.customer?.email}. ` : ""}Open a site to change it, or start something new.</p>
             <ul className="mt-5 space-y-2">
@@ -791,7 +789,6 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
 
         {view === "home" && home ? (
           <div data-portal-home>
-            {home.tokens ? <TokensBar logoUrl={brand.logoUrl} key={`${home.site?.id}-${home.tokens.balance <= 0}`} tokens={home.tokens} onChanged={() => void load(home.site?.id)} startOpen={home.tokens.verified && home.tokens.balance <= 0} /> : null}
             {(() => {
               // r94: a free design is asked, once, to start hosting and put the deposit in.
               const row = sites.find((x) => x.id === home.site?.id);
@@ -1032,6 +1029,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           onChangePassword={() => { setPage("sites"); setView("password"); setError(""); }}
           onSignOut={() => void signOut()}
           hideNav={Boolean(home?.must_change_password)}
+          top={home?.tokens ? <TokensBar logoUrl={brand.logoUrl} key={`${home.tokens.balance <= 0}`} tokens={home.tokens} onChanged={() => void load(view === "home" || view === "preview" ? siteId : "")} startOpen={view === "home" && home.tokens.verified && home.tokens.balance <= 0} /> : null}
           onConnect={() => { setPage("sites"); setError(""); setAddOpen(true); setView(sites.length ? "picker" : "empty"); window.setTimeout(() => document.querySelector("[data-portal-add-site]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80); }}
           sites={sites.map((s) => ({ id: s.id, label: s.live_domain || "Untitled site", built: Boolean(s.made_site_id) }))}
           activeSite={view === "home" || view === "preview" ? siteId : ""}

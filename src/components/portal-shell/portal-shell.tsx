@@ -27,8 +27,11 @@ export function PortalShell({
   activeSite,
   onSite,
   onConnect,
+  top,
   children,
 }: {
+  /** r94 (Bob: "put the gas meter above Your sites"): shown at the top of the menu, above its first entry. */
+  top?: ReactNode;
   /** r94: opens "Add a site" on the sites list (was r82's "Connect a site hosted elsewhere"). */
   onConnect?: () => void;
   /** r74: every site on the account, so a customer with more than one can jump between them from anywhere. */
@@ -53,6 +56,7 @@ export function PortalShell({
 
   const nav = (
     <nav data-portal-nav className="flex flex-col gap-1">
+      {top && !hideNav ? <div data-portal-nav-top>{top}</div> : null}
       {ITEMS.map((item) => (
         <button
           key={item.id}

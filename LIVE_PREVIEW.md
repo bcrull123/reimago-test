@@ -2186,7 +2186,12 @@ development."
 - Code: `components/portal/site-extras.tsx`, `lib/portal/hosting-plan*.ts` (+ tests), `removeSite`, `removedLooks`,
   `shelve`, `dropCopy`, `domainOnlyOf`, routes `sites/<id>/keep` and `sites/<id>/remove`.
 
-Checked here with stand-ins (0 real builds): Add a site and its four choices, a domain-only order ($23.96), Add
+- **Gas meter in the menu** (Bob: "put the gas meter above Your sites. Then a button that says Fill Up. That will
+  do a pop up form and all the other things like auto top off can be there"): a small gauge with the balance and
+  **Fill Up** sits at the top of the side menu on every screen; the amount, card, automatic fill-up and activity
+  are in a popup. The wide bar on the pages is gone. On a phone the meter is inside the Menu drawer.
+
+Checked here with stand-ins (0 real builds): the menu meter and a $50 fill-up in the popup, Add a site and its four choices, a domain-only order ($23.96), Add
 hosting on it ($20 of gas added), an order with hosting (gas added), removing a site. **Not seen in a browser:**
 Desktop / Phone, "Keep this site" on a free design, removing an outside site or a working copy.
 **Pushed, NOT on bob.me: Bob is testing; wait for his go.**
