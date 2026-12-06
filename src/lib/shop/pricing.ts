@@ -49,12 +49,18 @@ export function sellPrice(cost: number, markup: number): number {
   return cents(cost * Math.max(1, markup));
 }
 
-export type OrderMoney = { domainCost: number; domainPrice: number; hostingPrice: number; total: number };
+/**
+ * r94 (Bob, 5 Dec: "a domain only box they can check and a $99 hosting box… it should say includes $20 of gas for
+ * website development"): `hosting` false = the name alone. With hosting, `gas` dollars of builder tokens come
+ * inside the hosting price (not on top). Orders stored before r94 have neither field: they had hosting, no gas.
+ */
+export type OrderMoney = { domainCost: number; domainPrice: number; hostingPrice: number; total: number; hosting?: boolean; gas?: number };
 
-export function orderMoney(domainCost: number, prices: ShopPrices): OrderMoney {
+export function orderMoney(domainCost: number, prices: ShopPrices, hosting = true): OrderMoney {
   const domainPrice = sellPrice(domainCost, prices.domainMarkup);
-  const hostingPrice = cents(prices.hostingYear);
-  return { domainCost: cents(domainCost), domainPrice, hostingPrice, total: cents(domainPrice + hostingPrice) };
+  const hostingPrice = hosting ? cents(prices.hostingYear) : 0;
+  const gas = hosting ? cents(Math.min(prices.deposit, prices.hostingYear)) : 0;
+  return { domainCost: cents(domainCost), domainPrice, hostingPrice, total: cents(domainPrice + hostingPrice), hosting, gas };
 }
 
 export const dollars = (n: number) => `$${(Number.isFinite(n) ? n : 0).toFixed(2)}`;

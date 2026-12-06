@@ -16,7 +16,9 @@ describe("shop prices", () => {
   it("doubles a name and adds hosting", () => {
     assert.equal(sellPrice(8.225, 2), 16.45);
     assert.equal(sellPrice(0, 2), 0);
-    assert.deepEqual(orderMoney(9.5, DEFAULT_PRICES), { domainCost: 9.5, domainPrice: 19, hostingPrice: 99, total: 118 });
+    assert.deepEqual(orderMoney(9.5, DEFAULT_PRICES), { domainCost: 9.5, domainPrice: 19, hostingPrice: 99, total: 118, hosting: true, gas: 20 });
+    // r94: "Domain only" is the name alone; hosting includes the gas, it is not added on top.
+    assert.deepEqual(orderMoney(9.5, DEFAULT_PRICES, false), { domainCost: 9.5, domainPrice: 19, hostingPrice: 0, total: 19, hosting: false, gas: 0 });
     assert.equal(dollars(118), "$118.00");
   });
   it("charges AI work at three times its estimated cost, rounded up to a cent", () => {

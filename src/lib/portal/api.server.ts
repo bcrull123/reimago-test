@@ -75,7 +75,7 @@ async function tokenInfo(accountId: string) {
     if (verified) await tokens.grantWelcome(accountId);
     const prices = await (await import("@/lib/shop/shop.server")).getPrices();
     const { paymentModeOf } = await import("@/lib/shop/pricing");
-    return { tokens: { name: tokenName(), balance: await tokens.balanceOf(accountId), verified, free: prices.freeTokens, deposit: prices.deposit, practice: paymentModeOf(process.env.PAYMENT_MODE) === "test", full: await tokens.fullMark(accountId), design_estimate: await tokens.designEstimate(), autofill: await tokens.getAutoFill(accountId), recent: await tokens.recentLedger(accountId, 12) } };
+    return { offer: (await import("./hosting-plan.ts")).planOffer(prices), tokens: { name: tokenName(), balance: await tokens.balanceOf(accountId), verified, free: prices.freeTokens, deposit: prices.deposit, practice: paymentModeOf(process.env.PAYMENT_MODE) === "test", full: await tokens.fullMark(accountId), design_estimate: await tokens.designEstimate(), autofill: await tokens.getAutoFill(accountId), recent: await tokens.recentLedger(accountId, 12) } };
   } catch {
     return {};
   }
@@ -91,7 +91,14 @@ async function homeFor(accountId: string, customer: CustomerPublic, site: SitePu
 
 async function withCopies(customerId: string, sites: SitePublic[]) {
   const of = await (await import("./working-copy.server.ts")).copiesOf(customerId).catch(() => ({}) as Record<string, string>);
-  return sites.map((s) => ({ ...publicSite(s), copy_of: of[s.id] ?? "" }));
+  // r94: a built site on a free address is asked to start hosting; one that has shows the day it is paid until.
+  const plans = await (await import("./hosting-plan.server.ts")).plansFor(sites.map((s) => s.id)).catch(() => ({}) as Record<string, string>);
+  const { onFreeAddress } = await import("./hosting-plan.ts");
+  const { OWN_HOST } = await import("@/lib/hosting/hosted");
+  const base = (await import("@/lib/hosting/hosted.server")).baseDomain();
+  // A name bought alone ("Domain only") is offered hosting the same way.
+  const nameOnly = await (await import("@/lib/shop/shop.server")).domainOnlyOf(sites.filter((s) => s.host === OWN_HOST && !plans[s.id]).map((s) => s.live_domain)).catch(() => new Set<string>());
+  return sites.map((s) => ({ ...publicSite(s), copy_of: of[s.id] ?? "", hosting_until: plans[s.id] ?? "", domain_only: nameOnly.has(s.live_domain) && !plans[s.id], needs_hosting: !plans[s.id] && !of[s.id] && (onFreeAddress(s, OWN_HOST, base) || nameOnly.has(s.live_domain)) }));
 }
 
 /** r84: where this site stands with a working copy, and the designs on the account that could go on it. */
@@ -416,6 +423,64 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
     return json({ ok: true, autofill: await (await import("./tokens.server.ts")).setAutoFill(actor.accountId, body) });
   }
 
+  // r94: start hosting for a site on a free address and put the deposit in the tank (Bob: "ask them to put in a
+  // hosting charge and deposit of say $20"). Practice money only: the one test card, sent as its SHA-256.
+  const keepRoute = /^sites\/([a-z0-9]{8,32})\/keep$/.exec(route);
+  if (keepRoute && method === "POST") {
+    if (!actor.accountId || !actor.customerId) return json({ error: "This is for registered accounts." }, 400);
+    if (codeLimited(`keep:${actor.accountId}`, 10, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    if (!(await (await import("./email-code.server.ts")).emailVerified(actor.accountId))) return json({ error: "Confirm your email first (Your sites → Email me a code)." }, 403);
+    const mySite = await assertSiteOwner(keepRoute[1]!, actor.customerId);
+    if (!mySite) return json({ error: "That site is not on this account." }, 404);
+    const { onFreeAddress, planLabel, planOffer } = await import("./hosting-plan.ts");
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    const nameOnly = mySite.host === OWN_HOST && (await (await import("@/lib/shop/shop.server")).domainOnlyOf([mySite.live_domain])).has(mySite.live_domain);
+    if (!nameOnly && !onFreeAddress(mySite, OWN_HOST, (await import("@/lib/hosting/hosted.server")).baseDomain())) return json({ error: "This site does not need a hosting plan from here." }, 400);
+    const plan = await import("./hosting-plan.server.ts");
+    if ((await plan.plansFor([mySite.id]))[mySite.id]) return json({ error: "Hosting is already started for this site." }, 409);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const { paymentModeOf, testCardOk, TEST_CARD_DISPLAY } = await import("@/lib/shop/pricing");
+    if (paymentModeOf(process.env.PAYMENT_MODE) !== "test") return json({ error: "Paying online is not open yet." }, 400);
+    if (!testCardOk(body.card_digest)) return json({ error: `This is practice mode: only the test card ${TEST_CARD_DISPLAY} is accepted. No real card is charged.` }, 400);
+    const offer = planOffer(await (await import("@/lib/shop/shop.server")).getPrices());
+    const until = await plan.startPlan(mySite.id, actor.accountId, offer.hosting, true);
+    const tokens = await import("./tokens.server.ts");
+    if (offer.deposit > 0) await tokens.addDeposit(actor.accountId, offer.deposit, "Gas included with hosting (practice card)");
+    await writeAudit(actor.customerId, "customer", "site.keep", `$${offer.total} practice`, "", mySite.id).catch(() => undefined);
+    return json({ ok: true, hosting_until: until, label: planLabel(until), balance: await tokens.balanceOf(actor.accountId) });
+  }
+
+  // r94: take a site off this login's list. Nothing on an outside server is touched; a site we host goes offline
+  // with its files kept beside the sites folder.
+  const removeRoute = /^sites\/([a-z0-9]{8,32})\/remove$/.exec(route);
+  if (removeRoute && method === "POST") {
+    if (!actor.accountId || !actor.customerId) return json({ error: "This is for registered accounts." }, 400);
+    if (codeLimited(`remove:${actor.accountId}`, 20, 15 * 60_000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
+    const mySite = await assertSiteOwner(removeRoute[1]!, actor.customerId);
+    if (!mySite) return json({ error: "That site is not on this account." }, 404);
+    const wc = await import("./working-copy.server.ts");
+    const copy = await wc.copyForSite(mySite.id, actor.customerId).catch(() => undefined);
+    const db = await import("./db.server.ts");
+    if (copy && copy.working_site_id && (await db.getSite(copy.working_site_id)) && (await db.getSite(copy.target_site_id))) {
+      if (copy.status === "copying" || copy.status === "pushing") return json({ error: "This site is being copied right now. Try again in a few minutes." }, 409);
+      if (copy.working_site_id !== mySite.id) return json({ error: "This site has a working copy. Remove the working copy from your list first." }, 409);
+      // A copy that is live on their server is what "Put my old site back" works from: it stays.
+      if (copy.status === "live") return json({ error: `This working copy is live on ${copy.target_domain}. It stays on your list so you can put your old site back.` }, 409);
+    }
+    const busy = (await db.listRequests(actor.customerId, mySite.id)).some((r) => r.status === "received" && Date.now() - new Date(r.created_at).getTime() < 10 * 60_000);
+    if (busy) return json({ error: "A change is being made on this site right now. Try again in a minute." }, 409);
+    const { removeKind } = await import("./hosting-plan.ts");
+    const { OWN_HOST } = await import("@/lib/hosting/hosted");
+    const hosted = await import("@/lib/hosting/hosted.server");
+    const kind = removeKind(mySite, OWN_HOST, hosted.baseDomain());
+    let kept = "";
+    if (kind !== "outside" && mySite.live_domain) kept = (await hosted.shelve(mySite.live_domain)).kept;
+    await db.removeSite(mySite.id);
+    if (copy && copy.working_site_id === mySite.id) await wc.dropCopy(copy.id).catch(() => undefined);
+    await writeAudit(actor.customerId, "customer", "site.remove", `${mySite.live_domain || mySite.id} (${kind})${kept ? ` kept at ${kept}` : ""}`, "", mySite.id).catch(() => undefined);
+    return json({ ok: true, kind, domain: mySite.live_domain });
+  }
+
   // r84: the working copy of a site hosted elsewhere. Each answers at once; the work goes on in the background.
   const copyRoute = /^sites\/([a-z0-9]{8,32})\/(copy|golive|putback)$/.exec(route);
   if (copyRoute && method === "POST") {
@@ -544,6 +609,23 @@ export async function handlePortalApi(request: Request, splat: string): Promise<
   if (!customer) return json({ error: "No sites yet. Your account manager will connect your site." }, 403);
 
   const sites = await listSites(customer.id);
+
+  // r94: the last site was taken off the list. Same screen as a login that has none yet.
+  if ((route === "me" || route === "") && method === "GET" && !sites.length) {
+    return json({
+      empty: true,
+      must_change_password: actor.mustChange,
+      account: { name: actor.name, email: actor.email },
+      ...(await tokenInfo(actor.accountId || "")),
+      customer: homeCustomer(customer),
+      sites: [],
+      used_today: 0,
+      used_month: 0,
+      versions: [],
+      requests: [],
+      providers: { email: providersStatus().email, sms: providersStatus().sms },
+    });
+  }
 
   if ((route === "me" || route === "") && method === "GET") {
     const url = new URL(request.url);

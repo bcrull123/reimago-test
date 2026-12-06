@@ -33,7 +33,7 @@ export type Order = {
   payment: string;
   register_mode: string;
   handle: string;
-  progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean };
+  progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean; gas?: boolean };
   steps: OrderStep[];
   created_at: string;
   updated_at: string;
@@ -211,6 +211,15 @@ export async function suggestDomains(taken: string, aboutText = ""): Promise<{ d
   return found;
 }
 
+/** r94: of these names, the ones bought alone ("domain only"), which have no hosting yet. */
+export async function domainOnlyOf(domains: string[]): Promise<Set<string>> {
+  const names = domains.filter(Boolean);
+  if (!names.length) return new Set();
+  const sql = await db();
+  const rows = (await sql.query("select domain, money from shop_orders where domain = any($1::text[])", [names])) as { domain: string; money: unknown }[];
+  return new Set(rows.filter((r) => parse<OrderMoney>(r.money, {} as OrderMoney).hosting === false).map((r) => String(r.domain)));
+}
+
 /* ───────── orders ───────── */
 
 export async function listOrders(limit = 100): Promise<Order[]> {
@@ -233,7 +242,7 @@ async function save(order: Order): Promise<void> {
 
 const stamp = () => new Date().toISOString();
 
-export type PlaceInput = { lookId: string; domain: string; buyer: unknown; password: string; payment: string; owner?: string };
+export type PlaceInput = { lookId: string; domain: string; buyer: unknown; password: string; payment: string; owner?: string; /** r94: false = the name alone. A site (a look) always has hosting. */ hosting?: boolean };
 
 /**
  * Record a paid order. The caller has already checked the payment. The price is worked out again here from the
@@ -250,20 +259,23 @@ export async function placeOrder(input: PlaceInput): Promise<{ ok: true; order: 
     const { readSite } = await import("../pages.server.ts");
     if (!(await readSite(input.lookId))) return { ok: false, error: "We could not find the site this order is for. Open the link from your email again." };
   }
+  // r94: the name alone, or the name with hosting (which includes the gas). Worked out here, not taken from the browser.
+  const withHosting = Boolean(input.lookId) || input.hosting !== false;
+  const money = orderMoney(quote.money.domainCost, await getPrices(), withHosting);
   const sql = await db();
   const dup = (await sql.query("select id from shop_orders where domain = $1 limit 1", [quote.domain])) as unknown[];
   if (dup.length) return { ok: false, error: "That name has already been ordered here. If that was you, check your email, or reply to it and we will help." };
   const { hashPassword } = await import("../admin-password.ts");
   const reg = await import("../registrar/register.server.ts");
   const id = randomBytes(8).toString("hex");
-  const steps: OrderStep[] = [{ step: "paid", ok: true, note: `${dollars(quote.money.total)} paid (${input.payment}).`, at: stamp() }];
+  const steps: OrderStep[] = [{ step: "paid", ok: true, note: `${dollars(money.total)} paid (${input.payment}).`, at: stamp() }];
   await sql.query(
     `insert into shop_orders (id, owner, look_id, domain, email, buyer, money, status, payment, register_mode, password_hash, steps)
      values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'paid',$8,$9,$10,$11::jsonb)`,
-    [id, input.owner || "house", input.lookId, quote.domain, buyer.email, JSON.stringify(buyer), JSON.stringify(quote.money), input.payment, reg.registerMode(), input.password ? await hashPassword(input.password) : "", JSON.stringify(steps)],
+    [id, input.owner || "house", input.lookId, quote.domain, buyer.email, JSON.stringify(buyer), JSON.stringify(money), input.payment, reg.registerMode(), input.password ? await hashPassword(input.password) : "", JSON.stringify(steps)],
   );
   quotes.delete(quote.domain);
-  console.info(`[shop] order ${id}: ${quote.domain} for ${input.lookId ? `look ${input.lookId}` : "no site yet (build later)"}, ${dollars(quote.money.total)} (${input.payment}, registrar ${reg.registerMode()})`);
+  console.info(`[shop] order ${id}: ${quote.domain} for ${input.lookId ? `look ${input.lookId}` : "no site yet (build later)"}${withHosting ? "" : ", domain only"}, ${dollars(money.total)} (${input.payment}, registrar ${reg.registerMode()})`);
   const order = await getOrder(id);
   return order ? { ok: true, order } : { ok: false, error: "The order could not be saved. You have not been charged." };
 }
@@ -363,6 +375,23 @@ async function fulfilOrderNow(id: string, origin: string): Promise<Order | undef
       await save(order);
     }
 
+    // r94: hosting includes gas for building. It goes into the buyer's tank once, when their login exists.
+    if (order.money.hosting !== false && (order.money.gas ?? 0) > 0 && !order.progress.gas) {
+      try {
+        const portal = await import("../portal/db.server.ts");
+        const account = await portal.getAccountByEmail(order.email, order.owner);
+        if (account) {
+          await (await import("../portal/tokens.server.ts")).addDeposit(account.id, order.money.gas!, `Gas included with hosting for ${order.domain}`);
+          order.progress.gas = true;
+          note("login", true, `${dollars(order.money.gas!)} of gas added to their tank (included with hosting).`);
+          await save(order);
+        }
+      } catch (error) {
+        note("login", false, `The gas included with hosting was not added: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
+        return await stop();
+      }
+    }
+
     if (!order.progress.emailed) {
       const sent = await sendOrderMail(order, origin);
       if (!sent.ok) {
@@ -423,7 +452,10 @@ export async function syncBuiltSites(emailInput: string, owner = "house"): Promi
   const hosting = await import("../hosting/hosted.server.ts");
   let customer = await portal.getCustomerByEmail(email, owner);
   let added = 0;
+  // r94: a site its owner removed from the list stays removed.
+  const gone = new Set(customer ? await portal.removedLooks(customer.id).catch(() => [] as string[]) : []);
   for (const lookId of looks) {
+    if (gone.has(lookId)) continue;
     const free = await hosting.freeAddressOf(lookId);
     if (!free) continue;
     if (customer?.sites.some((s) => s.made_site_id === lookId)) continue;

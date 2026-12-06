@@ -153,6 +153,27 @@ export async function takeDown(domainInput: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * r94: take a site off the air but keep its files, for a site its owner removed from their list. The folder is
+ * moved beside the sites folder (no web address reaches it), so it can be put back by hand if they change their mind.
+ */
+export async function shelve(domainInput: string): Promise<{ ok: boolean; kept: string }> {
+  const domain = cleanDomain(domainInput);
+  if (!domain) return { ok: false, kept: "" };
+  const sql = await table();
+  await sql.query("update hosted_sites set status = 'off', updated_at = now() where domain = $1", [domain]);
+  const from = join(hostedDir(), domain);
+  const { dirname, resolve } = await import("node:path");
+  const { mkdir, rename, stat } = await import("node:fs/promises");
+  if (!(await stat(from).catch(() => undefined))) return { ok: true, kept: "" };
+  const base = join(dirname(resolve(hostedDir())), "site-backups", "_removed");
+  await mkdir(base, { recursive: true });
+  const kept = join(base, `${domain}-${new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 12)}`);
+  await rename(from, kept);
+  console.info(`[hosting] ${domain}: off the air, files kept`);
+  return { ok: true, kept };
+}
+
 /** The install's own domain that customers' free addresses hang off (HOSTED_BASE_DOMAIN, e.g. "bob.me"). Empty = off. */
 export function baseDomain(): string {
   return cleanDomain(process.env.HOSTED_BASE_DOMAIN || "");

@@ -10,7 +10,7 @@ import { cardDigits, dollars, formatCard, formatExpiry, formatPhone, passwordMat
  * pay. In test mode the only card that works is the test card, and its number never leaves the browser (only its
  * SHA-256 is sent).
  */
-type Config = { open: boolean; why: string; tester?: boolean; me?: { email: string; name: string }; practice?: boolean; payment?: string; hosting_year?: number; site?: { name: string; address: string }; test_card?: string };
+type Config = { open: boolean; why: string; tester?: boolean; me?: { email: string; name: string }; practice?: boolean; payment?: string; hosting_year?: number; gas?: number; site?: { name: string; address: string }; test_card?: string };
 type Quote = { domain: string; available: boolean; reason?: string; domain_price?: number; hosting_price?: number; total?: number };
 type Done = { id: string; domain: string; status: string; total: number; practice: boolean; build_later?: boolean; progress: { registered?: boolean; pointed?: boolean; live?: boolean; login?: boolean; emailed?: boolean } };
 
@@ -45,6 +45,8 @@ export function OrderPage({ lookId }: { lookId: string }) {
   const [quoteError, setQuoteError] = useState("");
   // r93: "tell me about your business or what kind of domain you want" → names that are free.
   const [about, setAbout] = useState("");
+  // r94 (Bob: "a domain only box they can check and a $99 hosting box"): the name alone, or the name with hosting.
+  const [withHosting, setWithHosting] = useState(true);
 
   async function suggestFromAbout(event?: FormEvent) {
     event?.preventDefault();
@@ -154,7 +156,7 @@ export function OrderPage({ lookId }: { lookId: string }) {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", "x-rmg-order": "1", "x-rmg-portal": "1" },
-        body: JSON.stringify({ look_id: lookId, domain: quote.domain, buyer, password, confirm, agree, total: quote.total, card_digest: await sha256Hex(digits) }),
+        body: JSON.stringify({ look_id: lookId, domain: quote.domain, buyer, password, confirm, agree, hosting: hostingOn, total: dueNow, card_digest: await sha256Hex(digits) }),
       });
       const data = (await res.json()) as { ok?: boolean; order?: Done; error?: string; total?: number; confirm_email?: string };
       if (!res.ok || !data.order) {
@@ -184,6 +186,9 @@ export function OrderPage({ lookId }: { lookId: string }) {
   const fresh = !me && !known;
   /** r71: no site chosen = "Domain and Hosting, build later". */
   const later = !lookId;
+  // r94: a site always has hosting; with no site yet the buyer may take the name alone.
+  const hostingOn = !later || withHosting;
+  const dueNow = Math.round(((quote?.domain_price ?? 0) + (hostingOn ? quote?.hosting_price ?? 0 : 0)) * 100) / 100;
 
   return (
     <SiteShell>
@@ -298,9 +303,27 @@ export function OrderPage({ lookId }: { lookId: string }) {
                   <p className="font-semibold text-emerald-700">✓ {quote.domain} is available.</p>
                   <dl className="mt-3 space-y-1.5 text-base">
                     <div className="flex justify-between"><dt>{quote.domain}, first year</dt><dd>{dollars(quote.domain_price ?? 0)}</dd></div>
-                    <div className="flex justify-between"><dt>Hosting, one year</dt><dd>{dollars(quote.hosting_price ?? 0)}</dd></div>
-                    <div className="flex justify-between border-t border-black/15 pt-2 text-lg font-bold"><dt>Total today</dt><dd data-order-total>{dollars(quote.total ?? 0)}</dd></div>
+                    {hostingOn ? <div className="flex justify-between"><dt>Hosting, one year{config.gas ? <span className="block text-sm text-black/70">Includes {dollars(config.gas)} of gas for website development</span> : null}</dt><dd>{dollars(quote.hosting_price ?? 0)}</dd></div> : null}
+                    <div className="flex justify-between border-t border-black/15 pt-2 text-lg font-bold"><dt>Total today</dt><dd data-order-total>{dollars(dueNow)}</dd></div>
                   </dl>
+                  {later ? (
+                    <div className="mt-4 grid gap-2 border-t border-black/15 pt-4 sm:grid-cols-2" role="group" aria-label="What to buy" data-order-choice={hostingOn ? "hosting" : "domain"}>
+                      <label className={`flex cursor-pointer items-start gap-3 rounded-md border-2 px-3 py-2.5 ${hostingOn ? "border-black" : "border-black/15"}`}>
+                        <input type="checkbox" className="mt-1 size-4" checked={hostingOn} onChange={() => setWithHosting(true)} data-order-with-hosting />
+                        <span>
+                          <span className="block font-semibold">Hosting, {dollars(quote.hosting_price ?? 0)} a year</span>
+                          <span className="block text-sm text-black/70">{config.gas ? `Includes ${dollars(config.gas)} of gas for website development. ` : ""}Your site lives here.</span>
+                        </span>
+                      </label>
+                      <label className={`flex cursor-pointer items-start gap-3 rounded-md border-2 px-3 py-2.5 ${!hostingOn ? "border-black" : "border-black/15"}`}>
+                        <input type="checkbox" className="mt-1 size-4" checked={!hostingOn} onChange={() => setWithHosting(false)} data-order-domain-only />
+                        <span>
+                          <span className="block font-semibold">Domain only</span>
+                          <span className="block text-sm text-black/70">Just the name, registered to you. Add hosting any time.</span>
+                        </span>
+                      </label>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </Card>
@@ -361,12 +384,12 @@ export function OrderPage({ lookId }: { lookId: string }) {
                   <label className="mt-5 flex items-start gap-3 text-sm text-fg">
                     <input type="checkbox" className="mt-1 size-4" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-order-agree />
                     <span>
-                      I agree to the <a className="underline" href="/terms" target="_blank" rel="noreferrer">terms</a>. The domain and hosting are for one year; we will email you before they are due again.
+                      I agree to the <a className="underline" href="/terms" target="_blank" rel="noreferrer">terms</a>. {hostingOn ? "The domain and hosting are" : "The domain is"} for one year; we will email you before {hostingOn ? "they are" : "it is"} due again.
                     </span>
                   </label>
                   {error ? <p className="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" data-order-error>{error}</p> : null}
                   <button type="submit" disabled={busy} className="mt-5 h-12 w-full rounded-md bg-ink px-6 text-base font-bold text-bg disabled:opacity-60" data-order-pay>
-                    {busy ? "Registering your name… this takes up to a minute" : `Pay ${dollars(quote.total ?? 0)} and register ${quote.domain}`}
+                    {busy ? "Registering your name… this takes up to a minute" : `Pay ${dollars(dueNow)} and register ${quote.domain}`}
                   </button>
                 </Card>
               </form>

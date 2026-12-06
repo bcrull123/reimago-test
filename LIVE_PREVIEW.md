@@ -2151,3 +2151,42 @@ with a bubble 'We will find you a good one'."
 
 Checked here with stand-ins (0 real builds): both ways list six free names and picking one works. **Not seen: the
 names the real AI gives.** Released to bob.me together with r92.
+
+### Round 94: Add a site, Desktop / Phone, remove a site, hosting with gas, domain only
+
+Bob (5 Dec, evening): "Work on all 4 of those while I test", then: "On the domain registration form we need a
+domain only box they can check and a $99 hosting box check. It should say includes $20 of Gas for website
+development."
+
+- **+ Add a site** (sites list and side menu; replaces the three start buttons and the "hosted somewhere else"
+  box): New site / Existing site, new design / Download my site to work on (asks the address, then its SFTP login,
+  then copies the site in) / Domain and hosting only. Claude's two calls, Bob may overrule: domain-only is a fourth
+  choice; a downloaded site publishes straight to its live server, and the button then reads "Publish to <site>".
+- **Desktop / Phone** switch above both previews in the builder (`DeviceSwitch`, `DeviceFrame`): Phone shows the
+  page 390 wide in a phone outline.
+- **Remove from my list** on every row, with a plain warning for each kind of site (`removeKind`, `removeText`):
+  an outside site only leaves the list (nothing on its server is touched, the saved SFTP login is wiped); a site we
+  host goes offline and its folder is MOVED to `site-backups/_removed/<name>-<stamp>` (`shelve`), never deleted; a
+  bought name stays registered. The row is marked `removed_at`, so a site built with that email is not listed
+  again. Refused while a change or copy is running, for a site that has a working copy, and for a working copy
+  that is live on the owner's server (it is what "Put my old site back" works from).
+- **Hosting includes the gas.** Hosting is Bob's hosting price ($99) and INCLUDES the deposit amount ($20) of gas;
+  nothing is added on top (`orderMoney(…, hosting)`, `planOffer`). Bob first said "hosting charge and deposit of
+  say $20"; his later wording for the order form is used everywhere.
+  - Order page with no site: two boxes, "Hosting, $99.00 a year: includes $20.00 of gas for website development"
+    (ticked) and "Domain only". The total, the button and the email follow. A site (a look) always has hosting.
+    The total is worked out again on the server. With hosting, the gas goes into the buyer's tank when the order
+    is carried out (`progress.gas`, once).
+  - After the free design: a built site on a free address shows "Your first design was free. Keep it." with
+    "Keep this site: $99" (list row and the site's page). A name bought alone shows "This name has no hosting yet"
+    and "Add hosting: $99". Practice card only; needs a confirmed email. `POST sites/<id>/keep`, table
+    `portal_hosting` (paid until; a second payment adds a year).
+  - **Not enforced:** a free design that never starts hosting stays up, and a domain-only name still shows the
+    holding page. Nothing is switched off for not paying. Renewals are not built.
+- Code: `components/portal/site-extras.tsx`, `lib/portal/hosting-plan*.ts` (+ tests), `removeSite`, `removedLooks`,
+  `shelve`, `dropCopy`, `domainOnlyOf`, routes `sites/<id>/keep` and `sites/<id>/remove`.
+
+Checked here with stand-ins (0 real builds): Add a site and its four choices, a domain-only order ($23.96), Add
+hosting on it ($20 of gas added), an order with hosting (gas added), removing a site. **Not seen in a browser:**
+Desktop / Phone, "Keep this site" on a free design, removing an outside site or a working copy.
+**Pushed, NOT on bob.me: Bob is testing; wait for his go.**

@@ -98,6 +98,12 @@ export async function copyForSite(siteId: string, customerId: string): Promise<C
   return rows[0] ? row(rows[0]) : undefined;
 }
 
+/** r94: forget a working copy that never went live (its site was taken off the list). The snapshot on disk stays. */
+export async function dropCopy(id: string): Promise<void> {
+  const sql = await table();
+  await sql.query(`delete from portal_copies where id = $1 and status in ('ready', 'failed')`, [id]);
+}
+
 /** Every working copy on an account: working site id → the address it is a copy of. For the list of sites. */
 export async function copiesOf(customerId: string): Promise<Record<string, string>> {
   const sql = await table();

@@ -134,6 +134,8 @@ export async function portalSql(): Promise<Sql> {
     await sql.query(`alter table portal_requests add column if not exists preview_path text not null default ''`);
     await sql.query(`alter table portal_requests add column if not exists options text not null default ''`);
     await migrateOwners(sql);
+    // r94: a site taken off a customer's list is kept as a row marked removed (so it is not listed again by itself).
+    await sql.query(`alter table portal_sites add column if not exists removed_at timestamptz`);
     return sql;
   })().catch((err) => {
     ready = null;
@@ -290,15 +292,32 @@ export function parseSiteInput(body: SiteInput): { ok: true; data: ParsedSite } 
 
 export async function listSites(customerId: string): Promise<SitePublic[]> {
   const sql = await portalSql();
-  const rows = await sql.query("select * from portal_sites where customer_id = $1 order by created_at asc", [customerId]);
+  const rows = await sql.query("select * from portal_sites where customer_id = $1 and removed_at is null order by created_at asc", [customerId]);
   return rows.map(rowToSite);
 }
 
 export async function getSite(id: string): Promise<(SitePublic & { password_cipher: string }) | undefined> {
   const sql = await portalSql();
-  const rows = await sql.query("select * from portal_sites where id = $1", [id]);
+  const rows = await sql.query("select * from portal_sites where id = $1 and removed_at is null", [id]);
   const r = rows[0];
   return r ? { ...rowToSite(r), password_cipher: String(r.password_cipher ?? "") } : undefined;
+}
+
+/**
+ * r94 (Bob: "I can modify or I can delete them"): take a site off its owner's list. The row stays, marked removed,
+ * so a site built with this email is not listed again on the next visit; the saved server login is wiped.
+ */
+export async function removeSite(id: string): Promise<boolean> {
+  const sql = await portalSql();
+  const rows = await sql.query("update portal_sites set removed_at = now(), password_cipher = '', username = '', updated_at = now() where id = $1 and removed_at is null returning id", [id]);
+  return rows.length > 0;
+}
+
+/** Designs this customer took off their list: never added back by email. */
+export async function removedLooks(customerId: string): Promise<string[]> {
+  const sql = await portalSql();
+  const rows = await sql.query("select made_site_id from portal_sites where customer_id = $1 and removed_at is not null and made_site_id <> ''", [customerId]);
+  return rows.map((r) => String(r.made_site_id));
 }
 
 /** First site for a customer (r20 compatibility). */

@@ -162,7 +162,7 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
 - Real builds cost money and Bob tracks it: say how many builds a test ran. Use bob@crull.com for test runs.
 - Keep `vite.config.ts`'s `serverFns: { base: "/_engine/fn" }` and `src/start.ts`: storefronts depend on both.
 
-## How the product works today (r93)
+## How the product works today (r94)
 
 - A visitor enters a site or describes a new one; the engine reads it (Firecrawl), plans and designs with Grok
   (xAI), finds photos (the business's own first, then Serper, then free-license ones, all through a vision check),
@@ -334,13 +334,25 @@ Gotcha: if Bob types in a stale Grok window, the chat forks and Grok "forgets" t
   have done so far": reading unpublished changes is not built). Bob's "Add a site" idea (New site / Existing
   site / Download my site to work on, FTP needed for the last) is agreed in principle, not built; two questions
   to him are open (domain-only as a fourth choice; whether a downloaded site publishes straight to the live
-  server). Also asked for and not built: Desktop/Phone preview, delete a site, hosting + $20 deposit after the
-  free design.
+  server). Desktop/Phone preview, delete a site and the hosting step were built in r94.
 - **r93 (name ideas on `/order`):** a taken name lists up to six free ones with prices; above the name box Bob
   says "We will find you a good one" over a box "Tell us about your idea, or the kind of name you want" →
   "Suggest names" (`shop/suggest.ts`, `suggestDomains`, route `shop/suggest`). AI (small model) plus plain rules,
   every name checked with the registrar; not charged to anyone. Bob is going through all three flows (5 Dec
   evening). Not yet seen: the real AI's names.
+- **r94 (pushed 5 Dec evening, NOT on bob.me: Bob was testing; wait for his go):** one **+ Add a site** (New
+  site / Existing site, new design / Download my site to work on / Domain and hosting only) on the sites list and
+  side menu; **Desktop / Phone** on the builder previews; **Remove from my list** (outside server never touched;
+  a hosted site's folder is moved to `site-backups/_removed/`, never deleted; row marked `removed_at`).
+  **Hosting is $99 and INCLUDES $20 of gas** (Bob: "includes $20 of Gas for website development"; nothing on top):
+  the order page with no site has two boxes, Hosting (ticked) and **Domain only**; a free design shows "Keep this
+  site: $99" and a name bought alone shows "Add hosting: $99" (`sites/<id>/keep`, table `portal_hosting`,
+  practice card). Not enforced: nothing is switched off for not paying; renewals not built. Claude chose, Bob may
+  overrule: domain-only as the fourth choice, and a downloaded site publishing straight to its server ("Publish to
+  <site>"). `site-extras.tsx`, `hosting-plan*.ts`.
+- **DNS, as told to Bob (5 Dec):** pointing a bought name is automatic (Openprovider zone with A records for the
+  name and www to this server; Caddy serves `/srv/sites/<domain>/`). We do not run name servers: Openprovider's
+  are used. Our own (ns1.bob.me) would be a separate project.
 - **Mail (r59):** control panel → Mail reads what arrived at the install's domain straight from Resend's
   Receiving API and sends replies from `RESEND_FROM` (`src/lib/admin-mail.server.ts`). No webhook. Still to do:
   filing replies under the customer, per-reseller mail.

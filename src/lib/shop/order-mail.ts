@@ -15,7 +15,7 @@ export function orderMail(input: { brandName: string; firstName?: string; domain
   const lines = [
     hello,
     "",
-    later ? `Your order is done. ${input.domain} is registered in your name and your hosting is ready.` : `Your order is done. ${input.domain} is registered in your name and your site is on it.`,
+    later ? `Your order is done. ${input.domain} is registered in your name${input.money.hosting === false ? ". You bought the name alone: add hosting from your control panel when you want a site on it" : " and your hosting is ready"}.` : `Your order is done. ${input.domain} is registered in your name and your site is on it.`,
     practice,
     "",
     later ? `Your name: ${site}\nIt shows a simple holding page for now.${build ? ` When you are ready, build your site free at ${build}` : ""}` : `Your site: ${site}`,
@@ -23,7 +23,7 @@ export function orderMail(input: { brandName: string; firstName?: string; domain
     "",
     "What you paid",
     `  ${input.domain}, first year: ${dollars(input.money.domainPrice)}`,
-    `  Hosting, one year: ${dollars(input.money.hostingPrice)}`,
+    ...(input.money.hosting === false ? [] : [`  Hosting, one year: ${dollars(input.money.hostingPrice)}${input.money.gas ? ` (includes ${dollars(input.money.gas)} of gas for website development)` : ""}`]),
     `  Total: ${dollars(input.money.total)}`,
     "",
     "Your control panel (to see your site and ask for changes):",
@@ -45,7 +45,7 @@ ${practice ? `<p style="background:#fff3c4;padding:10px 12px;border-radius:6px">
 <p style="color:#555555;font-size:14px">A brand-new name can take from a few minutes to a few hours to start working everywhere.</p>
 <table style="width:100%;border-collapse:collapse;border-top:1px solid #dddddd;border-bottom:1px solid #dddddd;margin:18px 0">
 ${row(`${input.domain}, first year`, dollars(input.money.domainPrice))}
-${row("Hosting, one year", dollars(input.money.hostingPrice))}
+${input.money.hosting === false ? "" : row(`Hosting, one year${input.money.gas ? ` (includes ${dollars(input.money.gas)} of gas for website development)` : ""}`, dollars(input.money.hostingPrice))}
 ${row("Total", dollars(input.money.total), true)}
 </table>
 <p><strong>Your control panel</strong> (to see your site and ask for changes):<br><a href="${esc(input.portalUrl)}">${esc(input.portalUrl)}</a><br>Sign in with ${esc(input.email)} and the password you chose when you ordered.</p>

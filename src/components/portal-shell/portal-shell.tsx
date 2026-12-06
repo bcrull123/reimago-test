@@ -29,7 +29,7 @@ export function PortalShell({
   onConnect,
   children,
 }: {
-  /** r82: opens "Connect a site hosted elsewhere" on the sites list. */
+  /** r94: opens "Add a site" on the sites list (was r82's "Connect a site hosted elsewhere"). */
   onConnect?: () => void;
   /** r74: every site on the account, so a customer with more than one can jump between them from anywhere. */
   sites?: ShellSite[];
@@ -88,14 +88,16 @@ export function PortalShell({
               {s.label}
             </button>
           ))}
-          <a href="/order" className="mt-2 block rounded-md border border-dashed border-border px-3 py-2 text-sm text-fg hover:bg-surface" data-portal-nav-register>
-            + Register a domain and hosting
-          </a>
+          {/* r94 (Bob: "an add site under the sites"): one entry; the four choices open on the sites list. */}
           {onConnect ? (
-            <button type="button" onClick={() => { onConnect(); setOpen(false); }} className="mt-2 block w-full rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-fg hover:bg-surface" data-portal-nav-connect>
-              + Connect a site hosted elsewhere
+            <button type="button" onClick={() => { onConnect(); setOpen(false); }} className="mt-2 block w-full rounded-md border border-dashed border-border px-3 py-2 text-left text-sm font-semibold text-fg hover:bg-surface" data-portal-nav-add>
+              + Add a site
             </button>
-          ) : null}
+          ) : (
+            <a href="/order" className="mt-2 block rounded-md border border-dashed border-border px-3 py-2 text-sm text-fg hover:bg-surface" data-portal-nav-register>
+              + Register a domain and hosting
+            </a>
+          )}
         </div>
       ) : null}
     </nav>

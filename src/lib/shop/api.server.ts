@@ -95,7 +95,7 @@ async function handleOrderApiNow(request: Request, splat: string, me: Shopper | 
           site = { name: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw) ? "" : raw, address: hosted ? `https://${hosted.domain}/` : "" };
         }
       }
-      return json({ open: open.open, why: open.why, tester, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined, me: me ? { email: me.email, name: me.name } : undefined });
+      return json({ open: open.open, why: open.why, tester, practice: open.practice, payment: open.payment, hosting_year: prices.hostingYear, gas: Math.min(prices.deposit, prices.hostingYear), site, test_card: open.payment === "test" ? TEST_CARD_DISPLAY : undefined, me: me ? { email: me.email, name: me.name } : undefined });
     }
 
     // r73: does this email already have a login? Then checkout asks for its password instead of a new one.
@@ -172,8 +172,11 @@ async function handleOrderApiNow(request: Request, splat: string, me: Shopper | 
       const quote = await shop.quoteDomain(domain);
       if (!quote.ok) return json({ error: quote.error }, 400);
       if (!quote.available) return json({ error: quote.reason }, 409);
-      if (Math.abs(Number(body.total) - quote.money.total) > 0.005) return json({ error: `The price changed while you were filling this in. It is now $${quote.money.total.toFixed(2)}. Check the name again and press the button once more.`, total: quote.money.total }, 409);
-      const placed = await shop.placeOrder({ lookId, domain, buyer: buyerIn, password: fresh ? password : "", payment: "test card" });
+      // r94: "Domain only" leaves hosting off. A site (a look) always has hosting.
+      const withHosting = Boolean(lookId) || body.hosting !== false;
+      const due = Math.round((quote.money.domainPrice + (withHosting ? quote.money.hostingPrice : 0)) * 100) / 100;
+      if (Math.abs(Number(body.total) - due) > 0.005) return json({ error: `The price changed while you were filling this in. It is now $${due.toFixed(2)}. Check the name again and press the button once more.`, total: due }, 409);
+      const placed = await shop.placeOrder({ lookId, domain, buyer: buyerIn, password: fresh ? password : "", payment: "test card", hosting: withHosting });
       if (!placed.ok) return json({ error: placed.error }, 400, cookies);
       const done = await shop.fulfilOrder(placed.order.id, originOf(request));
       let codeSent = false;

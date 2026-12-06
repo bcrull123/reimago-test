@@ -9,10 +9,11 @@ import { CodePopup } from "@/components/portal/code-popup";
 import { FtpPanel } from "@/components/portal/ftp-panel";
 import { CopyPanel, type CopyInfo } from "@/components/portal/copy-panel";
 import { TokensBar, type TokenInfo } from "@/components/portal/tokens-bar";
+import { AddSite, DeviceFrame, DeviceSwitch, KeepSite, RemoveSite, removeText, type Device, type PlanOffer } from "@/components/portal/site-extras";
 import { PortalShell, type ShellPage } from "@/components/portal-shell/portal-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number; port: number; username: string; web_root: string; has_password: boolean; copy_of?: string };
+type SiteOption = { id: string; made_site_id: string; live_domain: string; host: string; preview_only: boolean; daily_limit: number; monthly_limit: number; port: number; username: string; web_root: string; has_password: boolean; copy_of?: string; hosting_until?: string; needs_hosting?: boolean; domain_only?: boolean };
 
 type Home = {
   customer: { id: string; name: string; email: string; phone: string; live_domain: string; daily_limit: number; monthly_limit: number };
@@ -32,6 +33,8 @@ type Home = {
   /** r84: a working copy this site has or is, and the designs on the account that could go on it. */
   /** r85: this login's token balance. */
   tokens?: TokenInfo;
+  /** r94: what starting hosting on a free design costs (hosting for a year plus the deposit). */
+  offer?: PlanOffer;
   copy?: CopyInfo | null;
   designs?: { look_id: string; label: string }[];
 };
@@ -117,28 +120,26 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
     if (!res.ok || !res.data.site_id) return setError(res.data.error ?? "That site could not be added.");
     setAddDomain("");
     setAdding(false);
+    setAddOpen(false);
     setNotice("");
     await load(res.data.site_id);
+    // Straight on to its server details: that is the next thing they need to type.
+    setFtpOpen(true);
   }
-  const addElsewhereBox = (
-    <div className="mt-6 rounded-xl border border-dashed border-border px-4 py-4" data-portal-add-elsewhere>
-      {adding ? (
-        <form onSubmit={(e) => void addElsewhere(e)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="block flex-1 text-sm font-medium text-ink">
-            The site's address
-            <input value={addDomain} onChange={(e) => setAddDomain(e.target.value)} required placeholder="yourbusiness.com" autoCapitalize="none" spellCheck={false} className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" data-portal-add-domain />
-          </label>
-          <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-add-save>Connect it</button>
-          <button type="button" onClick={() => setAdding(false)} className="h-11 text-sm underline">Cancel</button>
-        </form>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-fg"><strong>Have a site hosted somewhere else?</strong> Connect it here and change it the same way. You will need its SFTP login.</p>
-          <button type="button" onClick={() => { setAdding(true); setError(""); }} className="h-10 rounded-md border-2 border-ink px-4 text-sm font-semibold text-ink" data-portal-add-start>Connect a site hosted elsewhere</button>
-        </div>
-      )}
-    </div>
+  /** r94: the "Add a site" panel on the sites list, and Desktop / Phone on the previews. */
+  const [addOpen, setAddOpen] = useState(false);
+  const [device, setDevice] = useState<Device>("desktop");
+  const downloadForm = (
+    <form onSubmit={(e) => void addElsewhere(e)} className="flex flex-col gap-3 sm:flex-row sm:items-end" data-portal-add-elsewhere>
+      <label className="block flex-1 text-sm font-medium text-ink">
+        The site's address
+        <input value={addDomain} onChange={(e) => setAddDomain(e.target.value)} required placeholder="yourbusiness.com" autoCapitalize="none" spellCheck={false} className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-3 text-sm" data-portal-add-domain />
+        <span className="mt-1 block text-xs font-normal text-muted">Next we ask for its SFTP login and copy the site in. Publishing later sends your changes straight to that server.</span>
+      </label>
+      <button type="submit" className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg" data-portal-add-save>Next</button>
+    </form>
   );
+  const addSiteBox = <AddSite open={addOpen || adding} onOpen={(o) => { setAddOpen(o); if (!o) setAdding(false); setError(""); }} download={downloadForm} onDownload={() => setAdding(true)} />;
   // Asked once when someone is signed in and looking at their sites.
   useEffect(() => {
     if (!confirmed && (view === "picker" || view === "empty" || view === "home")) void refreshConfirmed();
@@ -184,7 +185,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
       setError(res.data.error ?? "Could not load your site.");
       return;
     }
-    if (res.data.sites?.length) setSites(res.data.sites);
+    if (res.data.sites) setSites(res.data.sites);
     setHome(res.data);
     if (res.data.must_change_password) {
       setView("password");
@@ -698,8 +699,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
             {notice ? <p className="mb-4 rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status" data-portal-notice>{notice}</p> : null}
             <h1 className="font-display text-3xl text-ink">No sites yet</h1>
             <p className="mt-3 text-sm text-muted">{home?.account?.email ? `Signed in as ${home.account.email}. ` : ""}Sites you build with this email show up here.</p>
-            <StartSomething />
-            {addElsewhereBox}
+            {addSiteBox}
           </div>
         ) : null}
 
@@ -753,7 +753,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{s.live_domain || (s.made_site_id ? `Preview ${s.made_site_id.slice(0, 8)}` : "Untitled site")}</span>
-                        <span className="block text-xs text-muted">{s.copy_of ? `Working copy of ${s.copy_of}` : s.host && s.host !== "this-server" ? "Hosted elsewhere. Connected." : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Not connected yet." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? "Live on a free address" : s.preview_only ? "Preview only" : "Live on its own name"}</span>
+                        <span className="block text-xs text-muted">{s.copy_of ? `Working copy of ${s.copy_of}` : s.host && s.host !== "this-server" ? "Hosted elsewhere. Connected." : s.host !== "this-server" && !s.made_site_id ? "Hosted elsewhere. Not connected yet." : s.domain_only ? "Domain only. No hosting yet." : !s.made_site_id ? "Domain and hosting. No site built yet." : free ? (s.hosting_until ? "Live on a free address." : "Live on a free address. Hosting not started.") : s.preview_only ? "Preview only" : "Live on its own name"}{s.hosting_until ? ` Hosting paid until ${new Date(s.hosting_until).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Chicago" })}.` : ""}</span>
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         {s.live_domain ? <a href={`https://${s.live_domain}/`} target="_blank" rel="noreferrer" className="rounded-md border border-border px-3 py-2 text-sm">View</a> : null}
@@ -767,7 +767,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                             {s.host && s.host !== "this-server" && !s.copy_of ? <button type="button" onClick={() => { setFtpOpen(true); void load(s.id); }} data-portal-row-ftp className="rounded-md border border-ink px-3 py-2 text-sm font-semibold text-ink">Edit FTP</button> : null}
                             <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this site</button>
                           </>
-                        ) : (
+                        ) : s.domain_only ? null : (
                           <>
                             {s.host === "this-server" ? <a href="/" className="rounded-md border border-border px-3 py-2 text-sm">Build a full site</a> : null}
                             <button type="button" onClick={() => void load(s.id)} data-portal-pick={s.id} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">Work on this page</button>
@@ -775,18 +775,32 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                         )}
                       </span>
                     </div>
+                    {s.needs_hosting && home?.offer ? (
+                      <KeepSite siteId={s.id} domain={s.live_domain} nameOnly={Boolean(s.domain_only)} offer={home.offer} tokenName={home.tokens?.name ?? "gas"} practice={Boolean(home.tokens?.practice)} verified={Boolean(home.tokens?.verified)} onDone={(m) => { setNotice(m); setError(""); void load(""); }} />
+                    ) : null}
+                    <div className="mt-1 flex flex-wrap justify-end">
+                      <RemoveSite siteId={s.id} domain={s.live_domain || "The site"} warning={removeText(s, free)} onRemoved={(d) => { setNotice(`${d} was removed from your list.`); setError(""); if (siteId === s.id) setSiteId(""); void load(""); }} onError={(m) => setError(m)} />
+                    </div>
                   </li>
                 );
               })}
             </ul>
-            <StartSomething />
-            {addElsewhereBox}
+            {addSiteBox}
           </div>
         ) : null}
 
         {view === "home" && home ? (
           <div data-portal-home>
             {home.tokens ? <TokensBar logoUrl={brand.logoUrl} key={`${home.site?.id}-${home.tokens.balance <= 0}`} tokens={home.tokens} onChanged={() => void load(home.site?.id)} startOpen={home.tokens.verified && home.tokens.balance <= 0} /> : null}
+            {(() => {
+              // r94: a free design is asked, once, to start hosting and put the deposit in.
+              const row = sites.find((x) => x.id === home.site?.id);
+              return row?.needs_hosting && home.offer ? (
+                <div className="mb-5">
+                  <KeepSite siteId={row.id} domain={row.live_domain} nameOnly={Boolean(row.domain_only)} offer={home.offer} tokenName={home.tokens?.name ?? "gas"} practice={Boolean(home.tokens?.practice)} verified={Boolean(home.tokens?.verified)} onDone={(m) => { setNotice(m); setError(""); void load(row.id); }} />
+                </div>
+              ) : null;
+            })()}
             <div className="rounded-xl border border-border bg-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -857,9 +871,12 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                 {home.used_today}/{home.site?.daily_limit || home.customer.daily_limit} changes today, {home.used_month}/{home.site?.monthly_limit || home.customer.monthly_limit} this month.
               </p>
               {home.latest ? (
-                <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
-                  <iframe title="Current site preview" src={`/portal/preview/${home.latest.id}/index.html`} className="h-[28rem] w-full" data-portal-current-preview />
-                </div>
+                <>
+                  <p className="mt-3 flex items-center gap-3 text-sm text-muted">See it as: <DeviceSwitch device={device} onChange={setDevice} /></p>
+                  <DeviceFrame device={device}>
+                    <iframe title="Current site preview" src={`/portal/preview/${home.latest.id}/index.html`} className={device === "phone" ? "h-[42rem] w-full" : "h-[28rem] w-full"} data-portal-current-preview />
+                  </DeviceFrame>
+                </>
               ) : home.baseline && !home.baseline.ok ? (
                 <p className="mt-3 text-sm text-muted">{home.baseline.error}</p>
               ) : null}
@@ -922,9 +939,12 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
               </p>
             ) : null}
             {previewUrl ? (
-              <div className="mt-4 overflow-hidden rounded-lg border border-border bg-white">
-                <iframe title="Change preview" src={previewUrl} className="h-[32rem] w-full" data-portal-preview-frame data-portal-preview-src={openPath} />
-              </div>
+              <>
+                <p className="mt-3 flex items-center gap-3 text-sm text-muted">See it as: <DeviceSwitch device={device} onChange={setDevice} /></p>
+                <DeviceFrame device={device}>
+                  <iframe title="Change preview" src={previewUrl} className={device === "phone" ? "h-[42rem] w-full" : "h-[32rem] w-full"} data-portal-preview-frame data-portal-preview-src={openPath} />
+                </DeviceFrame>
+              </>
             ) : null}
             {/* r76: the message box stays here, so more changes can be made before anything is published. Publish is
                 under it. */}
@@ -952,7 +972,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
                 <p className="self-center text-sm text-muted" data-portal-preview-only>Preview only — publishing is off until hosting is added.</p>
               ) : (
               <button type="button" onClick={() => void act(open.id, "approve")} disabled={busy || Boolean(working)} data-portal-approve className="h-11 rounded-md bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40">
-                {busy ? "Working…" : "Publish site"}
+                {busy ? "Working…" : home?.site && home.site.host && home.site.host !== "this-server" && home.site.live_domain ? `Publish to ${home.site.live_domain}` : "Publish site"}
               </button>
               )}
             </div>
@@ -1012,7 +1032,7 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           onChangePassword={() => { setPage("sites"); setView("password"); setError(""); }}
           onSignOut={() => void signOut()}
           hideNav={Boolean(home?.must_change_password)}
-          onConnect={() => { setPage("sites"); setError(""); setAdding(true); setView("picker"); window.setTimeout(() => document.querySelector("[data-portal-add-elsewhere]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80); }}
+          onConnect={() => { setPage("sites"); setError(""); setAddOpen(true); setView(sites.length ? "picker" : "empty"); window.setTimeout(() => document.querySelector("[data-portal-add-site]")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80); }}
           sites={sites.map((s) => ({ id: s.id, label: s.live_domain || "Untitled site", built: Boolean(s.made_site_id) }))}
           activeSite={view === "home" || view === "preview" ? siteId : ""}
           onSite={(id) => {
@@ -1042,24 +1062,6 @@ export function PortalApp({ authed: startAuthed, loginMode: startMode = "passwor
           {main}
         </>
       )}
-    </div>
-  );
-}
-
-/** r73: the same three choices as the home page, from inside the control panel. */
-function StartSomething() {
-  const item = "flex flex-col items-center justify-center rounded-xl border-2 border-ink bg-surface px-3 py-3 text-center text-sm font-semibold text-ink hover:bg-ink hover:text-bg";
-  return (
-    <div className="mt-8" data-portal-start>
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Start something new</h2>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <a className={item} href="/?mode=reimagine#start" data-portal-start-reimagine>Reimagine My Site</a>
-        <a className={item} href="/order" data-portal-start-hosting>
-          Domain and Hosting
-          <span className="text-xs font-normal opacity-80">Build later</span>
-        </a>
-        <a className={item} href="/?mode=newsite#start" data-portal-start-new>Build a New Site</a>
-      </div>
     </div>
   );
 }
